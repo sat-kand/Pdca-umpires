@@ -499,10 +499,12 @@ main.enter > * { animation: page-in .18s ease-out; }
 }
 
 /* Sign in: Google first, then a line, then the email box and its own button. */
+/* Google Sans (SIL Open Font License, see /fonts/GoogleSans-OFL.txt), the Medium weight, Latin letters only, served from this site. */
+@font-face { font-family: 'Google Sans'; font-weight: 500; font-style: normal; font-display: swap; src: url('/fonts/GoogleSans-Medium.woff') format('woff'); }
 /* Google's "neutral" button (developers.google.com/identity/branding-guidelines): fill #F2F2F2, no border, text #1F1F1F 14/20 medium,
    40px high, padding 12 | G (20px) | 10 | text | 12. Only the width is stretched. Hover and focus add Google's 8% / 12% state layer. */
 .signin-card .google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; width: 100%; height: 40px; padding: 0 12px;
-  background: #f2f2f2; color: #1f1f1f; border: 0; border-radius: 8px; font: 500 14px/20px Roboto, "Google Sans", system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .25px; }
+  background: #f2f2f2; color: #1f1f1f; border: 0; border-radius: 8px; font: 500 14px/20px "Google Sans", Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .1px; }
 .signin-card .google-btn:hover { background: linear-gradient(rgba(31, 31, 31, .08), rgba(31, 31, 31, .08)), #f2f2f2; color: #1f1f1f; }
 .signin-card .google-btn:focus-visible { outline: 2px solid #1f1f1f; outline-offset: 2px; background: linear-gradient(rgba(31, 31, 31, .12), rgba(31, 31, 31, .12)), #f2f2f2; }
 .signin-card .google-btn:disabled { opacity: .6; }
