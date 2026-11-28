@@ -103,7 +103,7 @@ function drawHeader() {
       } }, 'Load sample data'), ' · ',
       h('button', { class: 'link', type: 'button', onclick: () => { if (confirm('Erase all demo data in this browser?')) { localStorage.removeItem(ORG_KEY); S.store.demoReset(); navigate('/'); } } }, 'Reset')),
     h('div', { class: 'bar' },
-      h('a', { class: 'brand', href: '/' }, '🏏 ', CONFIG.appName),
+      h('a', { class: 'brand', href: '/' }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName),
       S.isAdmin && h('nav', { class: 'nav' }, link('/admin', 'Allocate'), link('/admin/availability', 'Availability'),
         // Members, Settings and the association picker sit together, out of the way of the weekly work.
         h('details', { class: 'menu' }, h('summary', { class: 'nav-link' }, 'My Organisation', S.pending > 0 && h('span', { class: 'badge', 'aria-label': `${S.pending} waiting to join` }, S.pending)),

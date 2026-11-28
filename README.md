@@ -1,6 +1,6 @@
-# PDCA Umpire Allocation
+# Third Umpire
 
-A small web app for cricket associations to collect umpire availability and allocate umpires. Built for the Parramatta District Cricket Association (PDCA) and set up so other associations can each have their own separate account.
+A small web app for cricket associations to collect umpire availability and allocate umpires. Any association can have its own separate account; it was first set up with the Parramatta District Cricket Association (PDCA).
 
 - **Umpires** sign in, tell us which days they can umpire, and later see their own appointments.
 - **The appointments officer** gets each competition's next round from PlayHQ automatically, picks the grades that need umpires, sees who is available for each game, allocates umpires (one or two per game, per day for two-day games), gets warnings for clashes, and publishes a report that matches the one emailed today.
