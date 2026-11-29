@@ -366,9 +366,13 @@ with sync_playwright() as p:
     first = page.locator("select.slot").first
     avoid_val = first.evaluate("s => { const o = s.querySelector('optgroup[label=\"Unavailable\"] option, optgroup[label=\"Already allocated\"] option'); return o ? o.value : null }")
     check(avoid_val is not None, "slot dropdown offers Unavailable / Already allocated groups, kept separate")
+    page.evaluate("window.scrollBy(0, 200)")
+    top0 = first.evaluate("s => s.getBoundingClientRect().top")
     first.select_option(value=avoid_val)
     page.wait_for_timeout(250)
     check(page.locator(".warn-icon").count() >= 1, "choosing an unavailable umpire shows a warning icon")
+    top1 = page.locator("select.slot").first.evaluate("s => s.getBoundingClientRect().top")
+    check(abs(top1 - top0) < 2, f"the box you used stays where it was on the screen when a warnings box appears above it ({top0:.0f} -> {top1:.0f})")
     why = page.locator(".warn-icon").first.get_attribute("title")
     page.locator(".warn-icon").first.click()
     check(page.locator(".warn-pop").count() == 1 and why.split("\n")[0] in page.locator(".warn-pop").inner_text(), "tapping the warning shows why, in a small box")

@@ -293,7 +293,22 @@ export async function viewBoard(ctx, rid) {
   const persistStats = async () => { const patch = applyStats(); await store.saveRound({ id: rid, ...patch }); };
   // Only the grades the officer picked are listed; the rest of the competition stays out of the way.
   const visible = () => B.games.filter(isPicked);
-  const draw = () => { const y = window.scrollY; setChildren(wrap, build()); window.scrollTo(0, y); };
+  // Redrawing keeps the screen where it was: whatever the officer was working on (the box they just used, else the first one in
+  // view) stays at the same place on the screen, even when something above it appears or disappears (the warnings box, the chips).
+  const draw = () => {
+    const y = window.scrollY, act = document.activeElement;
+    const slots = () => [...wrap.querySelectorAll('select.slot')];
+    const anchor = act && act.matches && act.matches('select.slot') ? act : slots().find(s => { const t = s.getBoundingClientRect().top; return t >= 0 && t < innerHeight; });
+    const key = anchor && anchor.getAttribute('aria-label'), top = anchor ? anchor.getBoundingClientRect().top : 0, had = anchor === act;
+    setChildren(wrap, build());
+    window.scrollTo(0, y);
+    const now = key && slots().find(s => s.getAttribute('aria-label') === key);
+    if (now) {
+      const d = now.getBoundingClientRect().top - top;
+      if (Math.abs(d) > 0.5) window.scrollBy(0, d);
+      if (had) now.focus({ preventScroll: true });
+    }
+  };
   const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); draw(); } };
 
   // A "no longer available" note goes as soon as the officer puts someone new in that game.
