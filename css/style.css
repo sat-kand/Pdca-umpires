@@ -639,7 +639,10 @@ main.enter > * { animation: page-in .18s ease-out; }
 .col-pop { position: fixed; z-index: 60; min-width: 12rem; max-width: 18rem; background: #fff; border: 1px solid #9aa8a0; border-radius: 8px; padding: .3rem; box-shadow: 0 4px 14px rgba(0,0,0,.18); display: flex; flex-direction: column; }
 .pop-opt { text-align: left; font: inherit; font-size: .9rem; background: none; border: 0; border-radius: 6px; padding: .5rem .6rem; min-height: 2.25rem; cursor: pointer; color: var(--ink); }
 .pop-opt:hover { background: #f1f4f2; } .pop-opt.on { background: #e3efe7; font-weight: 600; }
-.pop-opt.on::before { content: "\2713  "; }
+.col-pop .pop-list { display: flex; flex-direction: column; max-height: 60vh; overflow: auto; }
+.col-pop label.pop-opt { display: flex; align-items: center; gap: .5rem; }
+.col-pop label.pop-opt input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--green); }
+.col-pop .pop-foot { display: flex; justify-content: flex-end; gap: .4rem; border-top: 1px solid var(--line); margin-top: .3rem; padding-top: .35rem; }
 .member-count { font-size: .85rem; color: var(--muted, #5b6b63); white-space: nowrap; } .member-count .link { font-size: .85rem; }
 /* Members: one name per row. The row is the link: it highlights as one, names turn green together, and a chevron ends it. */
 table.members tr.m-row { cursor: pointer; }
@@ -672,3 +675,4 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
   header .nav { position: relative; } header .nav > .menu { position: static; }
   header .nav > .menu:not(.who-menu) > .menu-items { left: 0; right: 0; width: auto; max-width: none; }
 }
+.col-pop label.pop-opt { display: flex; margin: 0; padding: .4rem .6rem; min-height: 2.25rem; gap: .5rem; font-weight: 400; }

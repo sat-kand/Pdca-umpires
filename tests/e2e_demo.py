@@ -151,9 +151,13 @@ def check(cond, msg):
 
 
 def col_filter(page, col, value):
-    """Laptop: filter a Members column from its heading (funnel button, then the option)."""
+    """Laptop: show only `value` in a Members column (or everyone when value is ""): funnel, tick, Apply."""
     page.click(f"th [data-filter={col}]")
-    page.click(f".col-pop .pop-opt[data-value='{value}']")
+    for box in page.locator(".col-pop input[type=checkbox]:checked").all():
+        box.uncheck()
+    if value:
+        page.check(f".col-pop input[type=checkbox][value='{value}']")
+    page.click(".col-pop button:has-text('Apply')")
 
 def sign_in(page, email, open_form=True):
     goto(page, BASE)
@@ -804,18 +808,26 @@ with sync_playwright() as p:
     page.click(".panel-btn")
     check(page.locator(".member-panel").is_visible(), "it opens a panel with sort and filter choices")
     page.screenshot(path="/tmp/mobile/members-panel.png", full_page=False)
-    page.click(".member-panel [data-sort-opt=last]")
+    page.click(".member-panel [data-sort-opt=last]"); page.click(".member-panel button:has-text('Show ')")
     l = [x for x in col("m-last") if x]
-    check(l == sorted(l, key=str.lower), "Sort by Last Name sorts A to Z")
-    page.click(".member-panel [data-sort-opt=last]")
+    check(l == sorted(l, key=str.lower), "Sort by Last Name, then Show, sorts A to Z")
+    page.click(".panel-btn"); page.click(".member-panel [data-sort-opt=last]"); page.click(".member-panel button:has-text('Show ')")
     l = [x for x in col("m-last") if x]
-    check(l == sorted(l, key=str.lower, reverse=True), "tapping it again sorts Z to A")
-    page.click(".member-panel [data-key=umpiring][data-value=active]")
-    check(page.locator(".panel-btn .badge").inner_text() == "1" and all("Active Umpire" in r for r in page.locator("table.members tbody tr td:nth-child(3)").all_inner_texts()),
-          "picking Active Umpires filters the list, and the button shows 1 filter on")
-    page.click(".member-panel button:has-text('Clear all')")
-    check(page.locator(".panel-btn .badge").count() == 0, "Clear all turns the filters off")
+    check(l == sorted(l, key=str.lower, reverse=True), "tapping it again flips it to Z to A")
+    page.click(".panel-btn")
+    before = page.locator("table.members tbody tr").count()
+    page.click(".member-panel [data-key=mship][data-value=member]")
+    page.click(".member-panel [data-key=mship][data-value=applied]")
+    check(page.locator("table.members tbody tr").count() == before and page.locator(".member-panel [data-key=mship][aria-pressed=true]").count() == 2,
+          "on a phone you can tick several choices; the list waits until you press Show")
     page.click(".member-panel button:has-text('Show ')")
+    st = set(page.locator("table.members tbody tr td:nth-child(4)").all_inner_texts())
+    check(page.locator(".panel-btn .badge").inner_text() == "2" and {s.strip() for s in st} <= {"Member", "Waiting for Approval"} and len(st) == 2,
+          f"Show applies both: members and people waiting for approval ({sorted(st)})")
+    page.click(".panel-btn")
+    page.click(".member-panel button:has-text('Clear all')")
+    page.click(".member-panel button:has-text('Show ')")
+    check(page.locator(".panel-btn .badge").count() == 0, "Clear all, then Show, turns the filters off")
     check(page.locator(".member-panel").count() == 0, "Show N closes the panel")
     page.set_viewport_size({"width": 1280, "height": 900})
     reload(page); page.wait_for_selector("table.members")
@@ -1001,7 +1013,7 @@ with sync_playwright() as p:
     check(page.locator(".col-pop").count() == 1 and page.locator("th [data-filter=umpiring]").get_attribute("aria-expanded") == "true", "the funnel beside Umpiring opens a short list of choices")
     page.screenshot(path="/tmp/laptop/members-filter-open.png")
     page.mouse.click(5, 5)
-    check(page.locator(".col-pop").count() == 0, "a tap elsewhere closes the list")
+    check(page.locator(".col-pop").count() == 0, "a tap elsewhere closes the list without changing anything")
     page.click("th [data-filter=umpiring]"); page.keyboard.press("Escape")
     check(page.locator(".col-pop").count() == 0 and page.evaluate("document.activeElement.dataset.filter") == "umpiring", "Escape closes it and puts you back on the funnel")
     check(page.locator(".member-tools select.filter-select:visible").count() == 0, "on a laptop the three drop-downs are gone: the filters are on the headings")
@@ -1010,6 +1022,15 @@ with sync_playwright() as p:
           "a filtered heading's funnel turns green, and the count says how many of how many with a Clear filters link")
     page.click(".member-count button:has-text('Clear filters')")
     check(page.locator("th [data-filter].on").count() == 0 and "Clear filters" not in page.inner_text(".member-count"), "Clear filters turns them all off")
+    n_all = page.locator("table.members tbody tr").count()
+    page.click("th [data-filter=umpiring]")
+    page.check(".col-pop input[value=active]"); page.check(".col-pop input[value=inactive]")
+    check(page.locator("table.members tbody tr").count() == n_all and page.locator(".col-pop").count() == 1, "ticking boxes does not filter yet; the list stays open")
+    page.click(".col-pop button:has-text('Apply')")
+    ump = {c.strip() for c in page.locator("table.members tbody tr td:nth-child(3)").all_inner_texts()}
+    check(page.locator(".col-pop").count() == 0 and ump == {"Active Umpire", "Inactive Umpire"}, f"Apply shows both active and inactive umpires ({sorted(ump)})")
+    page.click("th [data-filter=umpiring]"); page.click(".col-pop button:has-text('Clear')")
+    check(page.locator("th [data-filter].on").count() == 0, "Clear in the list turns that filter off")
     col_filter(page, "umpiring", "inactive")
     check(row_of(page, "quiet@example.com").count() == 1 and row_of(page, "umpire1@demo.test").count() == 0, "the Umpiring filter lists Inactive umpires")
     check(page.locator("table.members input[type=checkbox]").count() == 0 and page.locator(".bulk-bar").count() == 0
