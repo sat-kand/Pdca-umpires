@@ -199,9 +199,9 @@ export function formatSummary(games) {
 
 // Where a round stands with umpires: never published, published and current, or changed since.
 export function publishState(round = {}) {
-  if (!round.published) return { key: round.publishedAt ? 'off' : 'never', cls: '', label: round.publishedAt ? 'Unpublished' : 'Not published yet', short: round.publishedAt ? 'Unpublished' : 'Not published' };
+  if (!round.published) return { key: round.publishedAt ? 'off' : 'never', cls: '', label: round.publishedAt ? 'Unpublished' : 'Not Published Yet', short: round.publishedAt ? 'Unpublished' : 'Not published' };
   const stale = round.changedAt && round.publishedAt && round.changedAt > round.publishedAt;
-  if (stale) return { key: 'stale', cls: 'warn', label: 'Changed since it was published', short: 'Changes to publish' };
+  if (stale) return { key: 'stale', cls: 'warn', label: 'Changed since it was published', short: 'Changes to Publish' };
   return { key: 'live', cls: 'ok', label: round.publishedAt ? `Published ${fmtWhen(round.publishedAt)}` : 'Published', short: 'Published' };
 }
 
@@ -266,7 +266,7 @@ export function membershipOf(u) {
   if (u.approved || u.active || u.deactivated) return 'member';
   return 'applied';
 }
-export const MEMBERSHIP_LABEL = { applied: 'Waiting for approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a member' };
+export const MEMBERSHIP_LABEL = { applied: 'Waiting for Approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a Member' };
 export const MEMBERSHIP_CHIP = { applied: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip' };
 // Why someone cannot be appointed, in words the officer can act on.
 export const notAppointableReason = u => ({
@@ -288,10 +288,10 @@ export const setMembershipRequired = required => { openUmpiring = required === f
 // are always asked for. Stored in the association's config as `joining`.
 export const JOIN_FIELDS = [
   { key: 'phone', label: 'Mobile', type: 'tel', autocomplete: 'tel' },
-  { key: 'dob', label: 'Date of birth', type: 'date', autocomplete: 'bday' },
+  { key: 'dob', label: 'Date of Birth', type: 'date', autocomplete: 'bday' },
   { key: 'address', label: 'Address', type: 'text', autocomplete: 'street-address' },
-  { key: 'accreditation', label: 'Umpire accreditation number', type: 'text' },
-  { key: 'accreditationProvider', label: 'Accreditation provider', type: 'text', list: 'acc-providers' },
+  { key: 'accreditation', label: 'Umpire Accreditation Number', type: 'text' },
+  { key: 'accreditationProvider', label: 'Accreditation Provider', type: 'text', list: 'acc-providers' },
 ];
 export const JOIN_LEVELS = [['off', 'Do not ask'], ['optional', 'Ask (optional)'], ['required', 'Ask (required)']];
 export const DEFAULT_JOIN_FIELDS = { phone: 'required', dob: 'optional', address: 'optional', accreditation: 'optional', accreditationProvider: 'optional' };
@@ -303,7 +303,7 @@ export function joinSettings(org) {
 }
 // The association's own questions for people who join, beside the standard details: a short answer, yes or no,
 // or one of a list. [{ key, label, type: 'text'|'yesno'|'choice', options: [...], level: 'optional'|'required' }]
-export const QUESTION_TYPES = [['text', 'Short answer'], ['yesno', 'Yes or no'], ['choice', 'Choose from a list']];
+export const QUESTION_TYPES = [['text', 'Short Answer'], ['yesno', 'Yes or No'], ['choice', 'Choose from a List']];
 export function customQuestions(list) {
   return (Array.isArray(list) ? list : []).filter(q => q && q.key && String(q.label || '').trim()).map(q => ({
     key: String(q.key), label: String(q.label).trim(),
@@ -322,13 +322,13 @@ export const answerOf = (d, f) => (f.custom ? ((d && d.answers) || {})[f.key] : 
 // Required details still blank, as labels. Names are always required.
 export function missingJoinDetails(org, d) {
   const out = [];
-  if (!((d.firstName || '').trim())) out.push('First name');
-  if (!((d.lastName || '').trim())) out.push('Last name');
+  if (!((d.firstName || '').trim())) out.push('First Name');
+  if (!((d.lastName || '').trim())) out.push('Last Name');
   for (const f of joinFieldsFor(org)) if (f.level === 'required' && !String(answerOf(d, f) || '').trim()) out.push(f.label);
   return out;
 }
 // Where someone stands with an association they asked to join, in words for them.
-export const JOIN_STATUS_LABEL = { officer: 'Admin', member: 'Member', applied: 'Waiting for approval', suspended: 'Suspended', rejected: 'Not approved', nonmember: 'Waiting for approval' };
+export const JOIN_STATUS_LABEL = { officer: 'Admin', member: 'Member', applied: 'Waiting for Approval', suspended: 'Suspended', rejected: 'Not Approved', nonmember: 'Waiting for Approval' };
 export const JOIN_STATUS_CHIP = { officer: 'ok', member: 'ok', applied: 'warn', suspended: 'no', rejected: 'muted-chip', nonmember: 'warn' };
 // Active umpire this season: Available to at least one date, or a game chosen as a player umpire.
 export const isActiveUmpire = (u, avail) => canUmpire(u) && !!avail
@@ -340,7 +340,7 @@ export function memberStatus(u, avail = null) {
   if (m !== 'member') return m;
   return isActiveUmpire(u, avail) ? 'active' : 'inactive';
 }
-export const STATUS_LABEL = { applied: 'Waiting for approval', active: 'Active umpire', inactive: 'Inactive umpire', nonmember: 'Not a member', suspended: 'Suspended', rejected: 'Rejected' };
+export const STATUS_LABEL = { applied: 'Waiting for Approval', active: 'Active Umpire', inactive: 'Inactive Umpire', nonmember: 'Not a Member', suspended: 'Suspended', rejected: 'Rejected' };
 export const STATUS_CHIP = { applied: 'warn', active: 'ok', inactive: 'muted-chip', nonmember: 'muted-chip', suspended: 'no', rejected: 'muted-chip' };
 // What each membership change sets. `active` is kept as "a member in good standing" for older data;
 // suspending or rejecting clears it.

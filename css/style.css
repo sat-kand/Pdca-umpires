@@ -349,7 +349,7 @@ a.member-link:hover { text-decoration-color: currentColor; }
   table.members td:nth-child(3) { grid-column: 3; justify-self: end; }
   table.members td:nth-child(n+4) { grid-column: 1 / -1; }
   table.members td:nth-child(4)::before { content: 'Membership '; color: var(--muted); font-size: .8rem; }
-  table.members td:nth-child(5):not(:empty)::before { content: 'Membership type'; display: block; color: var(--muted); font-size: .78rem; margin-bottom: .15rem; }
+  table.members td:nth-child(5):not(:empty)::before { content: 'Membership Type'; display: block; color: var(--muted); font-size: .78rem; margin-bottom: .15rem; }
 
   /* Membership types: the name on its own line, fee and Remove under it. */
   .type-row { flex-wrap: wrap; } .type-row input:first-child { flex: 1 1 100%; max-width: none; }
@@ -641,5 +641,34 @@ main.enter > * { animation: page-in .18s ease-out; }
 .pop-opt:hover { background: #f1f4f2; } .pop-opt.on { background: #e3efe7; font-weight: 600; }
 .pop-opt.on::before { content: "\2713  "; }
 .member-count { font-size: .85rem; color: var(--muted, #5b6b63); white-space: nowrap; } .member-count .link { font-size: .85rem; }
-@media (min-width: 641px) { .member-tools select.filter-select { display: none; } }
+/* Members: one name per row. The row is the link: it highlights as one, names turn green together, and a chevron ends it. */
+table.members tr.m-row { cursor: pointer; }
+table.members tr.m-row:hover td { background: #f4f8f5; }
+table.members a.member-link, table.members .m-name { color: var(--ink); font-weight: 600; text-decoration: none; }
+table.members tr.m-row:hover a.member-link, table.members tr.m-row:hover .m-name { color: var(--green); }
+table.members td.m-first { padding-right: .3rem; } table.members td.m-last { padding-left: .3rem; }
+table.members .m-go { width: 1.5rem; text-align: right; color: var(--muted, #5b6b63); font-size: 1.35rem; line-height: 1; }
+table.members tr.m-row:hover .m-go { color: var(--green); }
+/* Phones: one Sort and filter button opens a panel of choices. Laptops filter and sort on the headings instead. */
+.panel-btn { display: none; align-items: center; gap: .35rem; } .panel-btn.on { border-color: var(--green); color: var(--green); }
+.member-panel { display: none; }
+@media (max-width: 640px) {
+  .panel-btn { display: inline-flex; flex: 1 1 100%; justify-content: center; }
+  .member-panel { display: block; border: 1px solid var(--line); border-radius: 10px; padding: .4rem .8rem .8rem; margin-bottom: .8rem; background: #fafcfb; }
+  .member-panel h3 { font-size: .8rem; color: var(--muted, #5b6b63); margin: .7rem 0 .35rem; font-weight: 600; }
+  .member-panel .opt-row { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .member-panel .pill { font: inherit; font-size: .9rem; min-height: 2.5rem; padding: .3rem .8rem; border-radius: 999px; border: 1px solid #9aa8a0; background: #fff; color: var(--ink); cursor: pointer; }
+  .member-panel .pill.on { background: #e3efe7; border-color: var(--green); font-weight: 600; }
+  .member-panel .panel-foot { display: flex; gap: .5rem; margin-top: .9rem; } .member-panel .panel-foot .btn { flex: 1; min-height: 2.75rem; }
+  table.members tr { grid-template-columns: auto auto 1fr auto !important; }
+  table.members td.m-go { grid-column: 4 !important; grid-row: 1; align-self: center; background: none !important; padding-left: .3rem; }
+  table.members tr { column-gap: .25rem !important; }
+  table.members tr.m-row:hover td { background: none; }
+}
 @media (max-width: 640px) { .filter-btn { display: none; } .member-count { flex: 1 1 100%; } }
+
+/* Phones: My Organisation opens across the whole menu row, so a long association name has room and is never cut off at the edge. */
+@media (max-width: 640px) {
+  header .nav { position: relative; } header .nav > .menu { position: static; }
+  header .nav > .menu:not(.who-menu) > .menu-items { left: 0; right: 0; width: auto; max-width: none; }
+}

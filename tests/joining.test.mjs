@@ -22,8 +22,8 @@ test('settings are read from the association, ignoring junk values', () => {
 
 test('required details still blank are named; names are always required', () => {
   const org = { joining: { fields: { dob: 'required' } } };
-  assert.deepEqual(missingJoinDetails(org, { firstName: 'A', lastName: 'B', phone: '04' }), ['Date of birth']);
-  assert.deepEqual(missingJoinDetails(org, {}), ['First name', 'Last name', 'Mobile', 'Date of birth']);
+  assert.deepEqual(missingJoinDetails(org, { firstName: 'A', lastName: 'B', phone: '04' }), ['Date of Birth']);
+  assert.deepEqual(missingJoinDetails(org, {}), ['First Name', 'Last Name', 'Mobile', 'Date of Birth']);
   assert.deepEqual(missingJoinDetails(org, { firstName: 'A', lastName: 'B', phone: ' ', dob: '2000-01-01' }), ['Mobile']);
 });
 

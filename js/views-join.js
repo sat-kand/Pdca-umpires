@@ -64,7 +64,7 @@ export async function viewAssociations(ctx) {
   const toJoin = orgs.filter(o => !standings.some(x => x.orgId === o.id) && joinSettings(o).open).sort(byName);
   const joinRow = o => h('li', { class: 'org-row' }, h('strong', { class: 'assoc-name' }, o.name), joinBtn(o));
   return h('div', { class: 'narrow-page' },
-    h('h1', {}, 'Join an association'),
+    h('h1', {}, 'Join an Association'),
     h('section', { class: 'card' },
       toJoin.length
         ? h('ul', { class: 'plain org-list' }, toJoin.map(joinRow))
@@ -112,7 +112,7 @@ export async function viewJoin(ctx, orgId) {
   h('p', { class: 'muted' }, set.membershipRequired
     ? 'Send your details to the association. The association will approve your request.'
     : 'Send your details to the association. You can give your availability straight away.'),
-  h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
+  h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
   inputs.map(({ f, el }) => h('label', {}, f.label + (f.level === 'optional' ? ' (optional)' : ''), el)),
   fields.some(f => f.list) && h('datalist', { id: 'acc-providers' }, ['Cricket NSW', 'Cricket Australia', 'NSW Cricket Umpires & Scorers Association'].map(v => h('option', { value: v }))),
   fields.some(f => ['dob', 'address', 'phone'].includes(f.key)) && h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to the association.'),
@@ -128,7 +128,7 @@ export async function otherAssociationsCard(ctx, skipId) {
   const have = new Set(standings.filter(x => x.u).map(x => x.orgId));       // admins who have not joined still get a Join button
   const toJoin = orgs.filter(o => !have.has(o.id) && o.id !== skipId && joinSettings(o).open).sort(byName);
   if (!toJoin.length) return null;
-  return h('section', { class: 'card other-associations' }, h('h2', {}, 'Other associations'),
+  return h('section', { class: 'card other-associations' }, h('h2', {}, 'Other Associations'),
     h('ul', { class: 'plain org-list' },
       toJoin.map(o => h('li', { class: 'org-row', 'data-org': o.id }, h('strong', { class: 'assoc-name' }, o.name), joinBtn(o)))));
 }
@@ -139,7 +139,7 @@ export function pendingCard(ctx, u) {
   const org = store.org;
   return h('section', { class: 'card pending-card' },
     h('div', { class: 'avail-head' }, h('h2', {}, org.name)),
-    h('p', {}, ctx.S.isAdmin && h('span', { class: 'chip ' + JOIN_STATUS_CHIP.officer }, JOIN_STATUS_LABEL.officer), ' ', h('span', { class: 'chip warn' }, 'Waiting for approval')),
+    h('p', {}, ctx.S.isAdmin && h('span', { class: 'chip ' + JOIN_STATUS_CHIP.officer }, JOIN_STATUS_LABEL.officer), ' ', h('span', { class: 'chip warn' }, 'Waiting for Approval')),
     h('p', {}, 'Your request to join was sent', u && u.createdAt ? ` on ${fmtWhen(u.createdAt)}` : '', '. The association has to approve it before you can give your availability. We will show your availability here as soon as they do.'),
     ctx.S.isAdmin && h('p', { class: 'muted small' }, 'You are an admin here, so you can approve yourself on the Members page.'),
     h('p', {}, cancelButton(ctx, org)));

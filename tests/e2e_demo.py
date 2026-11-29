@@ -240,7 +240,7 @@ with sync_playwright() as p:
     st2 = page.locator("section.week").nth(1).locator(".comp-tile.cont-only:has(h2:text-is('Senior'))")
     check(st2.count() == 1 and "Day 2 of the two-day games" in st2.inner_text() and st2.locator("a").count() == 0,
           "a group with only second days that week gets its own small tile saying so (not a link)")
-    check(page.locator(".week-head h2").all_inner_texts()[:2] == ["This week", "Next week"], "weeks are headed This week, Next week")
+    check(page.locator(".week-head h2").all_inner_texts()[:2] == ["This Week", "Next Week"], "weeks are headed This week, Next week")
     wk2 = page.locator("section.week").nth(1).inner_text()
     jt2 = tile("Junior", 1).inner_text()
     check(f"Day 2 of the two-day games from {S1}, allocated last week." in jt2 and page.locator("ul.continuing").count() == 0,
@@ -283,7 +283,7 @@ with sync_playwright() as p:
     check("T20" in tile("T20").inner_text().replace("T20\n", "", 1), "T20 tile shows the match type T20")
     check("One Day game" in tile("Junior").inner_text() and "Two Day game" in tile("Junior").inner_text(), "Junior tile shows its match types before any grade is picked: One Day and Two Day")
     check("0 / 4 filled" in tile("T20").inner_text(), "T20 tile: 0 / 4 filled")
-    check("Choose grades" in tile("Junior").inner_text() and "0 / 0" not in tile("Junior").inner_text(), "Junior tile with nothing picked just says Choose grades (no 0/0)")
+    check("Choose Grades" in tile("Junior").inner_text() and "0 / 0" not in tile("Junior").inner_text(), "Junior tile with nothing picked just says Choose grades (no 0/0)")
     check(page.locator("a.tile-body").count() == 4, "each tile opens its own round")
     check(page.locator(".comp-tile button:has-text('Select grades')").count() == 0, "no Select grades button on the tiles")
 
@@ -411,7 +411,7 @@ with sync_playwright() as p:
     print("Admin: two-day game lists umpires free on both days first")
     sel0 = page.locator("select.slot").nth(i_sen)
     groups = sel0.evaluate("s => [...s.querySelectorAll('optgroup')].map(g => g.label)")
-    check(groups[0] == "Available both days" and "Available this day only" in groups, f"Day 1 dropdown groups: {groups}")
+    check(groups[0] == "Available Both Days" and "Available This Day Only" in groups, f"Day 1 dropdown groups: {groups}")
     both = sel0.evaluate("s => [...s.querySelector('optgroup').querySelectorAll('option')].map(o => o.text)")
     check(page.locator("select.slot").nth(i_sen + 1).get_attribute("aria-label").endswith(sat2.strftime("%a, ") + str(sat2.day) + sat2.strftime(" %b")), "the next dropdown is the same game on Day 2")
     first_name = both[0].split(" \u00b7")[0]
@@ -492,7 +492,7 @@ with sync_playwright() as p:
     check(page.locator(".publish button").first.inner_text() == "Re-publish", "changing an allocation after publishing asks for a re-publish")
     page.click("a.tab:has-text('Back to Allocate')")
     page.wait_for_selector(".comp-tile")
-    check("Changes to publish" in tile("Senior").inner_text(), "the tile says so too")
+    check("Changes to Publish" in tile("Senior").inner_text(), "the tile says so too")
     tile("Senior").locator("a.tile-body").click()
     page.wait_for_selector("table.board")
     page.locator("select.slot").first.select_option(value=was)
@@ -502,7 +502,7 @@ with sync_playwright() as p:
     check(page.locator(".publish button").first.inner_text().startswith("Published "), "re-publishing clears the warning")
     page.click("a.tab:has-text('Back to Allocate')")
     page.wait_for_selector(".comp-tile")
-    check("Published" in tile("Senior").inner_text() and "Changes to publish" not in tile("Senior").inner_text(), "and the tile is back to Published")
+    check("Published" in tile("Senior").inner_text() and "Changes to Publish" not in tile("Senior").inner_text(), "and the tile is back to Published")
     tile("Senior").locator("a.tile-body").click()
     page.wait_for_selector("table.board")
 
@@ -515,7 +515,7 @@ with sync_playwright() as p:
     unfold(page)
     page.wait_for_selector(".tile")
     check(page.locator("nav .nav-link").count() == 0, "umpire header has no officer navigation, only their name menu")
-    check(page.locator("h2:has-text('My appointments')").count() == 1, "published appointments show on the same page")
+    check(page.locator("h2:has-text('My Appointments')").count() == 1, "published appointments show on the same page")
     check(page.locator("li.appt-game a[href*='maps']").count() >= 1, "appointment links to a map")
     titles = page.locator(".comp-section:not(.player-card) .comp-title").all_inner_texts()
     check(titles == ["Senior", "T20", "Junior"], f"one section per group, in the association's order: {titles}")
@@ -546,19 +546,19 @@ with sync_playwright() as p:
     sen_first.locator("button.opt.no").click()
     check("on" in sen_first.locator("button.opt.no").get_attribute("class") and "on" not in sen_first.locator("button.opt.yes").get_attribute("class"), "tapping highlights the new choice only")
     check(jun_first.locator("button.opt.no").get_attribute("class") == jun_before, "changing Senior leaves the Junior answer for the same day alone")
-    check(page.locator(".comp-section:has(h2:has-text('Senior')) .comp-head .chip").inner_text() == "Unsaved changes" and page.locator(".comp-section:has(h2:has-text('Junior')) .comp-head .chip").inner_text() == "\u2713 Submitted",
+    check(page.locator(".comp-section:has(h2:has-text('Senior')) .comp-head .chip").inner_text() == "Unsaved Changes" and page.locator(".comp-section:has(h2:has-text('Junior')) .comp-head .chip").inner_text() == "\u2713 Submitted",
           "only Senior shows unsaved changes; Junior is still Submitted")
     check(sen.locator(".group-foot button.primary").is_enabled() and jun.locator(".group-foot button.primary").is_disabled()
           and "Save Senior" in sen.locator(".group-foot").inner_text(), "Senior has its own 'Save Senior' button; Junior's Save stays greyed out")
     check(jun.locator(".tile:visible").count() > 0, "(both open for this check)")
     sen.locator(".group-foot button:has-text('Close')").click()
     check(sen.locator(".tile:visible").count() == 0 and jun.locator(".tile:visible").count() > 0, "Close folds only Senior; Junior stays open")
-    check(page.locator(".comp-section:has(h2:has-text('Senior')) .comp-head .chip").inner_text() == "Unsaved changes", "closed, Senior still says Unsaved changes")
+    check(page.locator(".comp-section:has(h2:has-text('Senior')) .comp-head .chip").inner_text() == "Unsaved Changes", "closed, Senior still says Unsaved changes")
     reload(page)
     page.wait_for_selector(".comp-section")
     sen = page.locator(".comp-section:has(h2:has-text('Senior'))")
     jun = page.locator(".comp-section:has(h2:has-text('Junior'))")
-    check(sen.locator(".comp-head .chip").inner_text() == "Unsaved changes", "the unsaved change is kept in the browser after a reload")
+    check(sen.locator(".comp-head .chip").inner_text() == "Unsaved Changes", "the unsaved change is kept in the browser after a reload")
     if not sen.locator(".tile:visible").count():
         sen.locator(".comp-head").click()
     sen_first = sen.locator(".drow").first
@@ -614,8 +614,8 @@ with sync_playwright() as p:
     page.wait_for_selector(".tile-round")
     check(page.locator(".past-rounds").count() == 0, "Past allocations is no longer on the Allocate page")
     page.click("nav .menu > summary")
-    page.click(".menu-items .nav-link:has-text('Past allocations')")
-    page.wait_for_selector("h1:has-text('Past allocations')")
+    page.click(".menu-items .nav-link:has-text('Past Allocations')")
+    page.wait_for_selector("h1:has-text('Past Allocations')")
     check(page.locator(".past-row").count() == 3, "it is its own page under My Organisation: three finished rounds from the sample data")
     rows = page.locator(".past-row").all_inner_texts()
     check(_n(P1).upper() in rows[0].upper() and "Junior" in rows[0] and "Not published" in rows[0] and "1/2 slots filled" in rows[0], "newest first: Junior 14 Nov, part filled, not published")
@@ -726,12 +726,12 @@ with sync_playwright() as p:
     sign_out(page)
     sign_in(page, "newbie@demo.test", open_form=False)
     page.wait_for_selector(".org-list")
-    check("Join an association" in page.inner_text("h1") and page.locator(".comp-section").count() == 0, "a new sign-up first sees the associations to join, not availability")
+    check("Join an Association" in page.inner_text("h1") and page.locator(".comp-section").count() == 0, "a new sign-up first sees the associations to join, not availability")
     check(page.locator(".org-row").count() == 1 and page.locator(".org-row:has-text('Parramatta') a:has-text('Join')").count() == 1, "the list shows each association on Third Umpire, with a Join button")
     page.locator(".org-row:has-text('Parramatta') a:has-text('Join')").click()
     page.wait_for_selector(".join-form")
     asks = page.inner_text(".join-form")
-    check(all(x in asks for x in ["First name", "Last name", "Mobile", "Date of birth", "Address", "Umpire accreditation number"]), "the join form asks for the details the association asked for")
+    check(all(x in asks for x in ["First Name", "Last Name", "Mobile", "Date of Birth", "Address", "Umpire Accreditation Number"]), "the join form asks for the details the association asked for")
     check(page.locator(".join-form input[data-field=phone][required]").count() == 1 and page.locator(".join-form input[data-field=dob][required]").count() == 0,
           "what the association requires is marked required, the rest is optional")
     check(page.locator(".role").count() == 0, "no umpire-or-member choice: umpiring follows the availability they give")
@@ -742,7 +742,7 @@ with sync_playwright() as p:
     page.fill(".join-form input[data-field=phone]", "0400 111 222")
     page.click(".join-form button:has-text('Request to join')")
     page.wait_for_selector(".pending-card")
-    check("Waiting for approval" in page.inner_text(".pending-card") and "Parramatta" in page.inner_text(".pending-card") and page.locator(".comp-section").count() == 0,
+    check("Waiting for Approval" in page.inner_text(".pending-card") and "Parramatta" in page.inner_text(".pending-card") and page.locator(".comp-section").count() == 0,
           "after asking to join they wait for approval and cannot give availability yet")
     sign_out(page)
     sign_in(page, "socialmember@demo.test", open_form=False)
@@ -765,14 +765,15 @@ with sync_playwright() as p:
     check(page.locator("h1").first.inner_text() == "Members", "the Umpires page is now called Members")
     check(page.locator(".join-requests .request").count() == 5, "a Join requests card lists everyone waiting")
     check("0400 111 222" in page.locator(".join-requests .request:has-text('newbie@demo.test')").inner_text(), "it shows the details they gave when they asked to join")
-    check([re.sub(r"[^A-Za-z ]", "", t).strip() for t in page.locator("table.members thead th").all_inner_texts()] == ["FIRST NAME", "LAST NAME", "UMPIRING", "MEMBERSHIP", "MEMBERSHIP TYPE"],
+    check([re.sub(r"[^A-Za-z ]", "", t).strip() for t in page.locator("table.members thead th").all_inner_texts()][:5] == ["FIRST NAME", "LAST NAME", "UMPIRING", "MEMBERSHIP", "MEMBERSHIP TYPE"],
           "the Members list: first name, last name, umpiring, membership and membership type (each heading sorts)")
     u1 = row_of(page, "umpire1@demo.test")
     check(u1.locator("input:not([type=checkbox])").count() == 0 and u1.locator("select").count() == 0 and "L1-2200" not in u1.inner_text() and "@" not in page.inner_text("table.members"),
           "personal details (email, mobile, date of birth, address, accreditation) are not on the list, only on profiles")
     check(page.locator("button:has-text('Email active umpires')").count() == 0 and page.locator("button:has-text('Email inactive umpires')").count() == 0
           and page.locator("button:has-text('Email these')").count() == 1, "one Email button for whoever is listed (the separate active / inactive ones are gone)")
-    names = [" ".join(r.locator("a.member-link").all_inner_texts()) for r in page.locator("table.members tbody tr").all()]
+    names = [" ".join(x.strip() for x in r.locator("td.m-first, td.m-last").all_inner_texts() if x.strip()) for r in page.locator("table.members tbody tr").all()]
+    check(all(r.locator("a.member-link").count() == 1 for r in page.locator("table.members tbody tr").all()[:5]), "each member has one link (no separate links for first and last name)")
     waiting = page.locator("table.members tbody tr.needs").count()
     check(waiting == 5 and {"Social Member", "New Umpire", "Priya Nair", "Tom Walsh", "Lena Okafor"} == set(names[:5]), f"people waiting for approval (two new, three in the sample data) are at the top ({names[:5]})")
     rest = [n.split()[-1].lower() for n in names[5:]]
@@ -798,16 +799,27 @@ with sync_playwright() as p:
     real = [u for u in ump if u not in ("", "\u2014")]
     check(real == sorted(real, key=str.lower, reverse=True) and (ump[len(real):] == [u for u in ump if u in ("", "\u2014")]), "Umpiring sorts Z to A with the blank '\u2014' rows kept at the end")
     page.set_viewport_size({"width": 390, "height": 844})
-    check(page.locator(".member-sort").is_visible() and page.locator("table.members thead").is_hidden(), "on a phone the heading row is replaced by a Sort by menu and a direction button")
-    page.select_option(".member-sort select", "last")
+    check(page.locator(".panel-btn").is_visible() and page.locator("table.members thead").is_hidden() and page.locator(".member-tools select:visible").count() == 0,
+          "on a phone the headings and drop-downs are replaced by one Sort and filter button")
+    page.click(".panel-btn")
+    check(page.locator(".member-panel").is_visible(), "it opens a panel with sort and filter choices")
+    page.screenshot(path="/tmp/mobile/members-panel.png", full_page=False)
+    page.click(".member-panel [data-sort-opt=last]")
     l = [x for x in col("m-last") if x]
-    check(l == sorted(l, key=str.lower), "the phone's Sort by menu sorts by last name, A to Z")
-    page.locator(".member-sort .sort-dir").click()
+    check(l == sorted(l, key=str.lower), "Sort by Last Name sorts A to Z")
+    page.click(".member-panel [data-sort-opt=last]")
     l = [x for x in col("m-last") if x]
-    check(l == sorted(l, key=str.lower, reverse=True), "the direction button flips it to Z to A")
+    check(l == sorted(l, key=str.lower, reverse=True), "tapping it again sorts Z to A")
+    page.click(".member-panel [data-key=umpiring][data-value=active]")
+    check(page.locator(".panel-btn .badge").inner_text() == "1" and all("Active Umpire" in r for r in page.locator("table.members tbody tr td:nth-child(3)").all_inner_texts()),
+          "picking Active Umpires filters the list, and the button shows 1 filter on")
+    page.click(".member-panel button:has-text('Clear all')")
+    check(page.locator(".panel-btn .badge").count() == 0, "Clear all turns the filters off")
+    page.click(".member-panel button:has-text('Show ')")
+    check(page.locator(".member-panel").count() == 0, "Show N closes the panel")
     page.set_viewport_size({"width": 1280, "height": 900})
     reload(page); page.wait_for_selector("table.members")
-    check(row_of(page, "newbie@demo.test").locator("button").count() == 0 and "Waiting for approval" in row_of(page, "newbie@demo.test").locator("td").nth(3).inner_text(),
+    check(row_of(page, "newbie@demo.test").locator("button").count() == 0 and "Waiting for Approval" in row_of(page, "newbie@demo.test").locator("td").nth(3).inner_text(),
           "in the table a person waiting shows Waiting for approval, with no Approve / Reject buttons")
     page.locator(".join-requests .request:has-text('newbie@demo.test') button:has-text('Approve')").click()
     page.wait_for_selector(".join-requests .request:has-text('newbie@demo.test')", state="detached")
@@ -825,7 +837,7 @@ with sync_playwright() as p:
     goto(page, BASE + "admin/members")
     page.wait_for_selector("table.members")
     page.wait_for_timeout(300)
-    check("Member" in row_of(page, "newbie@demo.test").inner_text() and "Inactive umpire" in row_of(page, "newbie@demo.test").inner_text(),
+    check("Member" in row_of(page, "newbie@demo.test").inner_text() and "Inactive Umpire" in row_of(page, "newbie@demo.test").inner_text(),
           "approved: a Member; an Inactive member until they say Available to a date")
     check(row_of(page, "newbie@demo.test").locator("button.tagbtn").count() == 0, "Active umpire / Inactive member is not something the officer changes")
     # Their availability decides it, for this association: Not available to everything keeps them inactive,
@@ -838,9 +850,9 @@ with sync_playwright() as p:
         page.wait_for_selector("table.members")
     dates = page.evaluate("() => { const o = JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca; return o.season.calendar.slice(0, 2).map(e => e.comp + ':' + e.dates[0]); }")
     set_days("socialmember@demo.test", {dates[0]: "no", dates[1]: "no"})
-    check("Inactive umpire" in row_of(page, "socialmember@demo.test").inner_text(), "Not available to everything: still an Inactive member")
+    check("Inactive Umpire" in row_of(page, "socialmember@demo.test").inner_text(), "Not available to everything: still an Inactive member")
     set_days("socialmember@demo.test", {dates[0]: "no", dates[1]: "yes"})
-    check("Active umpire" in row_of(page, "socialmember@demo.test").inner_text(), "Available to one date: an Active umpire")
+    check("Active Umpire" in row_of(page, "socialmember@demo.test").inner_text(), "Available to one date: an Active umpire")
     page.fill(".member-search", "social")
     check(page.locator("table.members tbody tr").count() == 1, "search finds members by name")
     page.fill(".member-search", "")
@@ -889,7 +901,7 @@ with sync_playwright() as p:
     prev = page.inner_text(".import-step .import-out >> nth=0")
     check("2 new" in prev and "1 updated" in prev and "1 existing, no change" in prev, f"the check counts new, updated and existing ({prev[:90]!r})")
     upd = page.locator(".import-preview li[data-status=updated]")
-    check(upd.count() == 1 and "Address" in upd.inner_text() and "Shirt size" in upd.inner_text() and "Membership type" in upd.inner_text() and "Kept as they have it: First name, Last name" in upd.inner_text() and "Updated" in upd.inner_text(),
+    check(upd.count() == 1 and "Address" in upd.inner_text() and "Shirt size" in upd.inner_text() and "Membership Type" in upd.inner_text() and "Kept as they have it: First Name, Last Name" in upd.inner_text() and "Updated" in upd.inner_text(),
           "an updated member says what it adds (a blank address, the membership type) and what is kept as they have it")
     check(page.locator(".import-preview li[data-status=existing]:has-text('pat@example.com') .chip:has-text('Existing')").count() == 1, "someone with nothing to change is tagged Existing, not Update")
     check(page.locator(".import-preview li[data-status=new] .chip:has-text('New')").count() == 2, "and the new people are tagged New")
@@ -904,19 +916,19 @@ with sync_playwright() as p:
     shirt = next((q for q in own if q["label"] == "Shirt size"), None)
     check(shirt and db["quiet@example.com"].get("answers", {}).get(shirt["key"]) == "M" and u1.get("answers", {}).get(shirt["key"]) == "L" and not any(q["label"] == "Member since" for q in own),
           "a new column becomes the association's own field, with each member's answer; a removed column is not added")
-    check("Inactive umpire" in row_of(page, "quiet@example.com").inner_text() and "Active umpire" in row_of(page, "umpire1@demo.test").inner_text(),
+    check("Inactive Umpire" in row_of(page, "quiet@example.com").inner_text() and "Active Umpire" in row_of(page, "umpire1@demo.test").inner_text(),
           "a new member with no availability is an Inactive umpire; one with Available dates is an Active umpire")
-    check(page.evaluate("() => getComputedStyle(document.querySelector('table.members tr[data-pid] td')).opacity") == "1" and row_of(page, "quiet@example.com").get_attribute("class") in ("", None),
+    check(page.evaluate("() => getComputedStyle(document.querySelector('table.members tr[data-pid] td')).opacity") == "1" and (row_of(page, "quiet@example.com").get_attribute("class") or "").strip() in ("", "m-row"),
           "Inactive umpires are not greyed out")
     check(page.locator(".import-step").count() == 1 and "Add many members at once" in page.inner_text(".import-card") and "Availabilities page" not in page.inner_text(".import-card"), "Members bulk uploads only the membership list, with no mention of availability files")
     check(page.locator(".page-head .add-member-btn").count() == 1, "Add a member is a button at the top of the page")
     page.click(".add-member-btn")
     page.wait_for_selector("dialog.add-member-modal[open]")
     amd = page.locator("dialog.add-member-modal")
-    check(all(t in amd.inner_text() for t in ["First name", "Last name", "Email", "Mobile", "Date of birth", "Accreditation provider"]) and "Member since" not in amd.inner_text(),
+    check(all(t in amd.inner_text() for t in ["First Name", "Last Name", "Email", "Mobile", "Date of Birth", "Accreditation Provider"]) and "Member since" not in amd.inner_text(),
           "it opens a pop-up with the details the association asks for, and no member since")
-    amd.locator("label:has-text('First name') input").fill("Hand")
-    amd.locator("label:has-text('Last name') input").fill("Added")
+    amd.locator("label:has-text('First Name') input").fill("Hand")
+    amd.locator("label:has-text('Last Name') input").fill("Added")
     amd.locator("input[type=email]").fill("Hand.Added@Example.com")
     amd.locator("input[data-field=phone]").fill("0411 222 333")
     amd.locator("button[type=submit]").click()
@@ -926,8 +938,8 @@ with sync_playwright() as p:
           "Add a member adds one person as a member, email lower-cased, and closes")
     page.click(".add-member-btn")
     amd = page.locator("dialog.add-member-modal")
-    amd.locator("label:has-text('First name') input").fill("Hand")
-    amd.locator("label:has-text('Last name') input").fill("Again")
+    amd.locator("label:has-text('First Name') input").fill("Hand")
+    amd.locator("label:has-text('Last Name') input").fill("Again")
     amd.locator("input[type=email]").fill("hand.added@example.com")
     amd.locator("button[type=submit]").click()
     page.wait_for_selector(".toast:has-text('already a member')")
@@ -946,13 +958,13 @@ with sync_playwright() as p:
     prov = page.locator(".value-map[data-field=accreditationProvider]")
     check(prov.count() == 1 and prov.locator(".map-row").count() == 3, "the accreditation answers are listed once each, to translate")
     mt = page.locator(".value-map[data-field=membership]")
-    check(mt.locator(".map-row .chip.new:has-text('New type')").count() == 2 and "2 new membership types will be added to Settings" in mt.inner_text(),
+    check(mt.locator(".map-row .chip.new:has-text('New Type')").count() == 2 and "2 new membership types will be added to Settings" in mt.inner_text(),
           "answers that are not one of the association's types are marked New type, with a summary of what will be added")
     known = page.evaluate("() => (JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.org.membership || {}).types || []")
     if known:
         first = known[0]["name"]
         mt.locator(".map-row:has(.map-from:text-is('Existing Member')) input").fill(first)
-        check(mt.locator(".map-row:has(.map-from:text-is('Existing Member')) .chip.ok:has-text('Existing type')").count() == 1, "choosing one of their own types marks it Existing type")
+        check(mt.locator(".map-row:has(.map-from:text-is('Existing Member')) .chip.ok:has-text('Existing Type')").count() == 1, "choosing one of their own types marks it Existing type")
         mt.locator(".map-row:has(.map-from:text-is('Existing Member')) input").fill("Existing Member")
     nm = mt.locator(".map-row:has(.map-from:text-is('New Member'))")
     check(nm.locator("button.map-remove:visible").count() == 1, "a new membership type has a Remove button")
@@ -1023,7 +1035,7 @@ with sync_playwright() as p:
     check(row_of(page, "umpire1@demo.test").locator("select").count() == 0, "the Members list shows the membership type as text: it is changed on the profile, not in the list")
     row_of(page, "umpire1@demo.test").locator("a.member-link").first.click()
     page.wait_for_selector(".member-profile")
-    sel = page.locator(".member-profile select[aria-label='Membership type']")
+    sel = page.locator(".member-profile select[aria-label='Membership Type']")
     check(sel.locator("option").all_inner_texts() == ["\u2014", "Ordinary member", "Junior member", "Life member"], "the profile offers the types set up in Settings")
     sel.select_option("Junior member")
     page.wait_for_timeout(300)
@@ -1044,7 +1056,7 @@ with sync_playwright() as p:
     check(f"Email these ({n_wait})" in page.locator(".member-email .btn").inner_text(), "the Email button follows it")
     col_filter(page, "membership", "member")
     col_filter(page, "umpiring", "active")
-    check(page.locator("table.members tbody tr").count() > 0 and page.locator("table.members tbody tr .chip:has-text('Inactive umpire')").count() == 0, "filters combine: Member + Active umpire")
+    check(page.locator("table.members tbody tr").count() > 0 and page.locator("table.members tbody tr .chip:has-text('Inactive Umpire')").count() == 0, "filters combine: Member + Active umpire")
     col_filter(page, "membership", "")
     col_filter(page, "umpiring", "")
 
@@ -1099,8 +1111,8 @@ with sync_playwright() as p:
     page.locator("select.slot").first.select_option(value=opt["value"])
     page.wait_for_timeout(300)
     check(page.locator(".warn-icon").count() >= 1, "choosing them raises a warning like the others")
-    page.click("details:has-text('Show warnings') summary")
-    check("Not a member of this association" in page.inner_text("details:has-text('Show warnings')"), "the warning says why they cannot be appointed")
+    page.click("details:has-text('Show Warnings') summary")
+    check("Not a member of this association" in page.inner_text("details:has-text('Show Warnings')"), "the warning says why they cannot be appointed")
     page.locator("select.slot").first.select_option(value="")
     page.wait_for_timeout(300)
     page.click(".publish button:has-text('Re-publish')")
@@ -1138,7 +1150,7 @@ with sync_playwright() as p:
     now_mail = page.evaluate("() => Object.values(JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.mail || {})")
     check(len(now_mail) == before_mail + 1 and appt["name"] in now_mail[-1]["message"]["subject"], "the officer is emailed")
     sec = page.locator(f".comp-section:has(h2:has-text('Senior')) .drow:has-text('{appt_date}')").first
-    check(sec.locator("button.opt.no.on").count() == 1, "their availability for that day is now 'Not available'")
+    check(sec.locator("button.opt.no.on").count() == 1, "their availability for that day is now 'Not Available'")
     reload(page)
     page.wait_for_selector(".comp-section")
     check(page.locator(f".appt[data-date='{appt['date']}']").count() == 0 and page.locator(f".comp-section:has(h2:has-text('Senior')) .drow:has-text('{appt_date}') button.opt.no.on").count() == 1,
@@ -1288,8 +1300,8 @@ with sync_playwright() as p:
     page.click("nav .menu > summary")
     page.click(".menu-items .nav-link:has-text('Settings')")
     page.click(".settings-nav a[href='/admin/settings/player-umpires']")
-    page.wait_for_selector("form:has(h2:has-text('Player umpires'))")
-    pu_form = page.locator("form:has(h2:has-text('Player umpires'))")
+    page.wait_for_selector("form:has(h2:has-text('Player Umpires'))")
+    pu_form = page.locator("form:has(h2:has-text('Player Umpires'))")
     boxes = pu_form.locator("label.inline:has(input[type=checkbox])").all_inner_texts()
     check([x.strip() for x in boxes][1:] == ["Senior", "T20", "Junior"] and not any(b.is_checked() for b in pu_form.locator("input[type=checkbox]").all()),
           f"the officer picks which groups player umpires choose from; nothing is ticked to start with, not even the switch ({boxes})")
@@ -1317,7 +1329,7 @@ with sync_playwright() as p:
     page.click("nav .menu > summary")
     page.click(".menu-items .nav-link:has-text('Settings')")
     page.click(".settings-nav a[href='/admin/settings/player-umpires']")
-    pu_form = page.locator("form:has(h2:has-text('Player umpires'))")
+    pu_form = page.locator("form:has(h2:has-text('Player Umpires'))")
     pu_form.locator("input[type=checkbox]").first.check()
     pu_form.locator("label:has-text('Senior') input").check()
     pu_form.locator("textarea").fill("")
@@ -1328,18 +1340,18 @@ with sync_playwright() as p:
     page.wait_for_selector(".player-card:visible")
     check(page.locator(".player-card .comp-head .chip").inner_text() == "Newly Added", "player umpiring switched on after they answered shows as Newly Added")
     page.locator(".player-card .comp-head").click()
-    check(page.locator(".player-card .comp-head .chip").inner_text() == "Not submitted", "once they open it, it reads Not submitted")
+    check(page.locator(".player-card .comp-head .chip").inner_text() == "Not Submitted", "once they open it, it reads Not submitted")
     check(page.locator(".player-card .group-note").count() == 0, "with no text set, no description is shown")
-    check(page.locator(".player-card h2").inner_text() == "Player umpire", "with no name set, it is called Player umpire")
+    check(page.locator(".player-card h2").inner_text() == "Player Umpire", "with no name set, it is called Player umpire")
     sign_out(page)
     sign_in(page, "admin@demo.test")
     page.wait_for_selector(".comp-tile")
     page.click("nav .menu > summary")
     page.click(".menu-items .nav-link:has-text('Settings')")
     page.click(".settings-nav a[href='/admin/settings/player-umpires']")
-    pu_form = page.locator("form:has(h2:has-text('Player umpires'))")
+    pu_form = page.locator("form:has(h2:has-text('Player Umpires'))")
     pu_form.locator("textarea").fill("Pick any Senior game you would like to umpire.")
-    pu_form.locator("input[aria-label='Name for player umpiring']").fill("Choose my own games")
+    pu_form.locator("input[aria-label='Name for Player Umpiring']").fill("Choose my own games")
     pu_form.locator("button:has-text('Save')").click()
     page.wait_for_selector(".toast:has-text('Saved')")
 
@@ -1374,7 +1386,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(200)
     row = page.locator(".pick-row").filter(has=page.locator("button:has-text('Day 1')")).first
     game_text = row.locator("div").first.inner_text().strip()
-    check(row.locator("button:has-text('Both days')").count() == 1, "a two-day game offers Day 1, Day 2 or both")
+    check(row.locator("button:has-text('Both Days')").count() == 1, "a two-day game offers Day 1, Day 2 or both")
     row.locator("button:has-text('Day 1')").click()
     page.wait_for_selector(".my-picks")
     check(game_text.split(" ", 1)[1] in page.inner_text(".my-picks"), f"the game is listed as theirs ({game_text})")
@@ -1394,9 +1406,9 @@ with sync_playwright() as p:
     page.on("dialog", lambda d: dialogs.append(d.message))
     page.locator(".player-card .comp-head").click()
     page.locator(".my-picks button:has-text('Remove')").first.click()
-    check(page.locator(".player-card .comp-head .chip").inner_text() == "Unsaved changes", "removing a game shows Unsaved changes on the player card")
+    check(page.locator(".player-card .comp-head .chip").inner_text() == "Unsaved Changes", "removing a game shows Unsaved changes on the player card")
     page.locator(".player-card .group-foot button:has-text('Close')").click()
-    check(page.locator(".player-card .comp-head .chip").inner_text() == "Unsaved changes", "Close keeps the change: still Unsaved changes")
+    check(page.locator(".player-card .comp-head .chip").inner_text() == "Unsaved Changes", "Close keeps the change: still Unsaved changes")
     page.locator(".player-card .comp-head").click()
     page.locator(".player-card .group-foot button:has-text('Discard changes')").click()
     page.locator(".player-card .group-foot button:has-text('Close')").click()
@@ -1550,7 +1562,7 @@ with sync_playwright() as p:
     jrow = grp("Junior").locator(".drow").first
     jun_was = jrow.locator("button.opt.on").count()
     flip(jrow)
-    check(chip("Junior") == "Unsaved changes" and chip("Senior") == "\u2713 Submitted" and gsave("Junior").is_enabled(), "a Junior change shows on Junior only, and Junior's own Save is live")
+    check(chip("Junior") == "Unsaved Changes" and chip("Senior") == "\u2713 Submitted" and gsave("Junior").is_enabled(), "a Junior change shows on Junior only, and Junior's own Save is live")
     grp("Senior").locator(".comp-head").click()
     check(gsave("Senior").is_disabled(), "Senior is open but unchanged: its Save is greyed out")
     sen_row = grp("Senior").locator(".drow").first
@@ -1575,7 +1587,7 @@ with sync_playwright() as p:
     sen_changed = [k for k in saved1["days"] if k.startswith("senior:") and saved1["days"][k] != saved0["days"].get(k)]
     check(jun0 and jun1 == jun0, "saving Senior did not send the unsaved Junior change")
     check(len(sen_changed) in (1, 2), "only the Senior changes were sent")
-    check(chip("Senior") == "\u2713 Submitted" and grp("Senior").locator(".tile:visible").count() == 0 and chip("Junior") == "Unsaved changes",
+    check(chip("Senior") == "\u2713 Submitted" and grp("Senior").locator(".tile:visible").count() == 0 and chip("Junior") == "Unsaved Changes",
           "Senior folds back to Submitted; the unsent Junior change still shows")
     # Discard changes throws away one group's change and nothing else
     grp("Junior").locator(".group-foot button:has-text('Discard changes')").click()
@@ -1632,7 +1644,7 @@ with sync_playwright() as p:
     check(S1.upper() in tile("Senior").inner_text().upper() and f"day 2 {S2}" in tile("Senior").inner_text().replace("\xa0", " ") and N2.upper() in tile("T20").inner_text().upper(),
           "each tile shows its own week's day, with a two-day game's second day as a note")
     check(page.locator("text=Updating fixtures").count() == 0, "loading finished")
-    check("Choose grades" in tile("Senior").inner_text(), "nothing is picked until the officer picks grades")
+    check("Choose Grades" in tile("Senior").inner_text(), "nothing is picked until the officer picks grades")
     open_grades("Senior")
     check(dlg.locator(".grade-row").count() == 2, "Senior popup lists the 2 grades playing this round")
     dlg.locator("button:has-text('All')").click()
@@ -1679,7 +1691,7 @@ with sync_playwright() as p:
     check(page.locator(".comp-section:has(h2:has-text('T20'))").get_by_text("Round 1").count() == 1, "the all-one-day T20 competition is shown by round")
     check(page.locator(".dlabel", has_text=fmt_day_check()).count() == 1, "a date plays out as just the date")
     chips = page.locator(".comp-section:not(.player-card) .comp-head .chip").all_inner_texts()
-    check(chips == ["Not submitted"] * 3, "a fresh season: every group starts as 'Not submitted'")
+    check(chips == ["Not Submitted"] * 3, "a fresh season: every group starts as 'Not Submitted'")
 
     print("Mobile layout")
     m = ctx.new_page()
@@ -1737,7 +1749,7 @@ with sync_playwright() as p:
     was_yes = "on" in (r0.locator("button.opt.yes").get_attribute("class") or "")
     r0.locator("button.opt.no" if was_yes else "button.opt.yes").click()
     fp.locator(".group-foot button:visible:has-text('Close')").first.click()
-    check(fp.locator(".tile:visible").count() == 0 and fp.locator(".comp-head .chip:has-text('Unsaved changes')").count() == 1, "Close folds it away, still marked Unsaved changes")
+    check(fp.locator(".tile:visible").count() == 0 and fp.locator(".comp-head .chip:has-text('Unsaved Changes')").count() == 1, "Close folds it away, still marked Unsaved changes")
     fp.locator(".comp-section:not(.player-card) .comp-head").first.click()
     fp.locator(".group-foot button:visible:has-text('Discard changes')").first.click()
     check(("on" in (fp.locator(".comp-section:visible .drow:visible").first.locator("button.opt.yes").get_attribute("class") or "")) == was_yes, "Discard changes puts back what was saved")
@@ -1780,7 +1792,7 @@ with sync_playwright() as p:
     goto(page, BASE + "admin")
     page.wait_for_selector(".comp-tile, .notice")
     goto(page, BASE + "admin/past")
-    page.wait_for_selector("h1:has-text('Past allocations')")
+    page.wait_for_selector("h1:has-text('Past Allocations')")
     check(page.locator(".past-row").count() == 0 and "Nothing here yet" in page.inner_text("main"), "it starts with no history of its own")
     page.click("nav .menu > summary")
     page.click(".menu-items .nav-link:has-text('Members')")
@@ -1843,27 +1855,27 @@ with sync_playwright() as p:
     sign_out(page)
     sign_in(page, "umpire2@demo.test", open_form=False)
     page.click(".who-name")
-    check([t.strip() for t in page.locator(".who-menu .nav-link").all_inner_texts()] == ["My profile", "Sign out"], "the account menu for an umpire: My profile, then Sign out (they land on My availability, and their associations are on their profile)")
+    check([t.strip() for t in page.locator(".who-menu .nav-link").all_inner_texts()] == ["My Profile", "Sign out"], "the account menu for an umpire: My profile, then Sign out (they land on My availability, and their associations are on their profile)")
     page.set_viewport_size({"width": 390, "height": 800})
     box = page.locator(".who-menu .menu-items").bounding_box()
     check(box["x"] >= 0 and box["x"] + box["width"] <= 390, f"on a phone the menu stays on screen ({box})")
     page.set_viewport_size({"width": 1280, "height": 900})
     page.click(".who-name")
     page.click(".who-name")
-    page.click(".who-menu .nav-link:has-text('My profile')")
+    page.click(".who-menu .nav-link:has-text('My Profile')")
     page.wait_for_selector(".member-profile")
     me = page.inner_text(".member-profile")
-    check("D Everton" in page.inner_text(".member-profile h1") and "Accreditation provider" in me and "My associations" in me
+    check("D Everton" in page.inner_text(".member-profile h1") and "Accreditation Provider" in me and "My Associations" in me
           and page.locator(".member-profile .assoc-card").count() >= 1 and "Parramatta" in page.inner_text(".assoc-card h2"),
           "clicking their name opens their own profile: their details once, then each association they belong to")
     card = page.locator(".member-profile .assoc-card").first
-    check(all(t in card.inner_text() for t in ["Membership type", "umpired", "pull-out", "fulfilment rate", "Past appointments"]) and "Member since" not in card.inner_text(),
+    check(all(t in card.inner_text() for t in ["Membership Type", "Umpired", "Pull-Out", "Fulfilment Rate", "Past Appointments"]) and "Member since" not in card.inner_text(),
           "membership type, status, games, pull-outs, fulfilment and past appointments are per association (no member since)")
     check(page.locator(".member-profile h2:has-text('Availability'), .member-profile h2:has-text('Upcoming')").count() == 0,
           "availability and upcoming games are left to their home page")
     page.click("a:has-text('Edit my details')")
     page.wait_for_selector("form input")
-    page.locator("label:has-text('Accreditation provider') input").fill("Cricket NSW")
+    page.locator("label:has-text('Accreditation Provider') input").fill("Cricket NSW")
     page.click("form button:has-text('Save')")
     page.wait_for_selector(".member-profile")
     check("Cricket NSW" in page.inner_text(".member-profile"), "they fill in their accreditation provider themselves; it shows on their profile")
@@ -1884,11 +1896,11 @@ with sync_playwright() as p:
     check("D Everton" in page.inner_text(".member-profile h1") and "umpire2@demo.test" in prof and "Member since" not in prof,
           "clicking a name in Members opens their profile with their membership details")
     stats = page.locator(".member-profile .stat").all_inner_texts()
-    check(any("games umpired here" in t or "game umpired here" in t for t in stats) and any("fulfilment rate" in t for t in stats) and any("pull-out" in t for t in stats),
+    check(any("Umpired Here" in t for t in stats) and any("Fulfilment Rate" in t for t in stats) and any("Pull-Out" in t for t in stats),
           f"it shows games umpired, pull-outs and fulfilment rate here ({' | '.join(t.replace(chr(10), ' ') for t in stats)})")
-    check(page.locator(".member-profile h2:has-text('Upcoming appointments')").count() == 1 and page.locator(".member-profile h2:has-text('Past appointments')").count() == 1
+    check(page.locator(".member-profile h2:has-text('Upcoming Appointments')").count() == 1 and page.locator(".member-profile h2:has-text('Past appointments')").count() == 1
           and page.locator(".member-profile h2:has-text('Availability')").count() == 1, "and their availability, upcoming and past appointments here")
-    other = page.locator(".member-profile section:has(h2:has-text('Other associations'))").inner_text()
+    other = page.locator(".member-profile section:has(h2:has-text('Other Associations'))").inner_text()
     check("Nepean Cricket Association" in other and "Past" in other and "Hills District Cricket Association" in other and "Active" in other
           and "appointment" not in other.lower().replace("availability and appointments elsewhere are not shared", ""),
           "other associations: membership only, active and past")
@@ -1902,7 +1914,7 @@ with sync_playwright() as p:
     av2 = page.evaluate("() => Object.values(JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.availability).find(a => a.email === 'umpire2@demo.test')")
     check(before != after and any(k.endswith(d0) for k in (av2.get("edited") or {})), f"clicking a date changes their availability and marks it as the officer's ({before} -> {after})")
     # Umpiring follows their availability: no buttons for it
-    check(page.locator(".status-box .chip:has-text('Active umpire')").count() == 1 and page.locator(".status-box button:has-text('Make')").count() == 0,
+    check(page.locator(".status-box .chip:has-text('Active Umpire')").count() == 1 and page.locator(".status-box button:has-text('Make')").count() == 0,
           "the profile shows Active umpire from their availability, with nothing to change by hand")
     rows_ = page.locator(".member-profile .kv:has(> span:text-is('Membership')), .member-profile .kv:has(> span:text-is('Umpiring'))")
     boxes = [r.bounding_box() for r in rows_.all()]
@@ -1913,7 +1925,7 @@ with sync_playwright() as p:
     page.click(".status-box button:has-text('Suspend')")
     page.wait_for_selector(".status-box .chip:has-text('Suspended')")
     u2 = page.evaluate("() => JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.umpires['umpire2@demo.test']")
-    check(u2["suspended"] is True and u2["active"] is False and page.locator(".status-box .chip:has-text('Active umpire')").count() == 0,
+    check(u2["suspended"] is True and u2["active"] is False and page.locator(".status-box .chip:has-text('Active Umpire')").count() == 0,
           "suspending (on the profile only) stops them umpiring")
     prof = page.evaluate("() => location.pathname")
     u2name = u2["name"]
@@ -1926,9 +1938,9 @@ with sync_playwright() as p:
     goto(page, BASE + prof.lstrip("/"))
     page.wait_for_selector(".status-box button:has-text('Lift suspension')")
     page.click(".status-box button:has-text('Lift suspension')")
-    page.wait_for_selector(".status-box .chip:has-text('Active umpire')")
+    page.wait_for_selector(".status-box .chip:has-text('Active Umpire')")
     check(True, "lifting the suspension makes them a member again (Active umpire, from their availability)")
-    page.select_option(".member-profile select[aria-label='Membership type']", label="Life member")
+    page.select_option(".member-profile select[aria-label='Membership Type']", label="Life member")
     page.wait_for_timeout(300)
     check(page.evaluate("() => JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.umpires['umpire2@demo.test'].membership") == "Life member",
           "membership type can be set on the profile")
@@ -1939,7 +1951,7 @@ with sync_playwright() as p:
         o.umpires['nope@demo.test'] = { pid: 'pnew2', email: 'nope@demo.test', name: 'X Nope', firstName: 'X', lastName: 'Nope', active: false };
         localStorage.setItem(k, JSON.stringify(db)); }""")
     goto(page, BASE + "admin/member/pnew1")
-    page.wait_for_selector(".status-box .chip:has-text('Waiting for approval')")
+    page.wait_for_selector(".status-box .chip:has-text('Waiting for Approval')")
     page.click(".status-box button:has-text('Approve')")
     page.wait_for_selector(".status-box .chip:has-text('Member')")
     check(page.evaluate("() => JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.umpires['newbie@demo.test'].active") is True, "a new registration can be approved from the profile")
@@ -2075,7 +2087,7 @@ with sync_playwright() as p:
     page.reload()
     page.wait_for_selector(".avail-head")
     mine = page.locator(".avail-head").first
-    check("Parramatta District Cricket Association" in mine.inner_text() and page.locator("h2.page-h:has-text('My availability')").count() == 1, "one My availability heading above the cards, each card names its association")
+    check("Parramatta District Cricket Association" in mine.inner_text() and page.locator("h2.page-h:has-text('My Availability')").count() == 1, "one My availability heading above the cards, each card names its association")
     cur = page.locator(".avail-card:not(.other-org)")
     chips = cur.locator(".comp-section:has(h2:has-text('Junior')) .comp-head .chip").all_inner_texts()
     check(chips == ["Newly Added"], f"a group added after they answered shows as Newly Added ({chips}; groups {cur.locator('.comp-section h2').all_inner_texts()})")
@@ -2094,7 +2106,7 @@ with sync_playwright() as p:
     check(page.locator(".avail-card:not(.other-org) .avail-head h2:has-text('Parramatta')").count() == 1 and cur.locator(".tile:visible").count() > 0,
           "the association above keeps what it had open; nothing is switched")
     sec.locator("button:has-text('Mark all available')").click()
-    check("Unsaved changes" in sec.locator(".comp-head").inner_text(), "answering shows Unsaved changes on that group")
+    check("Unsaved Changes" in sec.locator(".comp-head").inner_text(), "answering shows Unsaved changes on that group")
     sec.locator(".group-foot button.primary").click()
     page.wait_for_selector(".toast:has-text('availability saved')")
     check("Submitted" in sec.locator(".comp-head").inner_text() and sec.locator(".tile:visible").count() == 0, "saving folds the group away and marks it Submitted")
@@ -2143,7 +2155,7 @@ with sync_playwright() as p:
     sign_in(page, "admin@demo.test", open_form=False)
     goto(page, BASE + "admin/settings")
     page.wait_for_selector("h2:has-text('Association')")
-    check(page.locator("form:has(h2:has-text('Player umpires'))").count() == 0, "with the feature off, Settings has no Player umpires section")
+    check(page.locator("form:has(h2:has-text('Player Umpires'))").count() == 0, "with the feature off, Settings has no Player umpires section")
     check(page.locator("label:has-text('PlayHQ organisation ID')").count() == 0, "and officers cannot enter a PlayHQ organisation ID")
     page.click("nav .menu > summary")
     check(page.locator(".menu-items .menu-switch:has-text('Second Association')").count() == 1, "an officer of two associations can switch from the menu")
@@ -2206,13 +2218,13 @@ with sync_playwright() as p:
     page.click(".join-form button:has-text('Join Hills')")
     page.wait_for_selector(".avail-head h2:has-text('Hills')")
     check(page.locator(".pending-card").count() == 0 and "No dates to answer yet" in page.inner_text("main"), "with membership not required they are in at once, with no wait for approval")
-    check(page.locator(".notice.warn").count() == 0 and page.locator(".avail-card .chip:has-text('Waiting for approval')").count() == 1 and "give your availability now" in page.inner_text(".avail-card"),
+    check(page.locator(".notice.warn").count() == 0 and page.locator(".avail-card .chip:has-text('Waiting for Approval')").count() == 1 and "give your availability now" in page.inner_text(".avail-card"),
           "no separate notice: the card's own tag says Waiting for approval and that availability can be given now")
     goto(page, BASE + "profile")
     page.wait_for_selector(".member-profile .org-list")
     hills_row = page.locator(".member-profile .org-row:has-text('Hills')")
-    check("Waiting for approval" in hills_row.inner_text() and "Joined" not in hills_row.inner_text() and "give your availability now" in hills_row.inner_text(),
-          "the profile's association list uses the table's wording (Waiting for approval) and says availability can be given now")
+    check("Waiting for Approval" in hills_row.inner_text() and "Joined" not in hills_row.inner_text() and "give your availability now" in hills_row.inner_text(),
+          "the profile's association list uses the table's wording (Waiting for Approval) and says availability can be given now")
     sign_out(page)
     sign_in(page, "founder@demo.test", open_form=False)
     goto(page, BASE + "admin/members")
@@ -2274,7 +2286,7 @@ with sync_playwright() as p:
     goto(page, BASE + "my")
     page.wait_for_selector(".avail-card, .pending-card")
     page.wait_for_timeout(1200)
-    chips = page.locator(".avail-card .chip:has-text('Waiting for approval'), .pending-card .chip:has-text('Waiting for approval')").count()
+    chips = page.locator(".avail-card .chip:has-text('Waiting for Approval'), .pending-card .chip:has-text('Waiting for Approval')").count()
     check(chips == 2 and page.locator(".waiting-org").count() == 1,
           f"My availability lists every association they have asked to join, each with Waiting for approval ({chips})")
     check(page.locator(".menu-switch").count() == 0 and page.locator("button:has-text('Open')").count() == 0, "there is nothing to switch or open: no switcher in the menu, no Open buttons")
@@ -2292,12 +2304,12 @@ with sync_playwright() as p:
     sign_in(page, "fresh@demo.test", open_form=False)
     page.wait_for_selector(".org-list")
     page.click(".who-name")
-    check(page.locator(".menu-items a:has-text('My availability')").count() == 0 and page.locator(".menu-items a:has-text('My profile')").count() == 1,
+    check(page.locator(".menu-items a:has-text('My Availability')").count() == 0 and page.locator(".menu-items a:has-text('My Profile')").count() == 1,
           "an umpire's menu has no My availability link (they land on it); My profile is there")
-    page.click(".menu-items a:has-text('My profile')")
+    page.click(".menu-items a:has-text('My Profile')")
     page.wait_for_selector(".member-profile")
     txt = page.inner_text(".member-profile")
-    check(all(x in txt for x in ["First name", "Last name", "Email", "Mobile", "Date of birth", "Address", "Accreditation no.", "Accreditation provider"]) and "fresh@demo.test" in txt,
+    check(all(x in txt for x in ["First Name", "Last Name", "Email", "Mobile", "Date of Birth", "Address", "Accreditation No.", "Accreditation Provider"]) and "fresh@demo.test" in txt,
           "a new sign-up can open their profile: every detail an association can ask for, with their email")
     page.click(".member-profile button:has-text('Edit my details')")
     page.wait_for_selector("form.narrow")
@@ -2305,8 +2317,8 @@ with sync_playwright() as p:
     page.locator("form.narrow input").nth(1).fill("Fresh")
     page.locator("form.narrow input[type=tel]").fill("0400 123 456")
     page.locator("form.narrow input[type=date]").fill("1991-02-03")
-    page.locator("form.narrow label:has-text('Umpire accreditation number') input").fill("A-77")
-    page.locator("form.narrow label:has-text('Accreditation provider') input").fill("Cricket NSW")
+    page.locator("form.narrow label:has-text('Umpire Accreditation Number') input").fill("A-77")
+    page.locator("form.narrow label:has-text('Accreditation Provider') input").fill("Cricket NSW")
     page.click("form.narrow button[type=submit]")
     page.wait_for_selector(".member-profile .kv")
     txt = page.inner_text(".member-profile")
@@ -2328,7 +2340,7 @@ with sync_playwright() as p:
     nav = page.locator(".settings-nav .settings-link")
     check(nav.count() >= 3 and page.locator(".settings-content form.card h2:has-text('Association')").count() == 1 and page.locator(".settings-content .officers").count() == 1 and page.locator(".groups-card").count() == 0,
           "Settings lists its sections and shows one at a time, starting with Association, which includes the admins")
-    check(page.locator(".settings-nav a[href='/admin/settings/groups']:has-text('Availability sheet')").count() == 1, "the groups section is called Availability sheet")
+    check(page.locator(".settings-nav a[href='/admin/settings/groups']:has-text('Availability Sheet')").count() == 1, "the groups section is called Availability sheet")
     check("you approve" in page.inner_text(".settings-nav a[href='/admin/settings/new-umpires']") or "no approval" in page.inner_text(".settings-nav a[href='/admin/settings/new-umpires']") or "Closed" in page.inner_text(".settings-nav a[href='/admin/settings/new-umpires']"),
           "each section in the list says what is set now")
     page.click(".settings-nav a[href='/admin/settings/groups']")
@@ -2416,7 +2428,7 @@ with sync_playwright() as p:
     goto(page, BASE + "my")
     page.wait_for_selector(".avail-card, .pending-card")
     check(page.locator(".avail-card a:has-text('Join')").count() == 0 and page.locator("a[href='/join/pdca']").count() == 0, "after joining, the Join button is gone")
-    check("Admin" in page.inner_text("main") and ("Waiting for approval" in page.inner_text("main") or "Member" in page.inner_text("main")), "they show as an admin and as a member or waiting, per the association's settings")
+    check("Admin" in page.inner_text("main") and ("Waiting for Approval" in page.inner_text("main") or "Member" in page.inner_text("main")), "they show as an admin and as a member or waiting, per the association's settings")
 
     print("Closed to new umpires: admins cannot join either")
     sign_out(page)

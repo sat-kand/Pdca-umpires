@@ -166,7 +166,7 @@ def run_applicant(browser, officer_page):
         go(page, "profile")                                                    # a new sign-up can open their profile
         page.wait_for_selector(".member-profile", timeout=30000)
         txt = page.inner_text(".member-profile")
-        check(all(x in txt for x in ("Mobile", "Date of birth", "Accreditation no.", "Accreditation provider")) and email in txt,
+        check(all(x in txt for x in ("Mobile", "Date of Birth", "Accreditation No.", "Accreditation Provider")) and email in txt,
               "a new sign-up's profile opens and shows every detail an association can ask for")
         go(page, "associations")
         page.wait_for_selector(".org-list", timeout=30000)
@@ -192,7 +192,7 @@ def run_applicant(browser, officer_page):
         officer_page.wait_for_selector("table.members, .join-requests", timeout=30000)
         officer_page.wait_for_timeout(1500)
         check(officer_page.locator(f".join-requests .request:has-text('{email}')").count() == 1, "the officer sees the request in the Join requests card")
-        check("Waiting for approval" in officer_page.inner_text("table.members") or officer_page.locator(".join-requests").count() == 1,
+        check("Waiting for Approval" in officer_page.inner_text("table.members") or officer_page.locator(".join-requests").count() == 1,
               "the Members table shows the person as Waiting for approval")
     except Exception:
         try: seen_text = " | ".join(x.strip() for x in page.inner_text("body").splitlines() if x.strip())[:700] + f" [url {page.url}]"

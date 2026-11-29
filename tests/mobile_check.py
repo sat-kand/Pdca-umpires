@@ -124,6 +124,13 @@ def main():
         shot("02-allocate", ".tile-round")
         page.click(".who-name"); shot("03-account-menu", ".who-menu[open] .menu-items"); page.click(".who-name")
         page.click("nav .menu > summary"); shot("04-org-menu", "nav .menu[open] .menu-items"); page.click("nav .menu > summary")
+        # A long association name must show in full in the menu, not run off the edge of a phone.
+        page.click("nav .menu > summary")
+        page.evaluate("document.querySelector('.menu-org').textContent = 'Parramatta District Cricket Umpires Association'")
+        shot("04b-org-menu-long-name", "nav .menu[open] .menu-items")
+        if page.evaluate("(() => { const r = document.querySelector('.menu-org').getBoundingClientRect(); return r.right > innerWidth || r.left < 0; })()"):
+            problems["04b-org-menu-long-name"] = ["the association name runs off the screen"]
+        page.click("nav .menu > summary")
         rid = page.evaluate("() => location.pathname")  # placeholder
         page.locator("a.tile-body").first.click()
         page.wait_for_selector("table.board")

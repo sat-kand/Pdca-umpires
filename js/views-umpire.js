@@ -44,7 +44,7 @@ export function viewLogin(ctx) {
     problem.remove();
     pending = { email: addr, at: Date.now() }; remember(pending);
     showCode();
-  }) }, h('label', {}, 'Email address', email), btn);
+  }) }, h('label', {}, 'Email Address', email), btn);
 
   // Step 2: the code from the email, typed in this same tab.
   const step2 = h('div', { class: 'code-step' });
@@ -104,7 +104,7 @@ export function viewLogin(ctx) {
   const pwPass = h('input', { type: 'password', id: 'pw-password', autocomplete: 'current-password', required: true });
   const pwBtn = h('button', { class: 'btn', type: 'submit', id: 'pw-submit' }, 'Sign in with password');
   const pwForm = h('form', { class: 'card narrow test-login', onsubmit: busy(pwBtn, async e => { e.preventDefault(); await store.signInPassword(emailKey(pwEmail.value), pwPass.value); }) },
-    h('h2', {}, 'Test accounts (staging only)'),
+    h('h2', {}, 'Test Accounts (staging only)'),
     h('p', { class: 'muted small' }, 'For the automated tests. Real sign-in is by email link or Google, above.'),
     h('label', {}, 'Email', pwEmail), h('label', {}, 'Password', pwPass), pwBtn);
   return h('div', {}, formOut, pwForm);
@@ -134,13 +134,13 @@ export async function viewProfile(ctx) {
     toast('Details saved');
     go(existing ? '/profile' : S.isAdmin ? '/my' : '/');
   }) },
-  h('h1', {}, existing ? 'Your details' : 'Welcome'),
+  h('h1', {}, existing ? 'Your Details' : 'Welcome'),
   !existing && h('p', { class: 'muted' }, `Apply to join ${(store.org && store.org.name) || 'the association'}. You can add the rest of your details later from your profile.`),
-  h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
-  existing && [h('label', {}, 'Date of birth', dob),
+  h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
+  existing && [h('label', {}, 'Date of Birth', dob),
   h('label', {}, 'Address', address),
   h('label', {}, 'Mobile', phone),
-  h('div', { class: 'two-up' }, h('label', {}, 'Umpire accreditation number', accreditation), h('label', {}, 'Accreditation provider', provider)),
+  h('div', { class: 'two-up' }, h('label', {}, 'Umpire Accreditation Number', accreditation), h('label', {}, 'Accreditation Provider', provider)),
   h('datalist', { id: 'acc-providers' }, ['Cricket NSW', 'Cricket Australia', 'NSW Cricket Umpires & Scorers Association'].map(v => h('option', { value: v }))),
   h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your association.')],
   h('p', {}, btn, ' ', existing && h('a', { class: 'btn', href: '/profile' }, 'Cancel')));
@@ -148,7 +148,7 @@ export async function viewProfile(ctx) {
 
 // The umpire's one and only page: upcoming appointments (if any) and the
 // season's availability, answered with two buttons per day and one Save.
-const availTitle = () => h('h2', { class: 'page-h' }, 'My availability');
+const availTitle = () => h('h2', { class: 'page-h' }, 'My Availability');
 export async function viewMy(ctx) {
   const { store, S } = ctx;
   const u = S.umpire;
@@ -318,7 +318,7 @@ export async function viewMy(ctx) {
   for (let i = mine.length - 1; i >= 0; i--) if (gaveBack(mine[i])) mine.splice(i, 1);
   if (mine.length) {
     drawAppointments();
-    const apptHead = h('h2', { class: 'page-h' }, 'My appointments');
+    const apptHead = h('h2', { class: 'page-h' }, 'My Appointments');
     apptCard = { remove() { apptHead.remove(); apptList.remove(); } };
     root.append(apptHead, apptList);
   }
@@ -385,7 +385,7 @@ export async function viewMy(ctx) {
           onclick: () => choosePick(list, g, dates) }, text);
       };
       const choices = future.length > 1
-        ? [...future.map(d => btn(`Day ${d.day}`, [d.date])), btn('Both days', future.map(d => d.date))]
+        ? [...future.map(d => btn(`Day ${d.day}`, [d.date])), btn('Both Days', future.map(d => d.date))]
         : future.length ? [btn(mine ? 'Chosen' : 'Choose', [future[0].date])] : [];
       return h('li', { class: 'pick-row' + (mine ? ' chosen' : '') },
         h('div', {}, h('span', { class: 'chip grade' }, gradeShort(g.grade)), ` ${g.home.name} v ${g.away.name}`),
@@ -425,7 +425,7 @@ export async function viewMy(ctx) {
   }
   const paintChip = (c, changed, has, fresh = false) => {
     c.className = 'chip ' + (changed ? 'warn' : has ? 'ok' : fresh ? 'new' : 'muted-chip');
-    c.textContent = changed ? 'Unsaved changes' : has ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not submitted';
+    c.textContent = changed ? 'Unsaved Changes' : has ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted';
   };
   const buttons = {};
   const rowEl = {};
@@ -450,7 +450,7 @@ export async function viewMy(ctx) {
     const k = c.comp, keys = keysOf(c);
     const markAll = h('button', { class: 'link', type: 'button', onclick: () => { keys.forEach(x => { days[x] = 'yes'; paint(x); }); drawStatus(); } }, 'Mark all available');
     const row = (date, label, key = availKey(c.comp, date)) => {
-      const yes = optBtn(key, 'yes', 'Available'), no = optBtn(key, 'no', 'Not available');
+      const yes = optBtn(key, 'yes', 'Available'), no = optBtn(key, 'no', 'Not Available');
       buttons[key] = [['yes', yes], ['no', no]];
       yes.classList.toggle('on', days[key] === 'yes'); no.classList.toggle('on', days[key] === 'no');
       return (rowEl[key] = h('div', { class: 'drow' }, h('span', { class: 'dlabel' }, label), h('div', { class: 'opts' }, yes, no)));
@@ -534,7 +534,7 @@ export async function viewMy(ctx) {
   });
 
   // Player umpiring: its own card, with its own Edit, Save and Cancel.
-  const puTitle = (pu.title || '').trim() || 'Player umpire';
+  const puTitle = (pu.title || '').trim() || 'Player Umpire';
   const pSummary = h('div', { class: 'player-picks' });
   const pHint = h('span', { class: 'muted' });
   const pCancel = h('button', { class: 'btn', type: 'button' }, 'Close');
@@ -606,7 +606,7 @@ function isNewFor(group, avail) {
 function summaryRow(label, sent, yes, no, fresh) {
   return h('li', { class: 'row-between' },
     h('span', {}, h('strong', {}, label), sent && h('span', { class: 'muted' }, ` \u00b7 ${yes} available \u00b7 ${no} not available`)),
-    h('span', { class: 'chip ' + (sent ? 'ok' : fresh ? 'new' : 'muted-chip') }, sent ? '\u2713 Submitted' : fresh ? 'Newly Added' : 'Not submitted'));
+    h('span', { class: 'chip ' + (sent ? 'ok' : fresh ? 'new' : 'muted-chip') }, sent ? '\u2713 Submitted' : fresh ? 'Newly Added' : 'Not Submitted'));
 }
 
 // Summary cards for every other association this member belongs to, read with their member access there.
@@ -656,7 +656,7 @@ async function otherOrgCards(ctx, email, today) {
       const put = d => sv.saveAvailability({ ...(last || {}), seasonId: season.id, email, name: umpire.name, days: d,
         modes: { regular: true, player: ((last && last.picks) || []).length > 0, comps: groups.map(g => g.key).filter(k => Object.keys(d).some(x => x.startsWith(k + ':'))) },
         picks: (last && last.picks) || [], updatedAt: new Date().toISOString() });
-      const chipOf = (sent, fresh) => h('span', { class: 'chip ' + (sent ? 'ok' : fresh ? 'new' : 'muted-chip') }, sent ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not submitted');
+      const chipOf = (sent, fresh) => h('span', { class: 'chip ' + (sent ? 'ok' : fresh ? 'new' : 'muted-chip') }, sent ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted');
       const line = (key, title, summary, chip) => h('li', { class: 'comp-section' },
         h('div', { class: 'row-between comp-head tap', role: 'button', tabindex: '0', 'aria-expanded': 'false', onclick: () => go(key),
           onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(key); } } },
@@ -667,7 +667,7 @@ async function otherOrgCards(ctx, email, today) {
         const rowEls = {};
         const row = (date, label, key = availKey(g.key, date)) => {
           const yes = h('button', { type: 'button', class: 'opt yes', onclick: () => pick(key, 'yes') }, 'Available');
-          const no = h('button', { type: 'button', class: 'opt no', onclick: () => pick(key, 'no') }, 'Not available');
+          const no = h('button', { type: 'button', class: 'opt no', onclick: () => pick(key, 'no') }, 'Not Available');
           rowEls[key] = { el: h('div', { class: 'drow' }, h('span', { class: 'dlabel' }, label), h('div', { class: 'opts' }, yes, no)), yes, no };
           return rowEls[key].el;
         };
@@ -692,7 +692,7 @@ async function otherOrgCards(ctx, email, today) {
           const sent = Object.keys(savedDays).some(x => x.startsWith(g.key + ':')), d = dirty(), fresh = !sent && isNewFor(g, last);
           const yes = keys.filter(x => savedDays[x] === 'yes').length, no = keys.filter(x => savedDays[x] === 'no').length;
           chip.className = 'chip ' + (d ? 'warn' : sent ? 'ok' : fresh ? 'new' : 'muted-chip');
-          chip.textContent = d ? 'Unsaved changes' : sent ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not submitted';
+          chip.textContent = d ? 'Unsaved Changes' : sent ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted';
           summary.textContent = sent ? `${yes} available · ${no} not available` : '';
           summary.hidden = open; body.hidden = !open; foot.hidden = !open;
           head.classList.toggle('tap', !open); head.setAttribute('aria-expanded', String(open));
@@ -739,7 +739,7 @@ async function otherOrgCards(ctx, email, today) {
       const pu = org.playerUmpire || {};
       const puOn = !!(org.flags && org.flags.player_umpire) && pu.enabled && (pu.groups || []).length > 0;
       const nPicks = ((avail && avail.picks) || []).filter(p => (p.dates || []).some(d => d >= today)).length;
-      if (puOn) items.push(line('player', (pu.title || '').trim() || 'Player umpire', nPicks ? `${nPicks} game${nPicks === 1 ? '' : 's'} chosen` : '',
+      if (puOn) items.push(line('player', (pu.title || '').trim() || 'Player Umpire', nPicks ? `${nPicks} game${nPicks === 1 ? '' : 's'} chosen` : '',
         chipOf(nPicks > 0, !nPicks && isNewFor({ key: '\u0000', addedAt: pu.addedAt }, avail))));
       cards.push({ orgId: m.orgId, el: h('section', { class: 'card avail-card other-org' },
         h('div', { class: 'avail-head head-status' }, h('h2', {}, org.name || m.orgName || m.orgId), standingChip(m.st, org)),

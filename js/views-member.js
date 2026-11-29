@@ -106,7 +106,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
 
   // Clicking a date steps it on, exactly like the officer's Availability sheet, and is marked as theirs.
   const NEXT = { none: 'yes', yes: 'no', no: 'none' };
-  const LABEL = { yes: 'Available', no: 'Not available', none: 'No answer' };
+  const LABEL = { yes: 'Available', no: 'Not Available', none: 'No Answer' };
   function availLine(c) {
     const dates = byComp.get(c.key);
     const line = h('div', { class: 'avail-line' });
@@ -142,7 +142,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const typeBox = h('span', { class: 'status-box' });
   const drawType = () => {
     const f = feeFor(store.org, u.membership);
-    const sel = h('select', { class: 'in-sm', 'aria-label': 'Membership type' }, h('option', { value: '' }, '\u2014'),
+    const sel = h('select', { class: 'in-sm', 'aria-label': 'Membership Type' }, h('option', { value: '' }, '\u2014'),
       types.map(t => h('option', { value: t.name, selected: u.membership === t.name }, t.name)));
     sel.onchange = busy(sel, async () => {
       u.membership = sel.value;
@@ -178,7 +178,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
         (m === 'rejected' || m === 'nonmember') && btn('Approve as member', 'primary', () => set('approve', 'Approved')))),
       // Umpiring: from this season's availability, not set by hand.
       m === 'member' && h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Umpiring'), h('div', {},
-        h('span', { class: 'chip ' + (isActiveUmpire(u, avail) ? 'ok' : 'muted-chip') }, isActiveUmpire(u, avail) ? 'Active umpire' : 'Inactive umpire'),
+        h('span', { class: 'chip ' + (isActiveUmpire(u, avail) ? 'ok' : 'muted-chip') }, isActiveUmpire(u, avail) ? 'Active Umpire' : 'Inactive Umpire'),
         h('div', { class: 'muted small umpiring-why' }, isActiveUmpire(u, avail) ? 'Available to at least one date this season' : 'No date marked Available this season'))));
   }
   drawStatus();
@@ -188,8 +188,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     h('span', {}, h('strong', {}, (a.dates || [a.d.date]).map(fmtDay).join(' & ')), ' ', h('span', { class: 'chip' }, compLabel(compKeyOf(a.g))), ' ',
       h('span', { class: 'chip grade' }, gradeShort(a.g.grade)), ` ${a.g.home.name} v ${a.g.away.name}`,
       a.g.days.length > 1 && (a.dates || []).length === 1 ? h('span', { class: 'muted' }, ` · Day ${a.d.day}`) : null),
-    h('span', {}, a.pu && h('span', { class: 'chip pu' }, 'Player umpire'), ' ',
-      a.d.date >= today && !a.published && h('span', { class: 'chip muted-chip' }, 'Not published yet'),
+    h('span', {}, a.pu && h('span', { class: 'chip pu' }, 'Player Umpire'), ' ',
+      a.d.date >= today && !a.published && h('span', { class: 'chip muted-chip' }, 'Not Published Yet'),
       !self && h('a', { class: 'muted small', href: `/admin/round/${a.r.id}` }, ' Open')));
 
   const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
@@ -201,21 +201,21 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
         : h('a', { class: 'btn', href: '/admin/members' }, '← Members')),
 
     h('div', { class: 'stats' },
-      stat(String(gamesUmpired), gamesUmpired === 1 ? 'game umpired here' : 'games umpired here'),
-      stat(String(gameCount(upcoming)), 'upcoming appointments'),
-      stat(String(dropped), dropped === 1 ? 'pull-out' : 'pull-outs'),
-      stat(rate === null ? '—' : pct(rate), 'fulfilment rate')),
+      stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game Umpired Here' : 'Games Umpired Here'),
+      stat(String(gameCount(upcoming)), 'Upcoming Appointments'),
+      stat(String(dropped), dropped === 1 ? 'Pull-Out' : 'Pull-Outs'),
+      stat(rate === null ? '—' : pct(rate), 'Fulfilment Rate')),
 
     h('section', { class: 'card' }, h('h2', {}, 'Membership'),
-      row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email), row('Mobile', phoneFrom(u.phone)),
-      row('Date of birth', fmtLong(u.dob)), row('Address', u.address),
-      row('Accreditation no.', u.accreditation), row('Accreditation provider', u.accreditationProvider),
+      row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', u.email), row('Mobile', phoneFrom(u.phone)),
+      row('Date of Birth', fmtLong(u.dob)), row('Address', u.address),
+      row('Accreditation No.', u.accreditation), row('Accreditation Provider', u.accreditationProvider),
       joinSettings(store.org).custom.map(q => row(q.label, (u.answers || {})[q.key])),
       self
-        ? [row('Membership type', u.membership ? `${u.membership}${feeFor(store.org, u.membership) ? ` · ${money(feeFor(store.org, u.membership))}` : ''}` : ''),
+        ? [row('Membership Type', u.membership ? `${u.membership}${feeFor(store.org, u.membership) ? ` · ${money(feeFor(store.org, u.membership))}` : ''}` : ''),
            h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Status'), h('span', {}, h('span', { class: 'chip ' + STATUS_CHIP[memberStatus(u, avail)] }, STATUS_LABEL[memberStatus(u, avail)]))),
            h('p', { class: 'muted small' }, 'The association sets your membership and membership type; you are an Active umpire once you say Available to a date. Your date of birth, address and mobile are only visible to them.')]
-        : [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership type'), typeBox),
+        : [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership Type'), typeBox),
            statusBox,
            h('p', { class: 'muted small' }, 'Members keep their own details up to date. You set their status and membership type.')]),
 
@@ -223,27 +223,27 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       !season ? h('p', { class: 'muted' }, 'No season set up yet.')
         : !byComp.size && !picks.length ? h('p', { class: 'muted' }, 'No playing dates left this season.')
         : h('div', {},
-          self ? h('p', { class: 'muted small' }, 'To change it, go to ', h('a', { href: '/' }, 'My availability'), '.')
+          self ? h('p', { class: 'muted small' }, 'To change it, go to ', h('a', { href: '/' }, 'My Availability'), '.')
             : h('p', { class: 'muted small' }, 'Click a date to change it: Available → Not available → no answer. Changes you make are marked as set by the officer.'),
           ORDER.map(k => COMPS.find(c => c.key === k)).filter(c => c && byComp.has(c.key)).map(c => availLine(c)),
           picks.length > 0 && h('div', { class: 'avail-line' },
-            h('div', {}, h('strong', {}, (store.org.playerUmpire && store.org.playerUmpire.title) || 'Player umpire'), h('span', { class: 'muted' }, ` · ${picks.length} game${picks.length === 1 ? '' : 's'} chosen`)),
+            h('div', {}, h('strong', {}, (store.org.playerUmpire && store.org.playerUmpire.title) || 'Player Umpire'), h('span', { class: 'muted' }, ` · ${picks.length} game${picks.length === 1 ? '' : 's'} chosen`)),
             h('ul', { class: 'plain muted small' }, picks.map(p => h('li', {}, `${p.dates.map(fmtDay).join(' & ')} · ${gradeShort(p.grade)} · ${p.label}`)))))),
 
-    h('section', { class: 'card' }, h('h2', {}, `Upcoming appointments (${gameCount(upcoming)})`),
+    h('section', { class: 'card' }, h('h2', {}, `Upcoming Appointments (${gameCount(upcoming)})`),
       upcoming.length ? h('ul', { class: 'plain appt-list' }, byGame(upcoming).map(apptRow)) : h('p', { class: 'muted' }, 'None.')),
 
-    h('section', { class: 'card' }, h('h2', {}, `Past appointments (${gamesUmpired})`),
+    h('section', { class: 'card' }, h('h2', {}, `Past Appointments (${gamesUmpired})`),
       past.length ? h('ul', { class: 'plain appt-list' }, byGame([...past].reverse()).map(apptRow)) : h('p', { class: 'muted' }, 'None yet.')),
 
     h('section', { class: 'card' }, h('h2', {}, `Pull-outs (${gameCount(pulls)})`),
       h('p', { class: 'muted small' }, self ? 'Published games you said you could not do. Fulfilment rate is the share of your published games you kept.' : 'Published games they later said they could not do. Fulfilment rate is the share of their published games they kept.'),
       pulls.length ? h('ul', { class: 'plain appt-list' }, byGame(pulls).map(p => h('li', { class: 'row-between' },
         h('span', {}, h('strong', {}, p.dates.map(fmtDay).join(' & ')), ` ${p.label || ''}`),
-        h('span', { class: 'muted small' }, p.restored ? 'Taken back' : p.at ? `Pulled out ${fmtLong(ymd(p.at))}` : 'Pulled out'))))
+        h('span', { class: 'muted small' }, p.restored ? 'Taken Back' : p.at ? `Pulled out ${fmtLong(ymd(p.at))}` : 'Pulled Out'))))
         : h('p', { class: 'muted' }, 'None.')),
 
-    h('section', { class: 'card' }, h('h2', {}, 'Other associations'),
+    h('section', { class: 'card' }, h('h2', {}, 'Other Associations'),
       h('p', { class: 'muted small' }, self ? 'Your memberships with other associations using Third Umpire. Only the membership is shared between them.' : 'Membership only. Their availability and appointments elsewhere are not shared.'),
       others.length ? h('ul', { class: 'plain appt-list' }, others.map(m => h('li', { class: 'row-between' },
         h('span', {}, h('strong', {}, m.orgName || m.orgId), m.membership ? h('span', { class: 'muted' }, ` · ${m.membership}`) : null,
@@ -267,7 +267,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       if (ctx.refreshPending) ctx.refreshPending();
       ctx.go('/admin/members');
     });
-    return h('section', { class: 'card delete-member' }, h('h2', {}, 'Delete member'),
+    return h('section', { class: 'card delete-member' }, h('h2', {}, 'Delete Member'),
       h('p', { class: 'muted small' }, onGames
         ? `${name} is on ${onGames} game${onGames === 1 ? '' : 's'} here, so they stay on the list to keep those games' umpire. To stop them umpiring, suspend their membership above.`
         : `Takes ${name} off ${store.org.name || 'this association'}'s list. Their own details and memberships with other associations are not affected.`),
@@ -303,12 +303,12 @@ export async function viewMyProfile(ctx) {
     h('div', { class: 'row-between' },
       h('h1', {}, me.name || `${n.firstName} ${n.lastName}`),
       h('span', { class: 'row-gap' }, h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details'), ' ', h('a', { class: 'btn', href: '/' }, '← Home'))),
-    h('section', { class: 'card' }, h('h2', {}, 'My details'),
-      row('First name', n.firstName), row('Last name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
-      row('Date of birth', fmtLong(me.dob)), row('Address', me.address),
-      row('Accreditation no.', me.accreditation), row('Accreditation provider', me.accreditationProvider),
+    h('section', { class: 'card' }, h('h2', {}, 'My Details'),
+      row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
+      row('Date of Birth', fmtLong(me.dob)), row('Address', me.address),
+      row('Accreditation No.', me.accreditation), row('Accreditation Provider', me.accreditationProvider),
       h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your associations.')),
-    h('h2', { class: 'section-head' }, 'My associations'),
+    h('h2', { class: 'section-head' }, 'My Associations'),
     assocList && h('section', { class: 'card' }, assocList),
     sections.filter(Boolean),
     !sections.some(Boolean) && h('p', { class: 'muted' }, 'No memberships yet.'));
@@ -320,8 +320,8 @@ export async function viewPersonProfile(ctx) {
   const { store, S } = ctx;
   const email = S.user.email;
   const mine = { current: (store.getProfile ? await store.getProfile(email) : null) || {} };
-  const FIELDS = [['phone', 'Mobile', 'tel'], ['dob', 'Date of birth', 'date'], ['address', 'Address', 'text'],
-    ['accreditation', 'Umpire accreditation number', 'text'], ['accreditationProvider', 'Accreditation provider', 'text']];
+  const FIELDS = [['phone', 'Mobile', 'tel'], ['dob', 'Date of Birth', 'date'], ['address', 'Address', 'text'],
+    ['accreditation', 'Umpire Accreditation Number', 'text'], ['accreditationProvider', 'Accreditation Provider', 'text']];
   const root = h('div', { class: 'member-profile' });
   const assocList = await myAssociationsList(ctx).catch(e => { console.warn('associations', e); return null; });
   let editing = false;
@@ -330,16 +330,16 @@ export async function viewPersonProfile(ctx) {
     const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, value || '—'));
     if (!editing) {
       setChildren(root,
-        h('div', { class: 'row-between' }, h('h1', {}, p.name || `${n.firstName} ${n.lastName}`.trim() || 'My details'),
+        h('div', { class: 'row-between' }, h('h1', {}, p.name || `${n.firstName} ${n.lastName}`.trim() || 'My Details'),
           h('span', { class: 'row-gap' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { editing = true; draw(); } }, 'Edit my details'), ' ', h('a', { class: 'btn', href: '/' }, '← Home'))),
-        h('section', { class: 'card' }, h('h2', {}, 'My details'),
-          row('First name', n.firstName), row('Last name', n.lastName), row('Email', email), row('Mobile', phoneFrom(p.phone)),
-          row('Date of birth', fmtLong(p.dob)), row('Address', p.address),
-          row('Accreditation no.', p.accreditation), row('Accreditation provider', p.accreditationProvider),
+        h('section', { class: 'card' }, h('h2', {}, 'My Details'),
+          row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', email), row('Mobile', phoneFrom(p.phone)),
+          row('Date of Birth', fmtLong(p.dob)), row('Address', p.address),
+          row('Accreditation No.', p.accreditation), row('Accreditation Provider', p.accreditationProvider),
           h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to the associations you join.')),
-        h('section', { class: 'card' }, h('h2', {}, 'My associations'),
+        h('section', { class: 'card' }, h('h2', {}, 'My Associations'),
           assocList || [h('p', { class: 'muted' }, 'You are not in an association yet.'),
-            h('a', { class: 'btn primary', href: '/associations' }, 'Join an association')]));
+            h('a', { class: 'btn primary', href: '/associations' }, 'Join an Association')]));
       return;
     }
     const first = h('input', { required: true, value: n.firstName, autocomplete: 'given-name' });
@@ -354,8 +354,8 @@ export async function viewPersonProfile(ctx) {
       mine.current = { ...mine.current, ...next };
       editing = false; toast('Details saved'); draw();
     }) },
-    h('h1', {}, 'My details'),
-    h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
+    h('h1', {}, 'My Details'),
+    h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
     inputs.map(([, label, el]) => h('label', {}, label, el)),
     h('datalist', { id: 'acc-providers' }, ['Cricket NSW', 'Cricket Australia', 'NSW Cricket Umpires & Scorers Association'].map(v => h('option', { value: v }))),
     h('p', {}, btn, ' ', h('button', { class: 'btn', type: 'button', onclick: () => { editing = false; draw(); } }, 'Cancel'))));
@@ -394,15 +394,15 @@ async function membershipSection(org, view, u, today) {
 
   return h('section', { class: 'card assoc-card' },
     h('div', { class: 'row-between' }, h('h2', {}, org.name || org.id), h('span', { class: 'chip ' + status[1] }, status[0])),
-    kv('Membership type', u.membership || '\u2014'),
+    kv('Membership Type', u.membership || '\u2014'),
     h('div', { class: 'stats' },
-      stat(String(gamesUmpired), gamesUmpired === 1 ? 'game umpired' : 'games umpired'),
-      stat(String(gameCount(pulls)), gameCount(pulls) === 1 ? 'pull-out' : 'pull-outs'),
-      stat(rate === null ? '—' : pct(rate), 'fulfilment rate')),
+      stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game Umpired' : 'Games Umpired'),
+      stat(String(gameCount(pulls)), gameCount(pulls) === 1 ? 'Pull-Out' : 'Pull-Outs'),
+      stat(rate === null ? '—' : pct(rate), 'Fulfilment Rate')),
     h('details', {},
-      h('summary', {}, `Past appointments (${gamesUmpired})`),
+      h('summary', {}, `Past Appointments (${gamesUmpired})`),
       past.length ? h('ul', { class: 'plain appt-list' }, byGame(past).map(a => h('li', { class: 'row-between' },
-        h('span', {}, h('strong', {}, a.dates.map(fmtDay).join(' & ')), ' ', gameText(a)), a.pu && h('span', { class: 'chip pu' }, 'Player umpire'))))
+        h('span', {}, h('strong', {}, a.dates.map(fmtDay).join(' & ')), ' ', gameText(a)), a.pu && h('span', { class: 'chip pu' }, 'Player Umpire'))))
         : h('p', { class: 'muted' }, 'None yet.')),
     pulls.length > 0 && h('details', {},
       h('summary', {}, `Games I said I couldn't do (${gameCount(pulls)})`),

@@ -25,7 +25,7 @@ import { syncFixtures, refreshRound, currentRound, visibleRounds, needsSync, add
 const EDIT_DAYS_AFTER = 4;
 // Suspended or rejected: not offered for games and left off availability sheets.
 const barred = u => ['suspended', 'rejected'].includes(membershipOf(u));
-const homeMembers = { umpiring: '', mship: '', mtype: '', openFilter: '', q: '', sort: null, importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
+const homeMembers = { umpiring: '', mship: '', mtype: '', openFilter: '', panel: false, q: '', sort: null, importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
 const editableUntil = r => addDays(r.end || r.start || '', EDIT_DAYS_AFTER);
 const isLocked = (r, today = todayLocal()) => !!(r && (r.end || r.start)) && editableUntil(r) < today;
 
@@ -169,7 +169,7 @@ export async function viewAdminHome(ctx) {
             ? [h('span', { class: 'chip' }, `${picked} grade${picked === 1 ? '' : 's'} selected`), ' ',
                (n => h('span', { class: 'chip ' + (st.games && n >= st.games ? 'ok' : 'warn') }, `${n} / ${st.games || 0} filled`))(st.gamesFilled ?? 0), ' ',
                (p => h('span', { class: 'chip ' + p.cls }, p.short))(publishState(r))]
-            : h('span', { class: 'chip warn' }, 'Choose grades'))),
+            : h('span', { class: 'chip warn' }, 'Choose Grades'))),
       contLines(cont, week));
   }
   // Inside a group's tile: its two-day games from an earlier week whose second day is this week.
@@ -181,7 +181,7 @@ export async function viewAdminHome(ctx) {
     h('h2', {}, compLabel(comp)), contLines(cont, week));
   const weekName = w => {
     const now = weekOf(today, startDay);
-    return w === now ? 'This week' : w === addDays(now, 7) ? 'Next week' : w < now ? 'Started last week' : `Week of ${fmtDay(w)}`;
+    return w === now ? 'This Week' : w === addDays(now, 7) ? 'Next Week' : w < now ? 'Started Last Week' : `Week of ${fmtDay(w)}`;
   };
   // Second days of two-day games that started in an earlier week, shown in their group's tile for the week they fall in.
   const continuing = week => upcomingRounds(state.rounds, today).filter(r => groupNeedsUmpires(r.comp))
@@ -202,7 +202,7 @@ export async function viewAdminHome(ctx) {
       h('div', { class: 'row-between' }, h('h1', {}, 'Allocate'), state.syncing && h('span', { class: 'muted' }, 'Updating fixtures…')),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync(true) }, 'Try again')),
       state.pu && (state.pu.added.length + state.pu.removed.length + state.pu.blocked.length) > 0 && h('div', { class: 'notice pu-note' },
-        h('strong', {}, 'Player umpires'),
+        h('strong', {}, 'Player Umpires'),
         h('ul', { class: 'plain' },
           state.pu.added.map(x => h('li', {}, `${x.name} chose `, h('a', { href: `/admin/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' \u2014 added to the board')),
           state.pu.removed.map(x => h('li', {}, `${x.name} no longer wants `, h('a', { href: `/admin/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' \u2014 taken off')),
@@ -245,7 +245,7 @@ export async function viewPastAllocations(ctx) {
   const past = (await store.listRounds()).filter(r => (r.end || '') < today && (r.published || ((r.stats || {}).filled || 0) > 0))
     .sort((x, y) => (y.start || '').localeCompare(x.start || ''));
   return h('div', {},
-    h('h1', {}, 'Past allocations'),
+    h('h1', {}, 'Past Allocations'),
     h('section', { class: 'card past-rounds' },
       !past.length && h('p', { class: 'muted' }, 'Nothing here yet. A round moves here once its last day has passed, if it was published or had umpires allocated.'),
       h('ul', { class: 'plain' }, past.map(r => { const st = r.stats || { needed: 0, filled: 0 };
@@ -401,8 +401,8 @@ export async function viewBoard(ctx, rid) {
     const multi = g.days.length > 1;
     // Two-day games: umpires free on every day come first, so one pick can cover both days.
     const GROUPS = multi
-      ? [['chosen', 'Player umpire (chose this game)'], ['both', 'Available both days'], ['ok', 'Available this day only'], ['nonmember', 'Available Non-Member'], ['none', 'No response yet'], ['allocated', 'Already allocated'], ['unavailable', 'Unavailable']]
-      : [['chosen', 'Player umpire (chose this game)'], ['ok', 'Available'], ['nonmember', 'Available Non-Member'], ['none', 'No response yet'], ['allocated', 'Already allocated'], ['unavailable', 'Unavailable']];
+      ? [['chosen', 'Player umpire (chose this game)'], ['both', 'Available Both Days'], ['ok', 'Available This Day Only'], ['nonmember', 'Available Non-Member'], ['none', 'No Response Yet'], ['allocated', 'Already allocated'], ['unavailable', 'Unavailable']]
+      : [['chosen', 'Player umpire (chose this game)'], ['ok', 'Available'], ['nonmember', 'Available Non-Member'], ['none', 'No Response Yet'], ['allocated', 'Already allocated'], ['unavailable', 'Unavailable']];
     const label = o => `${o.umpire.name}${o.elsewhere ? ' · player umpire elsewhere' : ''}`;
     const sel = h('select', { class: 'slot' + (cur ? '' : ' empty'), 'aria-label': `Umpire ${i + 1}, ${gradeShort(g.grade)} ${g.home.name}, ${fmtDay(date)}`,
       onchange: guard(async () => {
@@ -439,7 +439,7 @@ export async function viewBoard(ctx, rid) {
     })() : [];
     return h('div', { class: 'slot-wrap' }, sel,
       // The tag follows the person, not the entry: it shows whenever the one who chose this game is in it.
-      cur && (cur.pu || claimOf(cur.p, date, compKeyOf(g)) === g.id) && h('span', { class: 'chip pu', title: 'Chose this game themselves' }, 'Player umpire'),
+      cur && (cur.pu || claimOf(cur.p, date, compKeyOf(g)) === g.id) && h('span', { class: 'chip pu', title: 'Chose this game themselves' }, 'Player Umpire'),
       warn.length > 0 && warnIcon(warn));
   }
 
@@ -583,7 +583,7 @@ export async function viewBoard(ctx, rid) {
         h('span', { class: 'chip ' + (st.needed && st.filled === st.needed ? 'ok' : 'warn') }, `${st.filled} of ${st.needed} slots filled`),
         h('span', { class: 'chip ' + (warnings.length ? 'warn' : 'ok') }, warnings.length ? `${warnings.length} warning${warnings.length > 1 ? 's' : ''}` : 'No warnings'),
         noReply().length > 0 && h('span', { class: 'chip' }, `${noReply().length} umpires haven't replied`)),
-      warnings.length > 0 && h('details', { class: 'card', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } }, h('summary', {}, 'Show warnings'),
+      warnings.length > 0 && h('details', { class: 'card', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } }, h('summary', {}, 'Show Warnings'),
         h('ul', {}, warnings.map(w => h('li', {}, `${gradeShort(w.g.grade)} ${w.g.home.name} v ${w.g.away.name}, ${fmtDay(w.d.date)} — ${w.text}`)))),
       sections.map(s => h('section', { class: 'card' },
         h('h2', {}, `${s.label} – ${fmtRange(s.dates)}`),
@@ -645,7 +645,7 @@ export async function viewAvailabilityOverview(ctx, rid) {
           cols.map(c => {
             const p = pickOf(u.pid, c.date, c.comp);
             if (p) return h('td', { class: 'av pu', title: `Chose ${gradeShort(p.grade)}: ${p.label}` },
-              h('span', { class: 'chip pu' }, 'Player umpire'), h('div', { class: 'muted small' }, `${gradeShort(p.grade)} \u00b7 ${p.label}`));
+              h('span', { class: 'chip pu' }, 'Player Umpire'), h('div', { class: 'muted small' }, `${gradeShort(p.grade)} \u00b7 ${p.label}`));
             const [t, k] = ICON[availStatus(by, u, c.comp, c.date)]; return h('td', { class: 'av ' + k }, t); }),
           h('td', {}))))))),
     h('div', { class: 'card' }, h('h2', {}, `Haven't replied (${missing.length})`),
@@ -731,7 +731,7 @@ export async function viewSeasonAvailability(ctx) {
         const v = st(u, d);
         td.className = 'av ' + KLASS[v] + (d < today ? ' past' : '');
         btn.textContent = ICON[v];
-        btn.title = `${u.name}, ${fmtDay(d)}: ${v === 'yes' ? 'Available' : v === 'no' ? 'Not available' : 'No answer'}${by[u.email] && by[u.email].edited && by[u.email].edited[availKey(ui.comp, d)] ? ' (set by the officer)' : ''}. Click to change.`;
+        btn.title = `${u.name}, ${fmtDay(d)}: ${v === 'yes' ? 'Available' : v === 'no' ? 'Not Available' : 'No Answer'}${by[u.email] && by[u.email].edited && by[u.email].edited[availKey(ui.comp, d)] ? ' (set by the officer)' : ''}. Click to change.`;
         btn.classList.toggle('edited', !!(by[u.email] && by[u.email].edited && by[u.email].edited[availKey(ui.comp, d)]));
       };
       btn.onclick = async () => {
@@ -854,7 +854,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
       strangers.length > 0 && h('p', { class: 'muted' }, `Not on the Members list: ${strangers.join(', ')}.`,
         plan.strangers.some(p => !p.email) ? ` ${plan.strangers.filter(p => !p.email).length} of them cannot be added because the sheet has no email address for them.` : ' Tick the box below to add them as non-members.'),
       h('div', { class: 'table-wrap' }, h('table', { class: 'board' },
-        h('thead', {}, h('tr', {}, ['Name', 'Member', 'Available', 'Not available', 'Not understood'].map(c => h('th', {}, c)))),
+        h('thead', {}, h('tr', {}, ['Name', 'Member', 'Available', 'Not Available', 'Not Understood'].map(c => h('th', {}, c)))),
         h('tbody', {}, plan.people.slice(0, 12).map(p => h('tr', {},
           h('td', {}, p.name),
           h('td', {}, p.member ? (!canUmpire(p.member) ? h('span', { class: 'chip warn' }, MEMBERSHIP_LABEL[membershipOf(p.member)]) : h('span', { class: 'chip ok' }, 'Member')) : h('span', { class: 'chip warn' }, 'Not found')),
@@ -878,7 +878,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
   });
 
   return h('details', { class: 'card import-card', open: ui.importOpen, ontoggle: e => { ui.importOpen = e.currentTarget.open; } },
-    h('summary', {}, 'Import from a spreadsheet'),
+    h('summary', {}, 'Import from a Spreadsheet'),
     chooser,
     h('p', { class: 'muted' }, `Copy the rows out of your own sheet (including the heading row) and paste them here, or choose a CSV file. This replaces ${compLabel(comp())} answers for the dates in the sheet and leaves everything else alone.`),
     box,
@@ -974,10 +974,10 @@ export async function viewUmpires(ctx) {
         : [...new Set([...STD_PROVIDERS, ...members.map(u => (u.accreditationProvider || '').trim()).filter(Boolean)])];
       const isKnown = (f, val) => known(f).some(x => headKey(x) === headKey(val));
       const TEXT = {
-        membership: { title: 'Membership types', to: 'Membership type in Third Umpire', have: 'Your membership types in Settings',
+        membership: { title: 'Membership Types', to: 'Membership Type in Third Umpire', have: 'Your membership types in Settings',
           none: 'You have no membership types in Settings yet, so each one below is added as a new type.',
-          old: 'Existing type', fresh: 'New type', summary: n => `${n} new membership type${n === 1 ? '' : 's'} will be added to Settings on import, with no fee yet: `, after: 'You can set their fees in Settings.' },
-        accreditationProvider: { title: 'Accreditation providers', to: 'Provider in Third Umpire', have: 'Providers already in use',
+          old: 'Existing Type', fresh: 'New Type', summary: n => `${n} new membership type${n === 1 ? '' : 's'} will be added to Settings on import, with no fee yet: `, after: 'You can set their fees in Settings.' },
+        accreditationProvider: { title: 'Accreditation Providers', to: 'Provider in Third Umpire', have: 'Providers already in use',
           old: 'Already in use', fresh: 'New provider', summary: n => `${n} new provider name${n === 1 ? '' : 's'} will be saved on these members: `, after: '' },
       };
       const valueCards = VALUE_FIELDS.filter(f => f in c).map(f => {
@@ -986,7 +986,7 @@ export async function viewUmpires(ctx) {
         values[f] = values[f] || {};
         const T = TEXT[f], listId = `known-${f}`;
         const summary = h('p', { class: 'map-summary' });
-        const chipFor = val => !val ? h('span', { class: 'chip muted-chip' }, 'Left blank')
+        const chipFor = val => !val ? h('span', { class: 'chip muted-chip' }, 'Left Blank')
           : isKnown(f, val) ? h('span', { class: 'chip ok' }, T.old) : h('span', { class: 'chip new' }, T.fresh);
         const drawSummary = () => {
           const fresh = [...new Set(Object.values(values[f]).filter(x => x && !isKnown(f, x)))];
@@ -1016,19 +1016,19 @@ export async function viewUmpires(ctx) {
           have.length ? h('p', { class: 'muted small' }, `${T.have}: `, have.map(x => h('span', { class: 'chip ok' }, x)))
             : h('p', { class: 'muted small' }, T.none),
           h('datalist', { id: listId }, have.map(x => h('option', { value: x }))),
-          h('div', { class: 'map-head muted small' }, h('span', {}, 'Answer in your sheet'), h('span'), h('span', {}, T.to)),
+          h('div', { class: 'map-head muted small' }, h('span', {}, 'Answer in Your Sheet'), h('span'), h('span', {}, T.to)),
           h('ul', { class: 'plain map-list' }, rowsEl),
           summary);
       });
       setChildren(mapOut,
-        h('h4', {}, 'Match your columns'),
+        h('h4', {}, 'Match Your Columns'),
         h('p', { class: 'muted small' }, 'Each column of your sheet and what it holds. We guessed from the headings; change any that are wrong. Your choices are kept for next time.'),
-        h('div', { class: 'map-head muted small' }, h('span', {}, 'Column in your sheet'), h('span'), h('span', {}, 'Field in Third Umpire')),
+        h('div', { class: 'map-head muted small' }, h('span', {}, 'Column in Your Sheet'), h('span'), h('span', {}, 'Field in Third Umpire')),
         h('ul', { class: 'plain map-list' }, head.map((hd, i) => choice[i] && h('li', { class: 'map-row', 'data-col': i },
           h('span', { class: 'map-from' }, h('strong', {}, hd || `Column ${i + 1}`), h('span', { class: 'muted small map-sample' }, sample(i))),
           h('span', { class: 'map-arrow', 'aria-hidden': 'true' }, '→'),
           h('span', { class: 'map-to' }, fieldSel(i),
-            choice[i] === 'new' && h('span', { class: 'chip new' }, 'New field'),
+            choice[i] === 'new' && h('span', { class: 'chip new' }, 'New Field'),
             choice[i] === 'new' && h('button', { class: 'link map-remove', type: 'button', 'aria-label': `Do not bring in ${hd || 'column ' + (i + 1)}`,
               onclick: () => { choice[i] = ''; plan = null; importBtn.disabled = true; drawMap(); } }, 'Remove'))))),
         customCols().some(c => c.fresh) && h('p', { class: 'muted small' }, 'New fields are added to your association (Settings → New umpires → Your own questions) and each member\'s answer is kept. Remove any you do not need.'),
@@ -1152,7 +1152,7 @@ export async function viewUmpires(ctx) {
       : f.type === 'text' ? inp({ 'data-field': f.key, placeholder: 'Optional' })
       : h('select', { 'data-field': f.key }, h('option', { value: '' }, '—'), (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o }, o))) }));
     const type = types.length ? h('select', {}, h('option', { value: '' }, '—'), types.map(t => h('option', { value: t.name }, t.name))) : null;
-    const dlg = h('dialog', { class: 'modal add-member-modal', 'aria-label': 'Add a member' });
+    const dlg = h('dialog', { class: 'modal add-member-modal', 'aria-label': 'Add a Member' });
     const close = () => { dlg.close(); dlg.remove(); };
     const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Add member');
     const form = h('form', { class: 'add-member', onsubmit: busy(btn, guard(async e => {
@@ -1176,12 +1176,12 @@ export async function viewUmpires(ctx) {
       close();
       await reload();
     })) },
-      h('h2', {}, 'Add a member'),
-      h('div', { class: 'two-up' }, h('label', {}, 'First name', first), h('label', {}, 'Last name', last)),
+      h('h2', {}, 'Add a Member'),
+      h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
       h('label', {}, 'Email', email),
       extra.map(({ f, el }) => h('label', {}, f.label, el)),
       fields.some(f => f.list) && h('datalist', { id: 'acc-providers' }, ['Cricket NSW', 'Cricket Australia', 'NSW Cricket Umpires & Scorers Association'].map(v => h('option', { value: v }))),
-      type && h('label', {}, 'Membership type', type),
+      type && h('label', {}, 'Membership Type', type),
       h('p', { class: 'muted small' }, 'They can sign in with this email to see their games, give their availability and fill in the rest of their details.'),
       h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), btn));
     dlg.append(form);
@@ -1230,21 +1230,19 @@ export async function viewUmpires(ctx) {
     const mshipOpts = [['', `All (${n(u => !['rejected', 'nonmember'].includes(membershipOf(u)))})`],
       ...MSHIPS.map(k => [k, `${MEMBERSHIP_LABEL[k]} (${n(u => membershipOf(u) === k)})`]).filter(([k, l]) => k === ui.mship || !/\(0\)$/.test(l))];
     const typeNames = [...new Set([...types.map(t => t.name), ...members.map(u => u.membership).filter(Boolean)])];
-    const typeOpts = [['', 'All types'], ...typeNames.map(t => [t, `${t} (${n(u => u.membership === t)})`]), ...(typeNames.length ? [['__none', `No type (${n(u => !u.membership)})`]] : [])];
-    const umpOpts = [['', 'All umpiring'], ['active', `Active umpires (${n(u => statusOf(u) === 'active')})`], ['inactive', `Inactive umpires (${n(u => statusOf(u) === 'inactive')})`]];
+    const typeOpts = [['', 'All Types'], ...typeNames.map(t => [t, `${t} (${n(u => u.membership === t)})`]), ...(typeNames.length ? [['__none', `No Type (${n(u => !u.membership)})`]] : [])];
+    const umpOpts = [['', 'All Umpiring'], ['active', `Active Umpires (${n(u => statusOf(u) === 'active')})`], ['inactive', `Inactive Umpires (${n(u => statusOf(u) === 'inactive')})`]];
     if (!mshipOpts.some(o => o[0] === ui.mship)) ui.mship = '';
     if (!typeOpts.some(o => o[0] === ui.mtype)) ui.mtype = '';
-    const filterSelect = (label, key, opts) => h('select', { 'aria-label': label, class: 'filter-select' + (ui[key] ? ' filtered' : ''), onchange: e => { ui[key] = e.target.value; draw(); } },
-      opts.map(([v, l]) => h('option', { value: v, selected: ui[key] === v }, l)));
     const q = ui.q.trim().toLowerCase();
     // Default order: people waiting for approval first, then by last name. Clicking a column heading sorts by it
     // (A to Z, then Z to A on the next click); empty values stay at the end either way, and ties go by last then first name.
     const SORTS = {
-      first: { label: 'First name', val: u => nameParts(u).firstName },
-      last: { label: 'Last name', val: u => nameParts(u).lastName },
-      umpiring: { label: 'Umpiring', val: u => membershipOf(u) !== 'member' ? '' : statusOf(u) === 'active' ? 'Active umpire' : 'Inactive umpire' },
+      first: { label: 'First Name', val: u => nameParts(u).firstName },
+      last: { label: 'Last Name', val: u => nameParts(u).lastName },
+      umpiring: { label: 'Umpiring', val: u => membershipOf(u) !== 'member' ? '' : statusOf(u) === 'active' ? 'Active Umpire' : 'Inactive Umpire' },
       membership: { label: 'Membership', val: u => MEMBERSHIP_LABEL[membershipOf(u)] || '' },
-      type: { label: 'Membership type', val: u => ['member', 'suspended'].includes(membershipOf(u)) ? (u.membership || '') : '' },
+      type: { label: 'Membership Type', val: u => ['member', 'suspended'].includes(membershipOf(u)) ? (u.membership || '') : '' },
     };
     const text = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base', numeric: true });
     const sortBy = ui.sort && SORTS[ui.sort.key];
@@ -1257,7 +1255,7 @@ export async function viewUmpires(ctx) {
           }
         : (a, b) => Number(membershipOf(b) === 'applied') - Number(membershipOf(a) === 'applied') || compareMembers(a, b));
     const sortOn = (key, dir) => { ui.sort = { key, dir: dir || (ui.sort && ui.sort.key === key && ui.sort.dir === 'asc' ? 'desc' : 'asc') }; draw(); const b = wrap.querySelector(`[data-sort="${key}"]`); if (b) b.focus(); };
-    const FILTERS = { umpiring: ['umpiring', 'Umpiring', umpOpts], membership: ['mship', 'Membership', mshipOpts], type: ['mtype', 'Membership type', typeOpts] };
+    const FILTERS = { umpiring: ['umpiring', 'Umpiring', umpOpts], membership: ['mship', 'Membership', mshipOpts], type: ['mtype', 'Membership Type', typeOpts] };
     const funnel = () => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 3h12L9.5 8.5V13l-3-1.5V8.5z" fill="currentColor"/></svg>'; return t.content.firstChild; };
     const sortHead = key => {
       const on = ui.sort && ui.sort.key === key ? ui.sort.dir : '';
@@ -1283,19 +1281,31 @@ export async function viewUmpires(ctx) {
     const filterOn = !!(ui.umpiring || ui.mship || ui.mtype);
     const countLine = h('span', { class: 'member-count', 'aria-live': 'polite' }, `${shown.length} of ${members.filter(u => !['rejected', 'nonmember'].includes(membershipOf(u))).length}`,
       filterOn && [' \u00b7 ', h('button', { type: 'button', class: 'link', onclick: () => { ui.umpiring = ui.mship = ui.mtype = ''; draw(); } }, 'Clear filters')]);
-    // Phones show each member as a card with no heading row, so the same sort is offered as a menu and a direction button.
-    const sortMenu = h('div', { class: 'member-sort' },
-      h('select', { 'aria-label': 'Sort by', onchange: e => sortOn(e.target.value, 'asc') },
-        h('option', { value: '', disabled: true, selected: !ui.sort }, 'Sort by\u2026'),
-        Object.entries(SORTS).map(([k, s]) => h('option', { value: k, selected: !!ui.sort && ui.sort.key === k }, s.label))),
-      h('button', { type: 'button', class: 'btn small sort-dir', disabled: !ui.sort, 'aria-label': ui.sort && ui.sort.dir === 'desc' ? 'Sorted Z to A, tap for A to Z' : 'Sorted A to Z, tap for Z to A',
-        onclick: () => sortOn(ui.sort.key, ui.sort.dir === 'asc' ? 'desc' : 'asc') }, ui.sort && ui.sort.dir === 'desc' ? 'Z\u2192A' : 'A\u2192Z'));
+    // Phones have no heading row: one "Sort and filter" button opens a panel with the same choices as the headings.
+    const nOn = [ui.umpiring, ui.mship, ui.mtype].filter(Boolean).length;
+    const optRow = (key, opts) => h('div', { class: 'opt-row' }, opts.map(([v, l]) => h('button', { type: 'button', class: 'pill' + (ui[key] === v ? ' on' : ''), 'aria-pressed': String(ui[key] === v), 'data-key': key, 'data-value': v,
+      onclick: () => { ui[key] = v; draw(); } }, l)));
+    const sortRow = h('div', { class: 'opt-row' }, Object.entries(SORTS).map(([k, st]) => {
+      const on = ui.sort && ui.sort.key === k ? ui.sort.dir : '';
+      return h('button', { type: 'button', class: 'pill' + (on ? ' on' : ''), 'aria-pressed': String(!!on), 'data-sort-opt': k, onclick: () => sortOn(k, on === 'asc' ? 'desc' : 'asc') },
+        st.label, on && h('span', { 'aria-label': on === 'asc' ? ', A to Z' : ', Z to A' }, on === 'asc' ? ' A\u2192Z' : ' Z\u2192A'));
+    }));
+    const panelBtn = h('button', { type: 'button', class: 'btn panel-btn' + (nOn ? ' on' : ''), 'aria-expanded': String(!!ui.panel), 'aria-controls': 'member-panel',
+      onclick: () => { ui.panel = !ui.panel; draw(); } }, funnel(), ' Sort and filter', nOn > 0 && h('span', { class: 'badge' }, nOn));
+    const panel = ui.panel && h('div', { class: 'member-panel', id: 'member-panel' },
+      h('h3', {}, 'Sort by'), sortRow,
+      h('h3', {}, 'Umpiring'), optRow('umpiring', umpOpts),
+      h('h3', {}, 'Membership'), optRow('mship', mshipOpts),
+      typeOpts.length > 1 && [h('h3', {}, 'Membership Type'), optRow('mtype', typeOpts)],
+      h('div', { class: 'panel-foot' },
+        h('button', { type: 'button', class: 'btn', disabled: !nOn && !ui.sort, onclick: () => { ui.umpiring = ui.mship = ui.mtype = ''; ui.sort = null; draw(); } }, 'Clear all'),
+        h('button', { type: 'button', class: 'btn primary', onclick: () => { ui.panel = false; draw(); } }, `Show ${shown.length}`)));
 
     // Umpiring: from this season's availability (Available to at least one date = Active umpire).
     const umpiringCell = u => {
       if (membershipOf(u) !== 'member') return h('span', { class: 'muted' }, '\u2014');
       const on = statusOf(u) === 'active';
-      return h('span', { class: 'chip ' + (on ? 'ok' : 'muted-chip'), title: on ? 'Available to at least one date this season' : 'No date marked Available this season' }, on ? 'Active umpire' : 'Inactive umpire');
+      return h('span', { class: 'chip ' + (on ? 'ok' : 'muted-chip'), title: on ? 'Available to at least one date this season' : 'No date marked Available this season' }, on ? 'Active Umpire' : 'Inactive Umpire');
     };
     // Membership: where they stand.
     const membershipCell = u => {
@@ -1311,7 +1321,7 @@ export async function viewUmpires(ctx) {
     const asked = joinFieldsFor(store.org);
     const detail = (u, f) => (f.custom ? (u.answers || {})[f.key] : f.key === 'dob' && u.dob ? new Date(`${u.dob}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : u[f.key]);
     const requestsCard = () => h('section', { class: 'card join-requests' },
-      h('h2', {}, `Join requests (${requests.length})`),
+      h('h2', {}, `Join Requests (${requests.length})`),
       h('ul', { class: 'plain request-list' }, requests.map(u => h('li', { class: 'request', 'data-pid': u.pid },
         h('div', { class: 'request-main' },
           h('div', {}, profileLink(u), u.createdAt && h('span', { class: 'muted small' }, ` \u00b7 asked ${new Date(u.createdAt).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })}`)),
@@ -1325,21 +1335,24 @@ export async function viewUmpires(ctx) {
         h('button', { class: 'btn primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member')),
       requests.length > 0 && requestsCard(),
       h('section', { class: 'card' },
-        h('div', { class: 'member-tools' }, search,
-          filterSelect('Umpiring', 'umpiring', umpOpts), filterSelect('Membership', 'mship', mshipOpts), filterSelect('Membership type', 'mtype', typeOpts),
+        h('div', { class: 'member-tools' }, search, panelBtn,
           countLine, h('span', { class: 'member-email' }, emailBtn('Email these', shown))),
-        sortMenu,
+        panel,
         shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone
-          h('thead', {}, h('tr', {}, COLS.map(sortHead))),
-          h('tbody', {}, shown.map(u => { const st = statusOf(u); return h('tr', { class: st === 'applied' ? 'needs' : ['suspended', 'rejected', 'nonmember'].includes(st) ? 'inactive' : '', 'data-pid': u.pid },
-            h('td', { class: 'm-first' }, profileLink(u, nameParts(u).firstName || u.name)),
-            h('td', { class: 'm-last' }, nameParts(u).lastName ? profileLink(u, nameParts(u).lastName) : ''),
+          h('thead', {}, h('tr', {}, COLS.map(sortHead), h('th', { class: 'm-go', 'aria-hidden': 'true' }))),
+          // The whole row opens the profile: one link (on the first name, read out as the full name), the row lights up
+          // as one on hover, and a chevron at the end says it goes somewhere.
+          h('tbody', {}, shown.map(u => { const st = statusOf(u); return h('tr', { class: 'm-row ' + (st === 'applied' ? 'needs' : ['suspended', 'rejected', 'nonmember'].includes(st) ? 'inactive' : ''), 'data-pid': u.pid,
+              onclick: e => { if (!e.target.closest('a, button, select, input')) { const a = e.currentTarget.querySelector('a.member-link'); if (a) a.click(); } } },
+            h('td', { class: 'm-first' }, h('a', { class: 'member-link', href: `/admin/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${u.name}, open profile` }, nameParts(u).firstName || u.name)),
+            h('td', { class: 'm-last' }, nameParts(u).lastName ? h('span', { class: 'm-name' }, nameParts(u).lastName) : ''),
             h('td', {}, umpiringCell(u)),
             h('td', {}, membershipCell(u)),
-            h('td', {}, ['member', 'suspended'].includes(membershipOf(u)) ? membershipTypeCell(u) : '')); }))))
+            h('td', {}, ['member', 'suspended'].includes(membershipOf(u)) ? membershipTypeCell(u) : ''),
+            h('td', { class: 'm-go', 'aria-hidden': 'true' }, '\u203a')); }))))
           : h('p', { class: 'muted' }, members.length ? 'No one matches.' : 'No members yet. Add them one by one, bulk upload your membership list below, or send people the link from Settings so they can apply.')),
       h('details', { class: 'card import-card', open: ui.importOpen || !members.length, ontoggle: e => { ui.importOpen = e.currentTarget.open; } },
-        h('summary', {}, 'Bulk upload your membership list'),
+        h('summary', {}, 'Bulk Upload Your Membership List'),
         h('p', { class: 'muted' }, 'Add many members at once. Each person in the file becomes a member and can sign in with their email; anyone already on your list is updated, not added twice.'),
         membershipImport()));
     if (ui.openFilter) openColPop();

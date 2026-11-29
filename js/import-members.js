@@ -16,8 +16,8 @@
 // new, updated (with what changes) or existing (nothing to change).
 
 // The person's own details a file can fill in when they are blank.
-export const FILLABLE = [['firstName', 'First name'], ['lastName', 'Last name'], ['phone', 'Mobile'], ['dob', 'Date of birth'],
-  ['address', 'Address'], ['accreditation', 'Accreditation no.'], ['accreditationProvider', 'Accreditation provider']];
+export const FILLABLE = [['firstName', 'First Name'], ['lastName', 'Last Name'], ['phone', 'Mobile'], ['dob', 'Date of Birth'],
+  ['address', 'Address'], ['accreditation', 'Accreditation No.'], ['accreditationProvider', 'Accreditation Provider']];
 
 import { parseTable } from './import-availability.js';
 import { emailKey, fullName, membershipOf } from './logic.js';
@@ -42,9 +42,9 @@ const FIELDS = [
 
 // The fields a column can go to, as the admin sees them when matching columns.
 export const MEMBER_FIELDS = [
-  ['email', 'Email'], ['firstName', 'First name'], ['lastName', 'Last name'], ['name', 'Full name'], ['phone', 'Mobile'],
-  ['dob', 'Date of birth'], ['address', 'Address'], ['accreditation', 'Accreditation no.'], ['accreditationProvider', 'Accreditation provider'],
-  ['membership', 'Membership type'],
+  ['email', 'Email'], ['firstName', 'First Name'], ['lastName', 'Last Name'], ['name', 'Full Name'], ['phone', 'Mobile'],
+  ['dob', 'Date of Birth'], ['address', 'Address'], ['accreditation', 'Accreditation No.'], ['accreditationProvider', 'Accreditation Provider'],
+  ['membership', 'Membership Type'],
 ];
 // Fields whose values can be translated one by one (a short list of answers, like a form's options).
 export const VALUE_FIELDS = ['membership', 'accreditationProvider'];
@@ -186,7 +186,7 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
       p.changes = [
         ...FILLABLE.filter(([k]) => k in p.fills).map(([, label]) => label),
         ...newAns.map(c => c.label),
-        ...(p.membership && p.membership !== had.membership ? ['Membership type'] : []),
+        ...(p.membership && p.membership !== had.membership ? ['Membership Type'] : []),
         ...(!['member', 'suspended'].includes(membershipOf(had)) ? ['Membership'] : []),
       ];
       p.status = p.changes.length ? 'updated' : 'existing';

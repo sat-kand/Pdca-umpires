@@ -78,8 +78,8 @@ export async function viewOrgSettings(ctx, section) {
     const saveBtn = h('button', { class: 'btn primary', type: 'submit' }, 'Save membership');
 
     const drawRows = () => setChildren(list, rows.map((t, i) => h('div', { class: 'type-row' },
-      (() => { const n = h('input', { value: t.name, placeholder: 'e.g. Ordinary member', 'aria-label': 'Membership type' }); n.oninput = () => { rows[i].name = n.value; }; return n; })(),
-      (() => { const f = h('input', { type: 'number', min: '0', step: '0.01', value: t.fee === '' || t.fee == null ? '' : t.fee, placeholder: 'Fee', 'aria-label': 'Membership fee' }); f.oninput = () => { rows[i].fee = f.value; }; return f; })(),
+      (() => { const n = h('input', { value: t.name, placeholder: 'e.g. Ordinary member', 'aria-label': 'Membership Type' }); n.oninput = () => { rows[i].name = n.value; }; return n; })(),
+      (() => { const f = h('input', { type: 'number', min: '0', step: '0.01', value: t.fee === '' || t.fee == null ? '' : t.fee, placeholder: 'Fee', 'aria-label': 'Membership Fee' }); f.oninput = () => { rows[i].fee = f.value; }; return f; })(),
       h('button', { class: 'link', type: 'button', onclick: () => { rows.splice(i, 1); if (!rows.length) rows.push({ name: '', fee: '' }); drawRows(); } }, 'Remove'))));
     drawRows();
 
@@ -135,15 +135,15 @@ export async function viewOrgSettings(ctx, section) {
       toast('Saved', 'ok');
       await draw();
     }) },
-    h('h2', {}, 'New umpires'),
+    h('h2', {}, 'New Umpires'),
     h('label', { class: 'inline' }, listed, ' Open for new members'),
     h('p', { class: 'muted small' }, 'Untick to stop new requests. People already in are not affected.'),
     h('label', { class: 'inline' }, notRequired, ' Membership is not required to umpire'),
     h('p', { class: 'muted small' }, 'When ticked, umpires give their availability as soon as they join, and you can allocate them before you approve them. When not ticked, they wait for your approval first.'),
-    h('h3', {}, 'Details to ask for'),
+    h('h3', {}, 'Details to Ask for'),
     h('p', { class: 'muted small' }, 'Name and email are always asked for.'),
     levels.map(([f, sel]) => h('div', { class: 'join-field-row' }, h('span', {}, f.label), sel)),
-    h('h3', {}, 'Your own questions'),
+    h('h3', {}, 'Your Own Questions'),
     h('p', { class: 'muted small' }, 'Anything else your association wants to know, such as shirt size or years of experience.'),
     qBox,
     h('p', {}, h('button', { class: 'btn small', type: 'button', onclick: () => { qs.push({ key: 'q' + Date.now().toString(36), label: '', type: 'text', options: [], level: 'optional' }); drawQs(); qBox.querySelector('.question-row:last-child input')?.focus(); } }, 'Add a question')),
@@ -159,7 +159,7 @@ export async function viewOrgSettings(ctx, section) {
     const text = h('textarea', { rows: 2, placeholder: 'e.g. Pick any round, grade or fixture you want to umpire.' }, p.description || '');
     const chosen = Array.isArray(p.groups) ? p.groups : [];             // none until the officer ticks some
     const groupBoxes = COMPS.map(c => [c.key, h('input', { type: 'checkbox', checked: chosen.includes(c.key) })]);
-    const title = h('input', { value: p.title || '', placeholder: 'Player umpire', 'aria-label': 'Name for player umpiring' });
+    const title = h('input', { value: p.title || '', placeholder: 'Player Umpire', 'aria-label': 'Name for Player Umpiring' });
     const groupErr = h('p', { class: 'notice warn', hidden: true, role: 'alert' }, 'Choose at least one group, or switch player umpires off.');
     groupBoxes.forEach(([, bx]) => bx.addEventListener('change', () => { if (groupBoxes.some(([, x]) => x.checked)) groupErr.hidden = true; }));
     // Off clears and locks the groups; on lets them be ticked (at least one is needed to save).
@@ -184,7 +184,7 @@ export async function viewOrgSettings(ctx, section) {
       toast('Saved', 'ok');
       await draw();
     }) },
-    h('h2', {}, 'Player umpires'),
+    h('h2', {}, 'Player Umpires'),
     h('label', { class: 'inline' }, on, ' Let members choose their own games to umpire'),
     h('p', { class: 'muted small' }, 'In these groups:'),
     h('div', { class: 'row-gap' }, groupBoxes.map(([k, b]) => h('label', { class: 'inline' }, b, ' ', COMPS.find(c => c.key === k).label))),
@@ -341,7 +341,7 @@ export async function viewOrgSettings(ctx, section) {
       }
       await draw();
     }) },
-    h('h2', {}, 'Availability sheet'),
+    h('h2', {}, 'Availability Sheet'),
     h('p', { class: 'muted' }, 'Group the grades. Umpires fill a separate availability sheet per group.'),
     liveLine,
     box,
@@ -389,9 +389,9 @@ export async function viewOrgSettings(ctx, section) {
   // first; tapping a section opens it, with a way back. Each list item says what is set now.
   const SECTIONS = [
     { key: 'association', title: 'Association', icon: '🏏' },
-    { key: 'groups', title: 'Availability sheet', icon: '🗂' },
-    { key: 'new-umpires', title: 'New umpires', icon: '✉️' },
-    { key: 'player-umpires', title: 'Player umpires', icon: '🙋' },
+    { key: 'groups', title: 'Availability Sheet', icon: '🗂' },
+    { key: 'new-umpires', title: 'New Umpires', icon: '✉️' },
+    { key: 'player-umpires', title: 'Player Umpires', icon: '🙋' },
   ];
 
   async function build() {
@@ -448,7 +448,7 @@ export async function viewOrgSettings(ctx, section) {
           }) }, add, addBtn));
       },
       'new-umpires': () => [
-        h('div', { class: 'card' }, h('h2', {}, 'Link for umpires'),
+        h('div', { class: 'card' }, h('h2', {}, 'Link for Umpires'),
           h('p', { class: 'muted' }, 'Send this link to your umpires.'),
           h('p', {}, h('code', { class: 'join-link' }, link)),
           h('button', { class: 'btn', type: 'button', onclick: async () => { const ok = await copyText(link); toast(ok ? 'Link copied' : 'Could not copy', ok ? 'ok' : 'err'); } }, 'Copy link')),

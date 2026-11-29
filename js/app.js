@@ -66,7 +66,7 @@ async function chooseOrg(id, opts = {}) {
 function switchItems() {
   const others = (S.myOrgs || []).filter(o => !S.org || o.id !== S.org.id);
   if (!others.length) return [];
-  return [h('hr'), h('div', { class: 'menu-head muted small' }, 'Switch association'),
+  return [h('hr'), h('div', { class: 'menu-head muted small' }, 'Switch Association'),
     ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, o.name))];
 }
 if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(CONFIG.supabase.url).origin; l.crossOrigin = ''; document.head.append(l); }   // start the connection to the database early
@@ -119,7 +119,7 @@ function drawHeader() {
         // Members, Settings and the association picker sit together, out of the way of the weekly work.
         h('details', { class: 'menu' }, h('summary', { class: 'nav-link' }, 'My Organisation', S.pending > 0 && h('span', { class: 'badge', 'aria-label': `${S.pending} waiting to join` }, S.pending)),
           h('div', { class: 'menu-items' }, S.org && h('div', { class: 'menu-head' }, h('strong', { class: 'menu-org' }, S.org.name)),
-            link('/admin/members', 'Members'), link('/admin/past', 'Past allocations'), link('/admin/settings', 'Settings'), ...switchItems()))),
+            link('/admin/members', 'Members'), link('/admin/past', 'Past Allocations'), link('/admin/settings', 'Settings'), ...switchItems()))),
       // The account menu, top right as on most sites: their name, then profile, availability and Sign out.
       S.user && (() => {
         const name = (S.umpire && S.umpire.name) || S.user.email;
@@ -129,7 +129,7 @@ function drawHeader() {
             h('summary', { class: 'who-name', 'aria-label': 'Account menu' }, h('span', { class: 'avatar' }, initials), h('span', { class: 'who-label' }, name)),
             h('div', { class: 'menu-items' },
               h('div', { class: 'menu-head' }, h('strong', {}, name), name !== S.user.email && h('span', { class: 'muted small' }, S.user.email)),
-              link('/profile', 'My profile'), S.isAdmin && link('/my', 'My availability'), // what they are in is on their profile; what they can join is on My availability
+              link('/profile', 'My Profile'), S.isAdmin && link('/my', 'My Availability'), // what they are in is on their profile; what they can join is on My availability
               ...(S.isAdmin || !(S.officerIn || []).length ? [] : switchItems()),   // only officers switch; everyone else sees all their associations on My availability
               h('hr'),
               h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { await S.store.signOut(); await loadUser(null); navigate('/'); } }, 'Sign out'))));
