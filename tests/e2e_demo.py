@@ -734,10 +734,10 @@ with sync_playwright() as p:
     check([re.sub(r"[^A-Za-z ]", "", t).strip() for t in page.locator("table.members thead th").all_inner_texts()] == ["FIRST NAME", "LAST NAME", "UMPIRING", "MEMBERSHIP", "MEMBERSHIP TYPE"],
           "the Members list: first name, last name, umpiring, membership and membership type (each heading sorts)")
     u1 = row_of(page, "umpire1@demo.test")
-    check(u1.locator("input:not([type=checkbox])").count() == 0 and u1.locator("select").count() == 1 and "L1-2200" not in u1.inner_text() and "@" not in page.inner_text("table.members"),
+    check(u1.locator("input:not([type=checkbox])").count() == 0 and u1.locator("select").count() == 0 and "L1-2200" not in u1.inner_text() and "@" not in page.inner_text("table.members"),
           "personal details (email, mobile, date of birth, address, accreditation) are not on the list, only on profiles")
-    check(page.locator("button:has-text('Email active umpires')").count() == 1 and page.locator("button:has-text('Email inactive umpires')").count() == 1,
-          "buttons to draft an email to active or inactive members")
+    check(page.locator("button:has-text('Email active umpires')").count() == 0 and page.locator("button:has-text('Email inactive umpires')").count() == 0
+          and page.locator("button:has-text('Email these')").count() == 1, "one Email button for whoever is listed (the separate active / inactive ones are gone)")
     names = [" ".join(r.locator("a.member-link").all_inner_texts()) for r in page.locator("table.members tbody tr").all()]
     waiting = page.locator("table.members tbody tr.needs").count()
     check(waiting == 5 and {"Social Member", "New Umpire", "Priya Nair", "Tom Walsh", "Lena Okafor"} == set(names[:5]), f"people waiting for approval (two new, three in the sample data) are at the top ({names[:5]})")
@@ -951,12 +951,12 @@ with sync_playwright() as p:
     check(page.locator(".value-map[data-field=membership]").count() == 0, "when every membership type in the sheet is already one of theirs, the Membership types card is not shown")
     page.evaluate("t => { const k = 'pdca-umpires-demo-v2'; const d = JSON.parse(localStorage.getItem(k)); d.orgs.pdca.org.membership = JSON.parse(t); localStorage.setItem(k, JSON.stringify(d)); }", types_before)   # the Settings checks below start from the seeded types
     page.reload()
-    page.select_option(".member-tools select", "inactive")
-    check(row_of(page, "quiet@example.com").count() == 1 and row_of(page, "umpire1@demo.test").count() == 0, "the Show filter lists Inactive umpires")
+    page.select_option(".member-tools select[aria-label=Umpiring]", "inactive")
+    check(row_of(page, "quiet@example.com").count() == 1 and row_of(page, "umpire1@demo.test").count() == 0, "the Umpiring filter lists Inactive umpires")
     check(page.locator("table.members input[type=checkbox]").count() == 0 and page.locator(".bulk-bar").count() == 0
           and page.locator("table.members button:has-text('Approve'), table.members button:has-text('Reject')").count() == 0,
           "the members table has no tick boxes or Approve / Reject buttons (those are in the Join requests card)")
-    page.select_option(".member-tools select", "all")
+    page.select_option(".member-tools select[aria-label=Umpiring]", "")
     goto(page, BASE + "admin/members")
     page.wait_for_selector("table.members")
     check(page.locator("h1").first.inner_text() == "Members", "the old /admin/umpires link still opens it")
@@ -973,14 +973,33 @@ with sync_playwright() as p:
     page.click(".menu-items .nav-link:has-text('Members')")
     page.wait_for_selector("table.members")
     check("renews" not in page.inner_text("body"), "no renewal note on the Members page (not built yet)")
-    sel = row_of(page, "umpire1@demo.test").locator("select")
-    check(sel.locator("option").all_inner_texts() == ["\u2014", "Ordinary member", "Junior member", "Life member"], "the dropdown offers the types set up in Settings")
+    check(row_of(page, "umpire1@demo.test").locator("select").count() == 0, "the Members list shows the membership type as text: it is changed on the profile, not in the list")
+    row_of(page, "umpire1@demo.test").locator("a.member-link").first.click()
+    page.wait_for_selector(".member-profile")
+    sel = page.locator(".member-profile select[aria-label='Membership type']")
+    check(sel.locator("option").all_inner_texts() == ["\u2014", "Ordinary member", "Junior member", "Life member"], "the profile offers the types set up in Settings")
     sel.select_option("Junior member")
     page.wait_for_timeout(300)
+    page.click("a.btn:has-text('← Members')")
+    page.wait_for_selector("table.members")
     reload(page)
     page.wait_for_selector("table.members")
     row1 = row_of(page, "umpire1@demo.test")
-    check(row1.locator("select").input_value() == "Junior member" and "$25" in row1.inner_text(), "the choice is saved and the type's fee is shown")
+    check("Junior member" in row1.inner_text() and "$25" in row1.inner_text(), "the choice is saved on the profile, and the list shows the type and its fee")
+    # Filters: umpiring, membership and membership type, and the Email button follows them.
+    page.select_option(".member-tools select[aria-label='Membership type']", "Junior member")
+    check(row_of(page, "umpire1@demo.test").count() == 1 and page.locator("table.members tbody tr").count() == 1, "the Membership type filter lists only that type")
+    check("Email these (1)" in page.locator(".member-email .btn").inner_text(), "and the Email button counts just them")
+    page.select_option(".member-tools select[aria-label='Membership type']", "")
+    page.select_option(".member-tools select[aria-label=Membership]", "applied")
+    check(page.locator("table.members tbody tr").count() == page.locator("table.members tbody tr.needs").count() > 0, "the Membership filter lists people waiting for approval")
+    n_wait = page.locator("table.members tbody tr").count()
+    check(f"Email these ({n_wait})" in page.locator(".member-email .btn").inner_text(), "the Email button follows it")
+    page.select_option(".member-tools select[aria-label=Membership]", "member")
+    page.select_option(".member-tools select[aria-label=Umpiring]", "active")
+    check(page.locator("table.members tbody tr").count() > 0 and page.locator("table.members tbody tr .chip:has-text('Inactive umpire')").count() == 0, "filters combine: Member + Active umpire")
+    page.select_option(".member-tools select[aria-label=Membership]", "")
+    page.select_option(".member-tools select[aria-label=Umpiring]", "")
 
     print("Availability: import a season from a spreadsheet")
     page.click(".nav-link:has-text('Availability')")
@@ -1884,9 +1903,9 @@ with sync_playwright() as p:
     goto(page, BASE + "admin/members")
     page.wait_for_selector("table.members")
     check(page.locator("table.members tbody tr:has-text('X'):has-text('Nope')").count() == 0, "or rejected: kept as Rejected, off the main list")
-    page.select_option(".member-tools select", "rejected")
+    page.select_option(".member-tools select[aria-label=Membership]", "rejected")
     check(page.locator("table.members tbody tr:has-text('X'):has-text('Nope')").count() == 1, "and shown under Rejected")
-    page.select_option(".member-tools select", "all")
+    page.select_option(".member-tools select[aria-label=Membership]", "")
     goto(page, BASE + "admin/member/pnew1")
     page.wait_for_selector(".delete-member")
     page.click(".delete-member button:has-text('Delete member')")

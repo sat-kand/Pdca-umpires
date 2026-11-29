@@ -372,9 +372,10 @@ a.member-link:hover { text-decoration-color: currentColor; }
 /* Members list: search and show, bulk actions on ticked rows, tags you click to change. */
 .member-tools { display: flex; gap: .5rem; flex-wrap: wrap; margin-bottom: .6rem; }
 .member-tools { align-items: center; }
-.member-tools .member-search { flex: 0 1 22rem; width: auto; margin: 0; }
-.member-tools select { flex: 0 0 auto; width: auto; margin: 0; }
-@media (max-width: 640px) { .member-tools .member-search { flex: 1 1 100%; } }
+.member-tools .member-search { flex: 0 1 15rem; width: auto; margin: 0; }
+.member-tools select { flex: 0 0 auto; width: auto; margin: 0; max-width: 100%; } .member-tools select.filtered { border-color: var(--green); }
+.member-tools .member-email { margin-left: auto; } .member-tools .member-email .btn { white-space: nowrap; }
+@media (max-width: 640px) { .member-tools .member-search { flex: 1 1 100%; } .member-tools select { flex: 1 1 8rem; } .member-tools .member-email { margin-left: 0; flex: 1 1 100%; } .member-tools .member-email .btn { width: 100%; } }
 /* Sortable column headings: a button that looks like the heading, with an arrow (faint until it is the active sort). */
 .board th .sort-btn { font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: .2rem .1rem; margin: 0; cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; }
 .board th .sort-btn:hover, .board th .sort-btn.on { color: var(--ink); }

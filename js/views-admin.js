@@ -25,7 +25,7 @@ import { syncFixtures, refreshRound, currentRound, visibleRounds, needsSync, add
 const EDIT_DAYS_AFTER = 4;
 // Suspended or rejected: not offered for games and left off availability sheets.
 const barred = u => ['suspended', 'rejected'].includes(membershipOf(u));
-const homeMembers = { filter: 'all', q: '', sort: null, importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
+const homeMembers = { umpiring: '', mship: '', mtype: '', q: '', sort: null, importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
 const editableUntil = r => addDays(r.end || r.start || '', EDIT_DAYS_AFTER);
 const isLocked = (r, today = todayLocal()) => !!(r && (r.end || r.start)) && editableUntil(r) < today;
 
@@ -862,12 +862,11 @@ export async function viewUmpires(ctx) {
   })();
   const text = v => (v ? v : h('span', { class: 'muted' }, '—'));
   let types = membershipTypes(store.org);
+  // The type is only read here; it is changed on the member's profile.
   const membershipTypeCell = u => {
-    if (!types.length) return h('span', { class: 'muted' }, '—');
-    const sel = h('select', { class: 'in-sm', 'aria-label': 'membership', onchange: e => save(u, { membership: e.target.value }) },
-      h('option', { value: '' }, '—'), types.map(t => h('option', { value: t.name, selected: u.membership === t.name }, t.name)));
+    if (!u.membership) return h('span', { class: 'muted' }, '—');
     const fee = feeFor(store.org, u.membership);
-    return h('div', { class: 'member-type' }, sel, fee ? h('span', { class: 'muted fee' }, money(fee)) : null);
+    return h('span', { class: 'member-type' }, u.membership, fee ? h('span', { class: 'muted fee' }, ` \u00b7 ${money(fee)}`) : null);
   };
   // An email draft to a group: their addresses in BCC, so no one sees anyone else's.
   const emailBtn = (label, list) => h('button', { class: 'btn', type: 'button', disabled: !list.length, onclick: async () => {
@@ -1141,9 +1140,16 @@ export async function viewUmpires(ctx) {
 
   // The list: waiting for approval first, then everyone else, by last name. Approving and rejecting is done in the
   // Join requests card above it (or on the member's profile); so is suspending.
-  const FILTERS = [['all', 'All'], ['active', 'Active umpires'], ['inactive', 'Inactive umpires'], ['applied', 'Waiting for approval'],
-    ['suspended', 'Suspended'], ['rejected', 'Rejected'], ['nonmember', 'Not members']];
-  const inFilter = u => { const st = statusOf(u); return ui.filter === 'all' ? !['rejected', 'nonmember'].includes(st) : st === ui.filter; };
+  // Three filters, all about the person's place here: umpiring (active / inactive this season), membership (where they
+  // stand) and membership type. With the membership filter on "All", rejected people and non-members stay off the list.
+  const MSHIPS = ['member', 'applied', 'suspended', 'rejected', 'nonmember'];
+  const inFilter = u => {
+    const m = membershipOf(u);
+    if (ui.mship ? m !== ui.mship : ['rejected', 'nonmember'].includes(m)) return false;
+    if (ui.umpiring && statusOf(u) !== ui.umpiring) return false;
+    if (ui.mtype && (ui.mtype === '__none' ? !!u.membership : u.membership !== ui.mtype)) return false;
+    return true;
+  };
   const change = (list, kind) => guard(async () => {
     for (const u of list) {
       Object.assign(u, MEMBER_CHANGE[kind](u));
@@ -1154,11 +1160,16 @@ export async function viewUmpires(ctx) {
     if (ctx.refreshPending) ctx.refreshPending();                // the count beside My Organisation
   })();
   const draw = () => {
-    const by = s2 => members.filter(u => statusOf(u) === s2);
-    const active = by('active'), inactive = by('inactive');
-    const counts = Object.fromEntries(FILTERS.map(([k]) => [k, k === 'all' ? members.filter(u => !['rejected', 'nonmember'].includes(statusOf(u))).length : by(k).length]));
-    const filters = FILTERS.filter(([k]) => k === 'all' || k === 'active' || k === 'inactive' || counts[k] > 0);
-    if (!filters.some(f => f[0] === ui.filter)) ui.filter = 'all';
+    const n = fn => members.filter(fn).length;
+    const mshipOpts = [['', `All (${n(u => !['rejected', 'nonmember'].includes(membershipOf(u)))})`],
+      ...MSHIPS.map(k => [k, `${MEMBERSHIP_LABEL[k]} (${n(u => membershipOf(u) === k)})`]).filter(([k, l]) => k === ui.mship || !/\(0\)$/.test(l))];
+    const typeNames = [...new Set([...types.map(t => t.name), ...members.map(u => u.membership).filter(Boolean)])];
+    const typeOpts = [['', 'All types'], ...typeNames.map(t => [t, `${t} (${n(u => u.membership === t)})`]), ...(typeNames.length ? [['__none', `No type (${n(u => !u.membership)})`]] : [])];
+    const umpOpts = [['', 'All umpiring'], ['active', `Active umpires (${n(u => statusOf(u) === 'active')})`], ['inactive', `Inactive umpires (${n(u => statusOf(u) === 'inactive')})`]];
+    if (!mshipOpts.some(o => o[0] === ui.mship)) ui.mship = '';
+    if (!typeOpts.some(o => o[0] === ui.mtype)) ui.mtype = '';
+    const filterSelect = (label, key, opts) => h('select', { 'aria-label': label, class: ui[key] ? 'filtered' : '', onchange: e => { ui[key] = e.target.value; draw(); } },
+      opts.map(([v, l]) => h('option', { value: v, selected: ui[key] === v }, l)));
     const q = ui.q.trim().toLowerCase();
     // Default order: people waiting for approval first, then by last name. Clicking a column heading sorts by it
     // (A to Z, then Z to A on the next click); empty values stay at the end either way, and ties go by last then first name.
@@ -1227,11 +1238,10 @@ export async function viewUmpires(ctx) {
       h('div', { class: 'page-head' }, h('h1', {}, 'Members'),
         h('button', { class: 'btn primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member')),
       requests.length > 0 && requestsCard(),
-      h('p', { class: 'member-mail' }, emailBtn('Email active umpires', active), ' ', emailBtn('Email inactive umpires', inactive)),
       h('section', { class: 'card' },
         h('div', { class: 'member-tools' }, search,
-          h('select', { 'aria-label': 'Show', onchange: e => { ui.filter = e.target.value; draw(); } },
-            filters.map(([k, label]) => h('option', { value: k, selected: ui.filter === k }, `${label} (${counts[k]})`)))),
+          filterSelect('Umpiring', 'umpiring', umpOpts), filterSelect('Membership', 'mship', mshipOpts), filterSelect('Membership type', 'mtype', typeOpts),
+          h('span', { class: 'member-email' }, emailBtn('Email these', shown))),
         sortMenu,
         shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone
           h('thead', {}, h('tr', {}, COLS.map(sortHead))),
