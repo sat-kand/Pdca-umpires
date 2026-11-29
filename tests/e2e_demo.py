@@ -210,6 +210,11 @@ with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=CHROME, headless=True, args=["--no-sandbox"])
     ctx = browser.new_context(viewport={"width": 1280, "height": 900}, accept_downloads=True)
     ctx.add_init_script(SHIM)
+    # Pin the page's "today" to a fixed Wednesday (2026-12-02) that keeps ticking, so the sample
+    # Saturdays (5 and 12 Dec) and "This week / Next week" never depend on the day the test runs.
+    ctx.add_init_script('''(() => { const R = Date; if (!/^t0:/.test(window.name)) window.name = 't0:' + R.now(); const off = new R(2026, 11, 2, 10, 0, 0).getTime() - Number(window.name.slice(3));
+      class D extends R { constructor(...a) { a.length ? super(...a) : super(R.now() + off); } static now() { return R.now() + off; } }
+      window.Date = D; })();''')
     page = ctx.new_page()
     page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" and "ERR_" not in m.text and "Failed to fetch" not in m.text else None)
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
@@ -1432,7 +1437,7 @@ with sync_playwright() as p:
     prow.locator("button:has-text(\"I can't do this\")").click()
     page.wait_for_selector(".appt.declined")
     av4 = page.evaluate("() => Object.values(JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.availability).find(a => a.email === 'umpire4@demo.test')")
-    check(not av4.get("picks") and av4["days"].get("senior:2026-12-05") == "no",
+    check(not av4.get("picks") and bool(av4.get("declined")) and av4["days"].get("senior:" + av4["declined"][-1]["date"]) == "no",
           "saying they can't do it gives the game back and marks them Not available that day")
     sign_out(page)
     sign_in(page, "admin@demo.test")
