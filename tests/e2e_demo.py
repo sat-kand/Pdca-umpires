@@ -369,10 +369,30 @@ with sync_playwright() as p:
     first.select_option(value=avoid_val)
     page.wait_for_timeout(250)
     check(page.locator(".warn-icon").count() >= 1, "choosing an unavailable umpire shows a warning icon")
+    why = page.locator(".warn-icon").first.get_attribute("title")
+    page.locator(".warn-icon").first.click()
+    check(page.locator(".warn-pop").count() == 1 and why.split("\n")[0] in page.locator(".warn-pop").inner_text(), "tapping the warning shows why, in a small box")
+    page.locator("h1").first.click()
+    check(page.locator(".warn-pop").count() == 0, "tapping elsewhere closes it")
+    page.locator(".warn-icon").first.click()
+    check(page.locator(".warn-pop").count() == 1, "it opens again")
+    page.wait_for_timeout(6500)
+    check(page.locator(".warn-pop").count() == 0, "and closes by itself after a few seconds")
     check(page.locator("text=1 warning").count() >= 1, "summary counts the warning")
     page.locator("select.slot").first.select_option(value="")
     page.wait_for_timeout(250)
     check(page.locator(".warn-icon").count() == 0, "clearing the slot clears the warning")
+    # Picking an umpire turns the orange box white at once, before anything has been saved (the save runs in the background).
+    r = page.evaluate("""() => {
+        const empties = [...document.querySelectorAll('select.slot.empty')];
+        const s = empties[0]; const opt = [...s.options].find(o => o.value);
+        const before = empties.length; s.value = opt.value; s.dispatchEvent(new Event('change'));
+        return { before, after: document.querySelectorAll('select.slot.empty').length };
+    }""")
+    check(r["after"] < r["before"], f"the orange box goes white the moment someone is picked, not after the save ({r})")
+    page.wait_for_timeout(300)
+    page.locator("select.slot").first.select_option(value="")
+    page.wait_for_timeout(250)
 
     print("Admin: two-day game lists umpires free on both days first")
     sel0 = page.locator("select.slot").nth(i_sen)

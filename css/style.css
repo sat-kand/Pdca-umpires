@@ -81,7 +81,9 @@ table { border-collapse: collapse; width: 100%; }
 .day-block + .day-block { margin-top: .5rem; } .day-label { font-size: .78rem; color: var(--muted); margin-bottom: .15rem; }
 .slot-wrap { display: flex; align-items: center; gap: .3rem; margin: .15rem 0; }
 select.slot { width: 100%; min-width: 0; margin: 0; text-overflow: ellipsis; } select.slot.empty { border-color: #e0b44c; background: #fffaf0; } select.n-slots { width: auto; margin: 0; }
-.warn-icon { color: var(--amber); cursor: help; font-size: 1.1rem; }
+.warn-icon { color: var(--amber); cursor: pointer; font-size: 1.1rem; background: none; border: 0; padding: .35rem .4rem; margin: -.35rem -.4rem; line-height: 1; font-family: inherit; flex: none; }
+.warn-pop { position: fixed; z-index: 60; width: min(19rem, calc(100vw - 1rem)); box-sizing: border-box; padding: .6rem .8rem; background: #fffaf0; color: #3a2a05; border: 1px solid #e0b44c; border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, .18); font-size: .88rem; line-height: 1.4; } .warn-pop div + div { margin-top: .35rem; }
 .change { font-size: .82rem; color: var(--amber); margin-top: .15rem; }
 td.av { text-align: center; font-weight: 700; } td.av.ok { color: var(--green); background: var(--green-l); } td.av.maybe { color: var(--amber); background: var(--amber-l); } td.av.no { color: var(--red); background: var(--red-l); } td.av.none { color: #aaa; }
 

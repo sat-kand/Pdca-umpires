@@ -289,11 +289,8 @@ export async function viewBoard(ctx, rid) {
   const wrap = h('div');
 
   // Every change to the allocation is stamped, so the board can say whether what umpires can see is current.
-  const persistStats = async () => {
-    const patch = { ...summarise(B.games), changedAt: new Date().toISOString() };
-    Object.assign(B.round, patch);
-    await store.saveRound({ id: rid, ...patch });
-  };
+  const applyStats = () => { const patch = { ...summarise(B.games), changedAt: new Date().toISOString() }; Object.assign(B.round, patch); return patch; };
+  const persistStats = async () => { const patch = applyStats(); await store.saveRound({ id: rid, ...patch }); };
   // Only the grades the officer picked are listed; the rest of the competition stays out of the way.
   const visible = () => B.games.filter(isPicked);
   const draw = () => { const y = window.scrollY; setChildren(wrap, build()); window.scrollTo(0, y); };
@@ -313,13 +310,27 @@ export async function viewBoard(ctx, rid) {
     await persistStats();
   }
 
+  // Picking an umpire changes the screen at once (the orange box turns white straight away) and saves in the background.
+  // Saves for one game go one after another, so quick picks can't overtake each other; if a save fails, the change is
+  // taken back and the error is shown. Returns the promise for the save, after the screen has already changed.
+  const saveQueue = new WeakMap();
+  function writeGameFast(g, patch) {
+    if (patch.alloc && DROPOUT.test(g.changeNote || '') && newPeople(g, patch.alloc)) patch = { ...patch, changeNote: '' };
+    const prev = Object.fromEntries(Object.keys(patch).map(k => [k, g[k]]));
+    Object.assign(g, patch);
+    applyStats();                                  // the counts and the "changed since published" note follow at once too
+    draw();
+    const save = (saveQueue.get(g) || Promise.resolve()).catch(() => {}).then(async () => { await store.saveGame(rid, { ...g }); await persistStats(); });
+    saveQueue.set(g, save);
+    return save.catch(e => { Object.assign(g, prev); throw e; });
+  }
+
   async function setAlloc(g, date, i, entry) {
     const alloc = structuredClone(g.alloc || {});
     const arr = (alloc[date] ||= []);
     while (arr.length <= i) arr.push(null);
     arr[i] = entry;
-    await writeGame(g, { alloc });
-    draw();
+    await writeGameFast(g, { alloc });
   }
 
   // Members who have not answered for any date of this round.
@@ -340,6 +351,33 @@ export async function viewBoard(ctx, rid) {
       }
     }
     return out;
+  }
+
+  // The warning sign: hovering shows the reasons on a laptop; tapping (or Enter) opens a small box with them, which closes by
+  // itself after a few seconds, or when you tap elsewhere, scroll or press Escape.
+  let openWarn = null;
+  function warnIcon(msgs) {
+    const icon = h('button', { type: 'button', class: 'warn-icon', title: msgs.join('\n'), 'aria-label': `Warning: ${msgs.join('. ')}` }, '\u26a0');
+    icon.onclick = e => {
+      e.preventDefault(); e.stopPropagation();
+      const wasMine = openWarn && openWarn.icon === icon;
+      if (openWarn) openWarn.close();
+      if (wasMine) return;
+      const pop = h('div', { class: 'warn-pop', role: 'status' }, msgs.map(m => h('div', {}, m)));
+      document.body.append(pop);
+      const r = icon.getBoundingClientRect(), pw = pop.offsetWidth;
+      pop.style.left = `${Math.max(8, Math.min(r.left + r.width / 2 - pw / 2, innerWidth - pw - 8))}px`;
+      pop.style.top = `${Math.min(r.bottom + 6, innerHeight - pop.offsetHeight - 8)}px`;
+      const timer = setTimeout(() => cur.close(), 6000);
+      const away = ev => { if (!pop.contains(ev.target)) cur.close(); };
+      const esc = ev => { if (ev.key === 'Escape') cur.close(); };
+      const cur = openWarn = { icon, close() {
+        clearTimeout(timer); pop.remove(); openWarn = null;
+        document.removeEventListener('pointerdown', away, true); document.removeEventListener('keydown', esc); removeEventListener('scroll', cur.close, true);
+      } };
+      document.addEventListener('pointerdown', away, true); document.addEventListener('keydown', esc); addEventListener('scroll', cur.close, true);
+    };
+    return icon;
   }
 
   function slotSelect(g, date, i, busyMap, loads) {
@@ -369,9 +407,9 @@ export async function viewBoard(ctx, rid) {
             if (!assignmentWarnings({ game: g, date: d.date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy: busyMap, claimOf }).length) { put(d.date); extra++; }
           }
         }
-        await writeGame(g, { alloc });
-        draw();
+        const saving = writeGameFast(g, { alloc });
         if (extra) toast(`${u.name} also set for ${extra === 1 ? 'Day 2' : 'the other days'} (change it below if needed)`, 'ok');
+        await saving;
       }) },
     h('option', { value: '' }, '— unallocated —'),
     GROUPS.map(([k, name]) => {
@@ -387,7 +425,7 @@ export async function viewBoard(ctx, rid) {
     return h('div', { class: 'slot-wrap' }, sel,
       // The tag follows the person, not the entry: it shows whenever the one who chose this game is in it.
       cur && (cur.pu || claimOf(cur.p, date, compKeyOf(g)) === g.id) && h('span', { class: 'chip pu', title: 'Chose this game themselves' }, 'Player umpire'),
-      warn.length > 0 && h('span', { class: 'warn-icon', title: warn.join('\n'), tabindex: 0 }, '⚠'));
+      warn.length > 0 && warnIcon(warn));
   }
 
   function gameRow(g, busyMap, loads) {
