@@ -1,0 +1,99 @@
+"""The installable app: manifest and service worker accepted by Chrome, the one-tap Install, the iPhone steps,
+'Not now', and the app still opening with no signal. Runs the demo on localhost (python3 tests/pwa_check.py)."""
+import sys, os, threading
+sys.path.insert(0, os.path.dirname(__file__))
+from mobile_check import Server, Quiet, BASE, PORT, CHROME
+from playwright.sync_api import sync_playwright
+
+fails = []
+def check(ok, msg):
+    print(("  ok: " if ok else "FAIL: ") + msg)
+    if not ok: fails.append(msg)
+
+FAKE_PROMPT = """() => { const e = new Event('beforeinstallprompt', { cancelable: true });
+  window.__prompted = 0; e.prompt = async () => { window.__prompted++; }; e.userChoice = Promise.resolve({ outcome: 'accepted' });
+  window.dispatchEvent(e); }"""
+
+def sign_in(page, email):
+    page.goto(BASE); page.wait_for_selector("#login-email, .who")
+    page.fill("#login-email", email); page.click("button:has-text('Sign in')"); page.wait_for_selector(".who")
+
+def join(page, email):
+    """A new umpire asks to join; their page (availability) is where the install card shows."""
+    sign_in(page, email)
+    page.click(".org-row a:has-text('Join')"); page.wait_for_selector(".join-form")
+    page.locator(".join-form input").nth(0).fill("Robin"); page.locator(".join-form input").nth(1).fill("Example")
+    page.fill(".join-form input[data-field=phone]", "0400 000 000")
+    page.click(".join-form button[type=submit]"); page.wait_for_selector(".join-form", state="detached")
+    page.goto(BASE + "my"); page.wait_for_selector(".who")
+
+srv = Server(("localhost", PORT), Quiet)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+with sync_playwright() as p:
+    b = p.chromium.launch(executable_path=CHROME, headless=True, args=["--no-sandbox"])
+
+    print("Android / Chrome")
+    ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=2)
+    page = ctx.new_page()
+    page.route("https://grassrootsapiproxy.cricket.com.au/**", lambda r: r.abort())
+    join(page, "robin@demo.test")
+    page.evaluate("navigator.serviceWorker.ready.then(() => true)")       # registered 1.5s after load, then installed
+    page.reload(); page.wait_for_selector(".who"); page.wait_for_timeout(500)
+    check(page.evaluate("!!navigator.serviceWorker.controller"), "the service worker is installed and looks after the page")
+    cdp = ctx.new_cdp_session(page)
+    man = cdp.send("Page.getAppManifest")
+    check(not man.get("errors") and '"Third Umpire"' in man.get("data", ""), f"Chrome reads the manifest without errors ({man.get('errors')})")
+    inst = [e["errorId"] for e in cdp.send("Page.getInstallabilityErrors").get("installabilityErrors", []) if e["errorId"] != "in-incognito"]   # test browsers are private windows
+    check(inst == [], f"Chrome says the app can be installed ({inst})")
+    check(page.locator(".install-card").is_hidden(), "no install card before the browser offers it (nothing to tap yet)")
+    page.evaluate(FAKE_PROMPT)
+    check(page.locator(".install-card").is_visible() and page.locator(".install-card .btn.primary").inner_text() == "Install", "when the browser can install it, the umpire sees an Install card")
+    page.screenshot(path="/tmp/mobile/pwa-install-card.png")
+    page.click(".who-name")
+    check(page.locator(".who-menu .menu-install").is_visible(), "Install App is also in the account menu")
+    page.click(".who-name")
+    page.click(".install-card .btn.primary")
+    check(page.evaluate("window.__prompted") == 1, "one tap on Install asks the browser to install it")
+    check(page.locator(".install-card").is_hidden(), "after that the card goes away")
+    page.evaluate(FAKE_PROMPT)
+    page.click(".install-card button:has-text('Not now')")
+    page.reload(); page.wait_for_selector(".who"); page.wait_for_timeout(500); page.evaluate(FAKE_PROMPT)
+    check(page.locator(".install-card").is_hidden(), "Not now hides the card, and it stays hidden next time")
+    # No signal: the app still opens and says it is offline.
+    ctx.set_offline(True)
+    page.reload(); page.wait_for_selector(".who", timeout=15000); page.wait_for_timeout(300)
+    page.wait_for_timeout(700)
+    check(page.locator(".offline-note").is_visible(), "with no signal the app still opens, with a note that it is offline")
+    page.screenshot(path="/tmp/mobile/pwa-offline.png")
+    ctx.set_offline(False)
+    page.reload(); page.wait_for_selector(".who"); page.wait_for_timeout(700)
+    check(page.locator(".offline-note").count() == 0, "the note goes when the signal comes back")
+    page.click(".who-name"); page.click(".who-menu button:has-text('Sign out')"); page.wait_for_selector("#login-email")
+    check(not page.evaluate("caches.has('tu-data-v1')"), "signing out removes the data kept for offline use")
+    ctx.close()
+
+    print("iPhone / Safari")
+    ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1"
+    ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=2, user_agent=ios, service_workers="block")
+    page = ctx.new_page()
+    join(page, "robin2@demo.test")
+    check(page.locator(".install-card").is_visible() and page.locator(".install-card .btn.primary").inner_text() == "How to Install", "on iPhone the card offers How to Install")
+    page.click(".install-card .btn.primary")
+    check(page.locator(".install-sheet").is_visible() and "Add to Home Screen" in page.inner_text(".install-sheet"), "it shows the two steps: Share, then Add to Home Screen")
+    page.screenshot(path="/tmp/mobile/pwa-ios-steps.png")
+    page.click(".install-sheet button:has-text('Got it')")
+    check(page.locator(".install-sheet").count() == 0, "Got it closes the steps")
+    ctx.close()
+
+    print("Laptop, officer")
+    ctx = b.new_context(viewport={"width": 1280, "height": 900}, service_workers="block")
+    page = ctx.new_page()
+    sign_in(page, "admin@demo.test")
+    page.evaluate(FAKE_PROMPT)
+    page.click(".who-name")
+    check(page.locator(".who-menu .menu-install").is_visible(), "officers can install it from the account menu")
+    check(page.locator(".install-card").count() == 0, "but they get no install card on their pages")
+    b.close()
+
+print(f"\n{len(fails)} problem(s)" if fails else "\nall PWA checks passed")
+sys.exit(1 if fails else 0)

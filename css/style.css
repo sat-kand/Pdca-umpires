@@ -676,3 +676,23 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
   header .nav > .menu:not(.who-menu) > .menu-items { left: 0; right: 0; width: auto; max-width: none; }
 }
 .col-pop label.pop-opt { display: flex; margin: 0; padding: .4rem .6rem; min-height: 2.25rem; gap: .5rem; font-weight: 400; }
+
+/* Install the app: the card on an umpire's page, the iPhone steps, and the offline note. */
+.install-card { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
+.install-card[hidden] { display: none; }
+.install-card img { border-radius: 10px; flex: none; }
+.install-card .install-text { flex: 1 1 12rem; display: flex; flex-direction: column; gap: .15rem; }
+.install-card .install-actions { display: flex; gap: .4rem; align-items: center; }
+.install-card .install-actions .btn { min-height: 2.75rem; }
+.link-btn { background: none; border: 0; color: var(--muted); text-decoration: underline; }
+.menu-install[hidden] { display: none; }
+.install-sheet-back { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; justify-content: center; }
+.install-sheet { background: #fff; width: 100%; max-width: 30rem; border-radius: 16px 16px 0 0; padding: 1.2rem 1.2rem calc(1.2rem + env(safe-area-inset-bottom)); box-shadow: 0 -4px 20px rgba(0,0,0,.2); }
+.install-sheet h2 { margin: 0 0 .6rem; font-size: 1.15rem; }
+.install-sheet ol { padding-left: 1.3rem; line-height: 1.7; margin: 0 0 .6rem; }
+.install-sheet .ios-share { display: inline-flex; vertical-align: -4px; color: #0a84ff; }
+.install-sheet .btn { width: 100%; min-height: 2.75rem; margin-top: .4rem; }
+@media (min-width: 641px) { .install-sheet-back { align-items: center; } .install-sheet { border-radius: 16px; } }
+.offline-note { position: sticky; top: 0; z-index: 70; background: #3d3a2e; color: #fff; font-size: .85rem; text-align: center; padding: .4rem .8rem; }
+/* Opened from the home screen: leave room for the phone's notch and status bar. */
+@media (display-mode: standalone) { body { padding-top: env(safe-area-inset-top); } }

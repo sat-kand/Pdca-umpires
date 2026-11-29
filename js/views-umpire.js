@@ -1,5 +1,6 @@
 // Screens for umpires: sign-in, profile, availability, my appointments.
 
+import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
 import { h, toast, busy, todayLocal, mapsLink, setChildren } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
@@ -162,7 +163,7 @@ export async function viewMy(ctx) {
     return page;
   }
   const [season, rounds] = await Promise.all([store.getSeason(), store.listRounds()]);
-  const root = h('div', { class: 'narrow-page' });
+  const root = h('div', { class: 'narrow-page' }, installBanner());
   // Everyone who is (or is asking to be) a member gives availability; that is what makes them an
   // Active umpire. Suspended and rejected people are not asked.
   const status = membershipOf(u);

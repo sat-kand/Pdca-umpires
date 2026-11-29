@@ -1,3 +1,4 @@
+import { registerServiceWorker, installMenuItem, clearOfflineData } from './install.js';
 import { applyOrg } from './org-setup.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
@@ -79,6 +80,20 @@ function warm(ev) {
   const hit = WARM.find(([re]) => re.test(a.getAttribute('href')));
   if (hit) for (const p of hit[1](S.store)) Promise.resolve(p).catch(() => {});
 }
+registerServiceWorker();
+// No signal: say so, since what is on screen is the last copy saved on this phone. The service worker reports when
+// a request could not reach the internet (phones at a ground often show signal but get no data).
+let swOffline = false;
+const offlineNote = () => {
+  let el = document.getElementById('offline-note');
+  if (navigator.onLine && !swOffline) { if (el) el.remove(); return; }
+  if (!el) { el = h('div', { id: 'offline-note', class: 'offline-note', role: 'status' }, 'You’re offline. Showing what was last loaded; changes need a connection.'); document.body.prepend(el); }
+};
+addEventListener('online', () => { swOffline = false; offlineNote(); }); addEventListener('offline', offlineNote); offlineNote();
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'network') { swOffline = !e.data.online; offlineNote(); } });
+  navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage('network?')).catch(() => {});
+}
 for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, warm, { passive: true });
 const ctx = { get store() { return S.store; }, S, go, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader() };
 
@@ -131,8 +146,9 @@ function drawHeader() {
               h('div', { class: 'menu-head' }, h('strong', {}, name), name !== S.user.email && h('span', { class: 'muted small' }, S.user.email)),
               link('/profile', 'My Profile'), S.isAdmin && link('/my', 'My Availability'), // what they are in is on their profile; what they can join is on My availability
               ...(S.isAdmin || !(S.officerIn || []).length ? [] : switchItems()),   // only officers switch; everyone else sees all their associations on My availability
+              installMenuItem(),
               h('hr'),
-              h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { await S.store.signOut(); await loadUser(null); navigate('/'); } }, 'Sign out'))));
+              h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { clearOfflineData(); await S.store.signOut(); await loadUser(null); navigate('/'); } }, 'Sign out'))));
       })()),
     S.org && S.org.plan === 'suspended' && h('div', { class: 'demo-banner' }, 'This association has been set to read-only, so changes cannot be saved.'));
 }
@@ -256,7 +272,7 @@ async function boot() {
     setChildren(main, h('div', { class: 'card narrow' }, h('h2', {}, 'This is taking longer than it should'),
       h('p', { class: 'muted' }, 'Check your connection, then try again. If it keeps happening, sign out and sign in again.'),
       h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Try again'), ' ',
-        h('button', { class: 'btn', type: 'button', onclick: async () => { try { await S.store.signOut(); } catch { /* signed out locally anyway */ } location.replace('/'); } }, 'Sign out'))));
+        h('button', { class: 'btn', type: 'button', onclick: async () => { clearOfflineData(); try { await S.store.signOut(); } catch { /* signed out locally anyway */ } location.replace('/'); } }, 'Sign out'))));
   }, 20000);
   let loading = null;
   S.store.onAuth(async user => {
