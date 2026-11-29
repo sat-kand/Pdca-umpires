@@ -13,7 +13,7 @@ import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-um
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
 import { membershipTypes, feeFor, money } from './views-org.js';
 import { membershipLink } from './views-member.js';
-const profileLink = u => h('a', { class: 'member-link', href: `/admin/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, u.name);
+const profileLink = (u, text) => h('a', { class: 'member-link', href: `/admin/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, text === undefined ? u.name : text);
 import { planImport, applyImport } from './import-availability.js';
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
@@ -25,7 +25,7 @@ import { syncFixtures, refreshRound, currentRound, visibleRounds, needsSync, add
 const EDIT_DAYS_AFTER = 4;
 // Suspended or rejected: not offered for games and left off availability sheets.
 const barred = u => ['suspended', 'rejected'].includes(membershipOf(u));
-const homeMembers = { filter: 'all', q: '', importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
+const homeMembers = { filter: 'all', q: '', sort: null, importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
 const editableUntil = r => addDays(r.end || r.start || '', EDIT_DAYS_AFTER);
 const isLocked = (r, today = todayLocal()) => !!(r && (r.end || r.start)) && editableUntil(r) < today;
 
@@ -1160,8 +1160,39 @@ export async function viewUmpires(ctx) {
     const filters = FILTERS.filter(([k]) => k === 'all' || k === 'active' || k === 'inactive' || counts[k] > 0);
     if (!filters.some(f => f[0] === ui.filter)) ui.filter = 'all';
     const q = ui.q.trim().toLowerCase();
+    // Default order: people waiting for approval first, then by last name. Clicking a column heading sorts by it
+    // (A to Z, then Z to A on the next click); empty values stay at the end either way, and ties go by last then first name.
+    const SORTS = {
+      first: { label: 'First name', val: u => nameParts(u).firstName },
+      last: { label: 'Last name', val: u => nameParts(u).lastName },
+      umpiring: { label: 'Umpiring', val: u => membershipOf(u) !== 'member' ? '' : statusOf(u) === 'active' ? 'Active umpire' : 'Inactive umpire' },
+      membership: { label: 'Membership', val: u => MEMBERSHIP_LABEL[membershipOf(u)] || '' },
+      type: { label: 'Membership type', val: u => ['member', 'suspended'].includes(membershipOf(u)) ? (u.membership || '') : '' },
+    };
+    const text = (a, b) => String(a).localeCompare(String(b), undefined, { sensitivity: 'base', numeric: true });
+    const sortBy = ui.sort && SORTS[ui.sort.key];
     const shown = members.filter(u => inFilter(u) && (!q || `${u.name} ${u.email}`.toLowerCase().includes(q)))
-      .sort((a, b) => Number(membershipOf(b) === 'applied') - Number(membershipOf(a) === 'applied') || compareMembers(a, b));
+      .sort(sortBy
+        ? (a, b) => {
+            const x = sortBy.val(a), y = sortBy.val(b);
+            if (!x !== !y) return x ? -1 : 1;                           // empty values last, whichever way it is sorted
+            return (text(x, y) * (ui.sort.dir === 'desc' ? -1 : 1)) || compareMembers(a, b);
+          }
+        : (a, b) => Number(membershipOf(b) === 'applied') - Number(membershipOf(a) === 'applied') || compareMembers(a, b));
+    const sortOn = (key, dir) => { ui.sort = { key, dir: dir || (ui.sort && ui.sort.key === key && ui.sort.dir === 'asc' ? 'desc' : 'asc') }; draw(); const b = wrap.querySelector(`[data-sort="${key}"]`); if (b) b.focus(); };
+    const sortHead = key => {
+      const on = ui.sort && ui.sort.key === key ? ui.sort.dir : '';
+      return h('th', { 'aria-sort': on === 'asc' ? 'ascending' : on === 'desc' ? 'descending' : 'none' },
+        h('button', { type: 'button', class: 'sort-btn' + (on ? ' on' : ''), 'data-sort': key, title: `Sort by ${SORTS[key].label.toLowerCase()}`, onclick: () => sortOn(key) },
+          SORTS[key].label, h('span', { class: 'sort-arrow', 'aria-hidden': 'true' }, on === 'asc' ? '\u25b2' : on === 'desc' ? '\u25bc' : '\u21c5')));
+    };
+    // Phones show each member as a card with no heading row, so the same sort is offered as a menu and a direction button.
+    const sortMenu = h('div', { class: 'member-sort' },
+      h('select', { 'aria-label': 'Sort by', onchange: e => sortOn(e.target.value, 'asc') },
+        h('option', { value: '', disabled: true, selected: !ui.sort }, 'Sort by\u2026'),
+        Object.entries(SORTS).map(([k, s]) => h('option', { value: k, selected: !!ui.sort && ui.sort.key === k }, s.label))),
+      h('button', { type: 'button', class: 'btn small sort-dir', disabled: !ui.sort, 'aria-label': ui.sort && ui.sort.dir === 'desc' ? 'Sorted Z to A, tap for A to Z' : 'Sorted A to Z, tap for Z to A',
+        onclick: () => sortOn(ui.sort.key, ui.sort.dir === 'asc' ? 'desc' : 'asc') }, ui.sort && ui.sort.dir === 'desc' ? 'Z\u2192A' : 'A\u2192Z'));
 
     // Umpiring: from this season's availability (Available to at least one date = Active umpire).
     const umpiringCell = u => {
@@ -1176,7 +1207,7 @@ export async function viewUmpires(ctx) {
     };
     const search = h('input', { type: 'search', class: 'member-search', placeholder: 'Search by name or email', value: ui.q, 'aria-label': 'Search members' });
     search.oninput = () => { ui.q = search.value; draw(); const s2 = wrap.querySelector('.member-search'); if (s2) { s2.focus(); s2.setSelectionRange(s2.value.length, s2.value.length); } };
-    const COLS = ['Name', 'Umpiring', 'Membership', 'Membership type'];
+    const COLS = ['first', 'last', 'umpiring', 'membership', 'type'];
     // People who have asked to join, with the details they gave (the list below keeps those off the page).
     const requests = members.filter(u => membershipOf(u) === 'applied').sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || '') || compareMembers(a, b));
     const needApproval = joinSettings(store.org).membershipRequired;
@@ -1201,10 +1232,12 @@ export async function viewUmpires(ctx) {
         h('div', { class: 'member-tools' }, search,
           h('select', { 'aria-label': 'Show', onchange: e => { ui.filter = e.target.value; draw(); } },
             filters.map(([k, label]) => h('option', { value: k, selected: ui.filter === k }, `${label} (${counts[k]})`)))),
+        sortMenu,
         shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone
-          h('thead', {}, h('tr', {}, COLS.map(c => h('th', {}, c)))),
+          h('thead', {}, h('tr', {}, COLS.map(sortHead))),
           h('tbody', {}, shown.map(u => { const st = statusOf(u); return h('tr', { class: st === 'applied' ? 'needs' : ['suspended', 'rejected', 'nonmember'].includes(st) ? 'inactive' : '', 'data-pid': u.pid },
-            h('td', {}, profileLink(u)),
+            h('td', { class: 'm-first' }, profileLink(u, nameParts(u).firstName || u.name)),
+            h('td', { class: 'm-last' }, nameParts(u).lastName ? profileLink(u, nameParts(u).lastName) : ''),
             h('td', {}, umpiringCell(u)),
             h('td', {}, membershipCell(u)),
             h('td', {}, ['member', 'suspended'].includes(membershipOf(u)) ? membershipTypeCell(u) : '')); }))))

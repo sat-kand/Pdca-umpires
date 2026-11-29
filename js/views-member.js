@@ -8,6 +8,7 @@ import { h, toast, setChildren, busy, todayLocal } from './ui.js';
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, isActiveUmpire, joinSettings } from './logic.js';
 import { feeFor, money, membershipTypes } from './views-org.js';
 import { myAssociationsList } from './views-join.js';
+import { phoneFrom } from './import-members.js';
 
 // What other associations may see of this membership. Written whenever an officer saves or opens a member.
 export function membershipLink(org, u) {
@@ -206,7 +207,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       stat(rate === null ? '—' : pct(rate), 'fulfilment rate')),
 
     h('section', { class: 'card' }, h('h2', {}, 'Membership'),
-      row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email), row('Mobile', u.phone),
+      row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email), row('Mobile', phoneFrom(u.phone)),
       row('Date of birth', fmtLong(u.dob)), row('Address', u.address),
       row('Accreditation no.', u.accreditation), row('Accreditation provider', u.accreditationProvider),
       joinSettings(store.org).custom.map(q => row(q.label, (u.answers || {})[q.key])),
@@ -303,7 +304,7 @@ export async function viewMyProfile(ctx) {
       h('h1', {}, me.name || `${n.firstName} ${n.lastName}`),
       h('span', { class: 'row-gap' }, h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details'), ' ', h('a', { class: 'btn', href: '/' }, '← Home'))),
     h('section', { class: 'card' }, h('h2', {}, 'My details'),
-      row('First name', n.firstName), row('Last name', n.lastName), row('Email', me.email), row('Mobile', me.phone),
+      row('First name', n.firstName), row('Last name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
       row('Date of birth', fmtLong(me.dob)), row('Address', me.address),
       row('Accreditation no.', me.accreditation), row('Accreditation provider', me.accreditationProvider),
       h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your associations.')),
@@ -332,7 +333,7 @@ export async function viewPersonProfile(ctx) {
         h('div', { class: 'row-between' }, h('h1', {}, p.name || `${n.firstName} ${n.lastName}`.trim() || 'My details'),
           h('span', { class: 'row-gap' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { editing = true; draw(); } }, 'Edit my details'), ' ', h('a', { class: 'btn', href: '/' }, '← Home'))),
         h('section', { class: 'card' }, h('h2', {}, 'My details'),
-          row('First name', n.firstName), row('Last name', n.lastName), row('Email', email), row('Mobile', p.phone),
+          row('First name', n.firstName), row('Last name', n.lastName), row('Email', email), row('Mobile', phoneFrom(p.phone)),
           row('Date of birth', fmtLong(p.dob)), row('Address', p.address),
           row('Accreditation no.', p.accreditation), row('Accreditation provider', p.accreditationProvider),
           h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to the associations you join.')),

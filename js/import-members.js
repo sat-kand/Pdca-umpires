@@ -76,9 +76,12 @@ export function providerGuess(v) {
   return (v || '').trim();
 }
 
+// A number a spreadsheet wrote in scientific notation (4.0000046E7) or with a decimal (423387957.0): back to plain digits.
+export const sciNumber = v => /^\d+(\.\d+)?e[+-]?\d+$/i.test(String(v || '').trim());
 // Australian mobiles that lost their leading 0 in a spreadsheet: 423387957 -> 0423387957.
 export function phoneFrom(v) {
-  const t = String(v || '').trim();
+  let t = String(v || '').trim();
+  if (sciNumber(t) || /^\d+\.0+$/.test(t)) { const n = Number(t); if (Number.isSafeInteger(Math.round(n))) t = String(Math.round(n)); }
   return /^4\d{8}$/.test(t) ? '0' + t : /^614\d{8}$/.test(t) ? '0' + t.slice(2) : t;
 }
 
@@ -154,7 +157,7 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
       const parts = row.map(c => (c || '').trim());
       const at = parts.findIndex(x => EMAIL.test(x));
       p = { email: at < 0 ? '' : emailKey(parts[at]), firstName: at > 0 ? parts[0] : '', lastName: at > 1 ? parts.slice(1, at).join(' ') : '',
-        phone: parts[at + 1] || '', accreditation: parts[at + 2] || '', dob: '', address: '', accreditationProvider: '',
+        phone: phoneFrom(parts[at + 1]), accreditation: parts[at + 2] || '', dob: '', address: '', accreditationProvider: '',
         membership: '' };
     }
     if (cols) {
@@ -171,8 +174,10 @@ export function planMembers({ text, rows: given, cols: chosen, values = {}, memb
     p.name = had ? had.name : fullName(p.firstName, p.lastName);
     if (had) {
       // What the file would change: blanks it fills in, the membership type, becoming a member.
-      p.fills = Object.fromEntries(FILLABLE.filter(([k]) => p[k] && !String(had[k] || '').trim()).map(([k]) => [k, p[k]]));
-      p.kept = FILLABLE.filter(([k]) => p[k] && String(had[k] || '').trim() && norm(String(had[k])) !== norm(p[k])).map(([, label]) => label);
+      // A mobile a spreadsheet once turned into 4.0000046E7 counts as blank, so uploading the list again repairs it.
+      const hadVal = k => (k === 'phone' && sciNumber(had.phone) ? '' : had[k]);
+      p.fills = Object.fromEntries(FILLABLE.filter(([k]) => p[k] && !String(hadVal(k) || '').trim()).map(([k]) => [k, p[k]]));
+      p.kept = FILLABLE.filter(([k]) => p[k] && String(hadVal(k) || '').trim() && norm(String(hadVal(k))) !== norm(p[k])).map(([, label]) => label);
       // The association's own fields: the same, blanks filled in, answers they have kept.
       const was = had.answers || {};
       const newAns = custom.filter(c => p.answers && p.answers[c.key] && !String(was[c.key] || '').trim());

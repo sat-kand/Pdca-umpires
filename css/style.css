@@ -341,11 +341,12 @@ a.member-link:hover { text-decoration-color: currentColor; }
   .grades-table td:nth-child(3)::before { content: 'Group'; } .grades-table td:nth-child(4)::before { content: 'Umpires'; }
   .grades-table td:nth-child(3)::before, .grades-table td:nth-child(4)::before { display: block; font-size: .78rem; color: var(--muted); margin-bottom: .15rem; }
 
-  /* Members: the Active tick beside the name, the rest under the name. */
-  table.members tr { grid-template-columns: auto 1fr; align-items: center; }
-  table.members td:nth-child(n+3) { grid-column: 2; }
-  table.members td:nth-child(3)::before { content: 'Umpiring '; } table.members td:nth-child(4)::before { content: 'Membership '; }
-  table.members td:nth-child(3)::before, table.members td:nth-child(4)::before { color: var(--muted); font-size: .8rem; }
+  /* Members: first and last name with the Umpiring chip at the end of the line, the rest under the name. */
+  table.members tr { grid-template-columns: auto auto 1fr; column-gap: .35rem; align-items: center; }
+  table.members td:nth-child(2):empty { display: none; }
+  table.members td:nth-child(3) { grid-column: 3; justify-self: end; }
+  table.members td:nth-child(n+4) { grid-column: 1 / -1; }
+  table.members td:nth-child(4)::before { content: 'Membership '; color: var(--muted); font-size: .8rem; }
   table.members td:nth-child(5):not(:empty)::before { content: 'Membership type'; display: block; color: var(--muted); font-size: .78rem; margin-bottom: .15rem; }
 
   /* Membership types: the name on its own line, fee and Remove under it. */
@@ -374,6 +375,14 @@ a.member-link:hover { text-decoration-color: currentColor; }
 .member-tools .member-search { flex: 0 1 22rem; width: auto; margin: 0; }
 .member-tools select { flex: 0 0 auto; width: auto; margin: 0; }
 @media (max-width: 640px) { .member-tools .member-search { flex: 1 1 100%; } }
+/* Sortable column headings: a button that looks like the heading, with an arrow (faint until it is the active sort). */
+.board th .sort-btn { font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; padding: .2rem .1rem; margin: 0; cursor: pointer; display: inline-flex; align-items: center; gap: .35rem; }
+.board th .sort-btn:hover, .board th .sort-btn.on { color: var(--ink); }
+.board th .sort-btn:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; border-radius: 4px; }
+.sort-arrow { font-size: .7rem; opacity: .45; } .sort-btn.on .sort-arrow { opacity: 1; color: var(--green); }
+/* On phones there is no heading row, so sorting is a menu and a direction button next to the search. */
+.member-sort { display: none; gap: .5rem; align-items: center; }
+@media (max-width: 640px) { .member-sort { display: flex; margin-bottom: .6rem; } .member-sort select { flex: 1 1 auto; } .member-sort .sort-dir { flex: none; min-width: 4rem; } }
 .status-box { display: contents; }
 .bulk-bar { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; padding: .5rem .6rem; margin-bottom: .6rem; background: var(--green-l); border-radius: var(--radius); }
 button.tagbtn { border: 0; cursor: pointer; font: inherit; font-size: .85rem; }

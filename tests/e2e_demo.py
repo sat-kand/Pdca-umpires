@@ -731,19 +731,49 @@ with sync_playwright() as p:
     check(page.locator("h1").first.inner_text() == "Members", "the Umpires page is now called Members")
     check(page.locator(".join-requests .request").count() == 5, "a Join requests card lists everyone waiting")
     check("0400 111 222" in page.locator(".join-requests .request:has-text('newbie@demo.test')").inner_text(), "it shows the details they gave when they asked to join")
-    check([t.strip() for t in page.locator("table.members thead th").all_inner_texts()] == ["NAME", "UMPIRING", "MEMBERSHIP", "MEMBERSHIP TYPE"],
-          "the Members list: name, umpiring, membership and membership type")
+    check([re.sub(r"[^A-Za-z ]", "", t).strip() for t in page.locator("table.members thead th").all_inner_texts()] == ["FIRST NAME", "LAST NAME", "UMPIRING", "MEMBERSHIP", "MEMBERSHIP TYPE"],
+          "the Members list: first name, last name, umpiring, membership and membership type (each heading sorts)")
     u1 = row_of(page, "umpire1@demo.test")
     check(u1.locator("input:not([type=checkbox])").count() == 0 and u1.locator("select").count() == 1 and "L1-2200" not in u1.inner_text() and "@" not in page.inner_text("table.members"),
           "personal details (email, mobile, date of birth, address, accreditation) are not on the list, only on profiles")
     check(page.locator("button:has-text('Email active umpires')").count() == 1 and page.locator("button:has-text('Email inactive umpires')").count() == 1,
           "buttons to draft an email to active or inactive members")
-    names = page.locator("table.members tbody tr a.member-link").all_inner_texts()
+    names = [" ".join(r.locator("a.member-link").all_inner_texts()) for r in page.locator("table.members tbody tr").all()]
     waiting = page.locator("table.members tbody tr.needs").count()
     check(waiting == 5 and {"Social Member", "New Umpire", "Priya Nair", "Tom Walsh", "Lena Okafor"} == set(names[:5]), f"people waiting for approval (two new, three in the sample data) are at the top ({names[:5]})")
     rest = [n.split()[-1].lower() for n in names[5:]]
     check(rest == sorted(rest), "then everyone by last name")
-    check(row_of(page, "newbie@demo.test").locator("button").count() == 0 and "Waiting for approval" in row_of(page, "newbie@demo.test").locator("td").nth(2).inner_text(),
+    # Each heading sorts: first click A to Z, second Z to A; empty values stay last.
+    def col(cls):
+        return [c.strip() for c in page.locator(f"table.members tbody td.{cls}").all_inner_texts()]
+    page.locator("table.members th button[data-sort=first]").click()
+    f = col("m-first")
+    check(f == sorted(f, key=str.lower) and page.locator("table.members th[aria-sort=ascending]").count() == 1, f"First name heading sorts A to Z ({f[:4]})")
+    page.locator("table.members th button[data-sort=first]").click()
+    f = col("m-first")
+    check(f == sorted(f, key=str.lower, reverse=True) and page.locator("table.members th[aria-sort=descending]").count() == 1, "a second click sorts Z to A, and marks the heading")
+    page.locator("table.members th button[data-sort=last]").click()
+    l = [x for x in col("m-last") if x]
+    check(l == sorted(l, key=str.lower) and page.locator("table.members th[aria-sort=ascending]").count() == 1 and page.locator("table.members th[aria-sort=descending]").count() == 0,
+          "Last name sorts A to Z, and only that heading is marked")
+    page.locator("table.members th button[data-sort=membership]").click()
+    chips = [c.strip() for c in page.locator("table.members tbody tr td:nth-child(4)").all_inner_texts()]
+    check(chips == sorted(chips, key=str.lower), f"Membership sorts by its label ({sorted(set(chips))})")
+    page.locator("table.members th button[data-sort=umpiring]").click(); page.locator("table.members th button[data-sort=umpiring]").click()
+    ump = [c.strip() for c in page.locator("table.members tbody tr td:nth-child(3)").all_inner_texts()]
+    real = [u for u in ump if u not in ("", "\u2014")]
+    check(real == sorted(real, key=str.lower, reverse=True) and (ump[len(real):] == [u for u in ump if u in ("", "\u2014")]), "Umpiring sorts Z to A with the blank '\u2014' rows kept at the end")
+    page.set_viewport_size({"width": 390, "height": 844})
+    check(page.locator(".member-sort").is_visible() and page.locator("table.members thead").is_hidden(), "on a phone the heading row is replaced by a Sort by menu and a direction button")
+    page.select_option(".member-sort select", "last")
+    l = [x for x in col("m-last") if x]
+    check(l == sorted(l, key=str.lower), "the phone's Sort by menu sorts by last name, A to Z")
+    page.locator(".member-sort .sort-dir").click()
+    l = [x for x in col("m-last") if x]
+    check(l == sorted(l, key=str.lower, reverse=True), "the direction button flips it to Z to A")
+    page.set_viewport_size({"width": 1280, "height": 900})
+    reload(page); page.wait_for_selector("table.members")
+    check(row_of(page, "newbie@demo.test").locator("button").count() == 0 and "Waiting for approval" in row_of(page, "newbie@demo.test").locator("td").nth(3).inner_text(),
           "in the table a person waiting shows Waiting for approval, with no Approve / Reject buttons")
     page.locator(".join-requests .request:has-text('newbie@demo.test') button:has-text('Approve')").click()
     page.wait_for_selector(".join-requests .request:has-text('newbie@demo.test')", state="detached")
@@ -792,7 +822,7 @@ with sync_playwright() as p:
           "coming back to the tab keeps the Members page as it was: the chosen file stays")
     page.click(".import-step button:has-text('Check it') >> nth=0")
     page.click(".import-step button:has-text('Import') >> nth=0")
-    page.wait_for_selector("a.member-link:has-text('Pat Example')")
+    page.wait_for_selector("table.members tbody tr:has-text('Pat'):has-text('Example')")
     patu = page.evaluate("() => JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.umpires['pat@example.com']")
     check(patu["firstName"] == "Pat" and patu["lastName"] == "Example" and patu["phone"] == "0400 000 000" and patu["accreditation"] == "L3-7782",
           "bulk add reads First name, Last name, email, mobile and accreditation number")
@@ -856,7 +886,7 @@ with sync_playwright() as p:
     amd.locator("input[type=email]").fill("Hand.Added@Example.com")
     amd.locator("input[data-field=phone]").fill("0411 222 333")
     amd.locator("button[type=submit]").click()
-    page.wait_for_selector("a.member-link:has-text('Hand Added')")
+    page.wait_for_selector("table.members tbody tr:has-text('Hand'):has-text('Added')")
     ha = page.evaluate("() => JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.umpires['hand.added@example.com']")
     check(ha and ha.get("approved") and ha["phone"] == "0411 222 333" and not ha.get("memberSince") and page.locator("dialog.add-member-modal").count() == 0,
           "Add a member adds one person as a member, email lower-cased, and closes")
@@ -1714,14 +1744,14 @@ with sync_playwright() as p:
     sign_in(page, "founder@demo.test")
     goto(page, BASE + "admin/members")
     page.wait_for_selector("table.members")
-    check(page.locator("tr.needs:has-text('Hills Umpire')").count() == 1 and page.locator("tr.needs").count() == 1, "the Hills officer sees the new umpire waiting for approval")
+    check(page.locator("tr.needs:has-text('Hills'):has-text('Umpire')").count() == 1 and page.locator("tr.needs").count() == 1, "the Hills officer sees the new umpire waiting for approval")
     sign_out(page)
     sign_in(page, "admin@demo.test")
     page.wait_for_selector(".tile-round")
     check(page.locator(".comp-tile").count() > 0 and page.locator("td:has-text('umpire1@demo.test')").count() == 0, "the PDCA officer lands back in PDCA, not the association last used on this computer")
     goto(page, BASE + "admin/members")
     page.wait_for_selector("table.members")
-    check(page.locator("a.member-link:has-text('Hills Umpire')").count() == 0 and row_of(page, "umpire1@demo.test").count() == 1, "PDCA sees its own umpires and not the Hills umpire")
+    check(page.locator("table.members tbody tr:has-text('Hills'):has-text('Umpire')").count() == 0 and row_of(page, "umpire1@demo.test").count() == 1, "PDCA sees its own umpires and not the Hills umpire")
     goto(page, BASE + "join/" + hills)
     page.wait_for_selector(".join-form")
     check("Join Hills Cricket Association" in page.inner_text(".join-form h1") and page.locator(".join-form input[data-field=phone]").count() == 1,
@@ -1775,14 +1805,14 @@ with sync_playwright() as p:
     sign_in(page, "admin@demo.test")
     goto(page, BASE + "admin/members")
     page.wait_for_selector("table.members")
-    row_of(page, "umpire2@demo.test").locator("a.member-link").click()
+    row_of(page, "umpire2@demo.test").locator("a.member-link").first.click()
     page.wait_for_selector(".member-profile")
     check("Cricket NSW" in page.inner_text(".member-profile"), "and the officer sees it on the member's profile")
 
     print("Member profile")
     goto(page, BASE + "admin/members")
     page.wait_for_selector("table.members")
-    row_of(page, "umpire2@demo.test").locator("a.member-link").click()
+    row_of(page, "umpire2@demo.test").locator("a.member-link").first.click()
     page.wait_for_selector(".member-profile")
     prof = page.inner_text(".member-profile")
     check("D Everton" in page.inner_text(".member-profile h1") and "umpire2@demo.test" in prof and "Member since" not in prof,
@@ -1853,15 +1883,15 @@ with sync_playwright() as p:
     page.wait_for_selector(".status-box .chip:has-text('Rejected')")
     goto(page, BASE + "admin/members")
     page.wait_for_selector("table.members")
-    check(page.locator("a.member-link:has-text('X Nope')").count() == 0, "or rejected: kept as Rejected, off the main list")
+    check(page.locator("table.members tbody tr:has-text('X'):has-text('Nope')").count() == 0, "or rejected: kept as Rejected, off the main list")
     page.select_option(".member-tools select", "rejected")
-    check(page.locator("a.member-link:has-text('X Nope')").count() == 1, "and shown under Rejected")
+    check(page.locator("table.members tbody tr:has-text('X'):has-text('Nope')").count() == 1, "and shown under Rejected")
     page.select_option(".member-tools select", "all")
     goto(page, BASE + "admin/member/pnew1")
     page.wait_for_selector(".delete-member")
     page.click(".delete-member button:has-text('Delete member')")
     page.wait_for_selector("table.members")
-    check(page.evaluate("() => !JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.umpires['newbie@demo.test']") and page.locator("a.member-link:has-text('N Newbie')").count() == 0,
+    check(page.evaluate("() => !JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.umpires['newbie@demo.test']") and page.locator("table.members tbody tr:has-text('N'):has-text('Newbie')").count() == 0,
           "a member with no games can be deleted from their profile; it goes back to Members")
 
     goto(page, BASE + "admin/availability")

@@ -90,6 +90,9 @@ test("an association's own form layout (PDCA's membership form) is matched by it
   assert.equal(providerGuess('I have passed the PDCUA Course'), 'PDCUA');
   assert.equal(providerGuess('I have obtained Cricket Australia Accreditation'), 'Cricket Australia');
   assert.equal(phoneFrom('423387957'), '0423387957');
+  assert.equal(phoneFrom('4.23387957E8'), '0423387957', 'a number a spreadsheet wrote in scientific notation');
+  assert.equal(phoneFrom('423387957.0'), '0423387957');
+  assert.equal(phoneFrom('0423 387 957'), '0423 387 957', 'a number already written properly is left as it is');
   assert.equal(dateFrom('29289'), '1980-03-09', 'an Excel date number');
 });
 
@@ -98,4 +101,14 @@ test('chosen columns and translated answers are used; a first name holding the w
   const plan = planMembers({ rows, cols: { email: 0, firstName: 1, lastName: 2, membership: 3 }, values: { membership: { 'existing member': 'Ordinary', 'new member': '' } } });
   assert.equal(plan.error, '');
   assert.deepEqual(plan.people.map(p => [p.firstName, p.lastName, p.membership]), [['Ann', 'Lee', 'Ordinary'], ['Bo', 'Ng', '']]);
+});
+
+test('a mobile stored in scientific notation counts as blank, so the next upload repairs it', () => {
+  const rows = [['Email', 'First name', 'Mobile'], ['a@x.com', 'Ann', '0423 387 957']];
+  const had = { email: 'a@x.com', pid: 'p1', name: 'Ann', firstName: 'Ann', phone: '4.23387957E8', active: true, approved: true };
+  const fixed = planMembers({ rows, cols: { email: 0, firstName: 1, phone: 2 }, members: [had] });
+  assert.equal(fixed.updated.length, 1);
+  assert.equal(fixed.updated[0].fills.phone, '0423 387 957');
+  const ok = planMembers({ rows, cols: { email: 0, firstName: 1, phone: 2 }, members: [{ ...had, phone: '0400 000 000' }] });
+  assert.equal(ok.unchanged.length, 1, 'a proper number is still never overwritten');
 });
