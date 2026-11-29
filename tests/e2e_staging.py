@@ -91,7 +91,9 @@ def run_officer(browser):
     try:
         sign_in(page, "officer")
         page.wait_for_selector(".nav", timeout=30000)
-        check(ORG_NAME in page.inner_text("header"), f"the header shows the association ({ORG_NAME})")
+        page.click("header summary:has-text('My Organisation')")      # the association's name is the heading of this menu
+        check(ORG_NAME in page.inner_text("header .menu-org"), f"the My Organisation menu shows the association ({ORG_NAME})")
+        page.click("header summary:has-text('My Organisation')")
         page.wait_for_selector(".week, .comp-tile, .notice", timeout=60000)
         page.wait_for_timeout(2000)
         check(page.locator(".notice.err").count() == 0, "Allocate loads without a fixtures error")
