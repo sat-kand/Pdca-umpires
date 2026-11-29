@@ -25,7 +25,7 @@ import { syncFixtures, refreshRound, currentRound, visibleRounds, needsSync, add
 const EDIT_DAYS_AFTER = 4;
 // Suspended or rejected: not offered for games and left off availability sheets.
 const barred = u => ['suspended', 'rejected'].includes(membershipOf(u));
-const homeMembers = { umpiring: '', mship: '', mtype: '', q: '', sort: null, importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
+const homeMembers = { umpiring: '', mship: '', mtype: '', openFilter: '', q: '', sort: null, importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
 const editableUntil = r => addDays(r.end || r.start || '', EDIT_DAYS_AFTER);
 const isLocked = (r, today = todayLocal()) => !!(r && (r.end || r.start)) && editableUntil(r) < today;
 
@@ -1212,7 +1212,20 @@ export async function viewUmpires(ctx) {
     draw();
     if (ctx.refreshPending) ctx.refreshPending();                // the count beside My Organisation
   })();
+  // Laptop: Umpiring, Membership and Membership type are filtered from their column headings (a funnel beside the sort
+  // arrow opens a short list with counts). Phones have no heading row, so they keep the three drop-downs.
+  let colPop = null;
+  const closeCol = (redraw = true) => { if (colPop) { colPop.remove(); colPop = null; } if (ui.openFilter) { ui.openFilter = ''; if (redraw) draw(); } };
+  const onDoc = e => {
+    if (!wrap.isConnected) { document.removeEventListener('pointerdown', onDoc); document.removeEventListener('keydown', onKey); window.removeEventListener('scroll', onScroll); if (colPop) { colPop.remove(); colPop = null; } return; }
+    if (ui.openFilter && !e.target.closest('.col-pop, .filter-btn')) closeCol();
+  };
+  const onKey = e => { if (e.key === 'Escape' && ui.openFilter) { const k = ui.openFilter; closeCol(); const b = wrap.querySelector(`[data-filter="${k}"]`); if (b) b.focus({ preventScroll: true }); } };
+  let openedAt = 0;
+  const onScroll = () => { if (ui.openFilter && Date.now() - openedAt > 400) closeCol(); };
+  document.addEventListener('pointerdown', onDoc); document.addEventListener('keydown', onKey); window.addEventListener('scroll', onScroll, { passive: true });
   const draw = () => {
+    if (colPop) { colPop.remove(); colPop = null; }
     const n = fn => members.filter(fn).length;
     const mshipOpts = [['', `All (${n(u => !['rejected', 'nonmember'].includes(membershipOf(u)))})`],
       ...MSHIPS.map(k => [k, `${MEMBERSHIP_LABEL[k]} (${n(u => membershipOf(u) === k)})`]).filter(([k, l]) => k === ui.mship || !/\(0\)$/.test(l))];
@@ -1221,7 +1234,7 @@ export async function viewUmpires(ctx) {
     const umpOpts = [['', 'All umpiring'], ['active', `Active umpires (${n(u => statusOf(u) === 'active')})`], ['inactive', `Inactive umpires (${n(u => statusOf(u) === 'inactive')})`]];
     if (!mshipOpts.some(o => o[0] === ui.mship)) ui.mship = '';
     if (!typeOpts.some(o => o[0] === ui.mtype)) ui.mtype = '';
-    const filterSelect = (label, key, opts) => h('select', { 'aria-label': label, class: ui[key] ? 'filtered' : '', onchange: e => { ui[key] = e.target.value; draw(); } },
+    const filterSelect = (label, key, opts) => h('select', { 'aria-label': label, class: 'filter-select' + (ui[key] ? ' filtered' : ''), onchange: e => { ui[key] = e.target.value; draw(); } },
       opts.map(([v, l]) => h('option', { value: v, selected: ui[key] === v }, l)));
     const q = ui.q.trim().toLowerCase();
     // Default order: people waiting for approval first, then by last name. Clicking a column heading sorts by it
@@ -1244,12 +1257,32 @@ export async function viewUmpires(ctx) {
           }
         : (a, b) => Number(membershipOf(b) === 'applied') - Number(membershipOf(a) === 'applied') || compareMembers(a, b));
     const sortOn = (key, dir) => { ui.sort = { key, dir: dir || (ui.sort && ui.sort.key === key && ui.sort.dir === 'asc' ? 'desc' : 'asc') }; draw(); const b = wrap.querySelector(`[data-sort="${key}"]`); if (b) b.focus(); };
+    const FILTERS = { umpiring: ['umpiring', 'Umpiring', umpOpts], membership: ['mship', 'Membership', mshipOpts], type: ['mtype', 'Membership type', typeOpts] };
+    const funnel = () => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 3h12L9.5 8.5V13l-3-1.5V8.5z" fill="currentColor"/></svg>'; return t.content.firstChild; };
     const sortHead = key => {
       const on = ui.sort && ui.sort.key === key ? ui.sort.dir : '';
+      const f = FILTERS[key], active = f && ui[f[0]], open = f && ui.openFilter === key;
       return h('th', { 'aria-sort': on === 'asc' ? 'ascending' : on === 'desc' ? 'descending' : 'none' },
-        h('button', { type: 'button', class: 'sort-btn' + (on ? ' on' : ''), 'data-sort': key, title: `Sort by ${SORTS[key].label.toLowerCase()}`, onclick: () => sortOn(key) },
-          SORTS[key].label, h('span', { class: 'sort-arrow', 'aria-hidden': 'true' }, on === 'asc' ? '\u25b2' : on === 'desc' ? '\u25bc' : '\u21c5')));
+        h('div', { class: 'th-row' },
+          h('button', { type: 'button', class: 'sort-btn' + (on ? ' on' : ''), 'data-sort': key, title: `Sort by ${SORTS[key].label.toLowerCase()}`, onclick: () => sortOn(key) },
+            SORTS[key].label, h('span', { class: 'sort-arrow', 'aria-hidden': 'true' }, on === 'asc' ? '\u25b2' : on === 'desc' ? '\u25bc' : '\u21c5')),
+          f && h('button', { type: 'button', class: 'filter-btn' + (active ? ' on' : ''), 'data-filter': key, 'aria-haspopup': 'true', 'aria-expanded': String(!!open),
+            'aria-label': `Filter by ${f[1].toLowerCase()}${active ? ' (filtering)' : ''}`, title: `Filter by ${f[1].toLowerCase()}`,
+            onclick: () => { ui.openFilter = open ? '' : key; openedAt = Date.now(); draw(); const b = wrap.querySelector(`[data-filter="${key}"]`); if (b) b.focus({ preventScroll: true }); } }, funnel())));
     };
+    const openColPop = () => {
+      const key = ui.openFilter, f = key && FILTERS[key], btn = f && wrap.querySelector(`[data-filter="${key}"]`);
+      if (!btn) { ui.openFilter = ''; return; }
+      const r = btn.getBoundingClientRect();
+      colPop = h('div', { class: 'col-pop', role: 'group', 'aria-label': `Filter by ${f[1].toLowerCase()}` },
+        f[2].map(([v, l]) => h('button', { type: 'button', class: 'pop-opt' + (ui[f[0]] === v ? ' on' : ''), 'data-value': v, 'aria-pressed': String(ui[f[0]] === v),
+          onclick: () => { ui[f[0]] = v; ui.openFilter = ''; draw(); const b = wrap.querySelector(`[data-filter="${key}"]`); if (b) b.focus({ preventScroll: true }); } }, l)));
+      document.body.append(colPop);
+      colPop.style.top = `${r.bottom + 4}px`; colPop.style.left = `${Math.max(8, Math.min(r.left, innerWidth - colPop.offsetWidth - 8))}px`;
+    };
+    const filterOn = !!(ui.umpiring || ui.mship || ui.mtype);
+    const countLine = h('span', { class: 'member-count', 'aria-live': 'polite' }, `${shown.length} of ${members.filter(u => !['rejected', 'nonmember'].includes(membershipOf(u))).length}`,
+      filterOn && [' \u00b7 ', h('button', { type: 'button', class: 'link', onclick: () => { ui.umpiring = ui.mship = ui.mtype = ''; draw(); } }, 'Clear filters')]);
     // Phones show each member as a card with no heading row, so the same sort is offered as a menu and a direction button.
     const sortMenu = h('div', { class: 'member-sort' },
       h('select', { 'aria-label': 'Sort by', onchange: e => sortOn(e.target.value, 'asc') },
@@ -1294,7 +1327,7 @@ export async function viewUmpires(ctx) {
       h('section', { class: 'card' },
         h('div', { class: 'member-tools' }, search,
           filterSelect('Umpiring', 'umpiring', umpOpts), filterSelect('Membership', 'mship', mshipOpts), filterSelect('Membership type', 'mtype', typeOpts),
-          h('span', { class: 'member-email' }, emailBtn('Email these', shown))),
+          countLine, h('span', { class: 'member-email' }, emailBtn('Email these', shown))),
         sortMenu,
         shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone
           h('thead', {}, h('tr', {}, COLS.map(sortHead))),
@@ -1309,7 +1342,9 @@ export async function viewUmpires(ctx) {
         h('summary', {}, 'Bulk upload your membership list'),
         h('p', { class: 'muted' }, 'Add many members at once. Each person in the file becomes a member and can sign in with their email; anyone already on your list is updated, not added twice.'),
         membershipImport()));
+    if (ui.openFilter) openColPop();
   };
+  ui.openFilter = '';
   draw();
   return wrap;
 }

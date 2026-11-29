@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { withReadCache } from '../js/store-supabase.js';
+
+const make = () => {
+  const calls = [];
+  const rows = [{ id: 1, name: 'A' }];
+  const store = {
+    mode: 'supabase',
+    async listUmpires() { calls.push('listUmpires'); return rows.map(r => ({ ...r })); },
+    async getSeason() { calls.push('getSeason'); return { id: 's1' }; },
+    async listGames(rid) { calls.push('listGames'); return [rid]; },
+    async saveUmpire(u) { calls.push('saveUmpire'); rows[0] = { ...u }; },
+  };
+  return { store: withReadCache(store, () => 'me@x'), calls };
+};
+
+test('a repeated read is answered from memory, and at the same moment shares one request', async () => {
+  const { store, calls } = make();
+  await Promise.all([store.listUmpires(), store.listUmpires()]);
+  await store.listUmpires();
+  assert.equal(calls.filter(c => c === 'listUmpires').length, 1);
+});
+
+test('a write empties it, so the change shows straight away', async () => {
+  const { store, calls } = make();
+  await store.listUmpires();
+  await store.saveUmpire({ id: 1, name: 'B' });
+  assert.equal((await store.listUmpires())[0].name, 'B');
+  assert.equal(calls.filter(c => c === 'listUmpires').length, 2);
+});
+
+test('each caller gets its own copy of the rows', async () => {
+  const { store } = make();
+  const a = await store.listUmpires();
+  a[0].name = 'changed here';
+  assert.equal((await store.listUmpires())[0].name, 'A');
+});
+
+test('reads that are not on the list (games) are never kept', async () => {
+  const { store, calls } = make();
+  await store.listGames('r1'); await store.listGames('r1');
+  assert.equal(calls.filter(c => c === 'listGames').length, 2);
+});
+
+test('a failed read is not remembered', async () => {
+  let n = 0;
+  const s = withReadCache({ async getSeason() { n++; if (n === 1) throw new Error('offline'); return { id: 's' }; } });
+  await assert.rejects(s.getSeason());
+  assert.deepEqual(await s.getSeason(), { id: 's' });
+});

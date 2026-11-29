@@ -96,7 +96,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     await ok(sb.from('memberships').upsert(m));
   }
 
-  return {
+  const store = {
     mode: 'supabase',
     async init() {},
 
@@ -326,4 +326,35 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return rows.map(rowToMembershipLine);
     },
   };
+  return withReadCache(store, () => me);
+}
+
+// Reads that are asked for again within a few seconds (moving between pages and tabs) are answered from memory,
+// and identical reads in flight at the same moment share one request. Any write, sign-in or association switch
+// empties it, so the person's own changes always show straight away; other people's changes appear within TTL.
+// Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
+const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound'];
+export function withReadCache(store, who = () => '', ttl = 20000) {
+  const cache = new Map();
+  const fresh = v => Array.isArray(v) ? v.map(x => (x && typeof x === 'object' && !Array.isArray(x) ? { ...x } : x)) : v && typeof v === 'object' ? { ...v } : v;
+  for (const name of Object.keys(store)) {
+    const fn = store[name];
+    if (typeof fn !== 'function' || name === 'onAuth') continue;
+    if (CACHED.includes(name)) {
+      store[name] = (...args) => {
+        const key = `${who()}|${store.org ? store.org.id : ''}|${name}|${JSON.stringify(args)}`;
+        let hit = cache.get(key);
+        if (!hit || Date.now() - hit.at > ttl) {
+          const p = Promise.resolve(fn.apply(store, args));
+          hit = { at: Date.now(), p };
+          cache.set(key, hit);
+          p.catch(() => { if (cache.get(key) === hit) cache.delete(key); });
+        }
+        return hit.p.then(fresh);
+      };
+    } else if (!/^(get|list)/.test(name)) {
+      store[name] = async (...args) => { cache.clear(); try { return await fn.apply(store, args); } finally { cache.clear(); } };
+    }
+  }
+  return store;
 }

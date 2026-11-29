@@ -150,6 +150,11 @@ def check(cond, msg):
         print("  ok:", msg)
 
 
+def col_filter(page, col, value):
+    """Laptop: filter a Members column from its heading (funnel button, then the option)."""
+    page.click(f"th [data-filter={col}]")
+    page.click(f".col-pop .pop-opt[data-value='{value}']")
+
 def sign_in(page, email, open_form=True):
     goto(page, BASE)
     page.wait_for_selector("#login-email, .nav")
@@ -980,12 +985,25 @@ with sync_playwright() as p:
     check(page.locator(".value-map[data-field=membership]").count() == 0, "when every membership type in the sheet is already one of theirs, the Membership types card is not shown")
     page.evaluate("t => { const k = 'pdca-umpires-demo-v2'; const d = JSON.parse(localStorage.getItem(k)); d.orgs.pdca.org.membership = JSON.parse(t); localStorage.setItem(k, JSON.stringify(d)); }", types_before)   # the Settings checks below start from the seeded types
     page.reload()
-    page.select_option(".member-tools select[aria-label=Umpiring]", "inactive")
+    page.click("th [data-filter=umpiring]")
+    check(page.locator(".col-pop").count() == 1 and page.locator("th [data-filter=umpiring]").get_attribute("aria-expanded") == "true", "the funnel beside Umpiring opens a short list of choices")
+    page.screenshot(path="/tmp/laptop/members-filter-open.png")
+    page.mouse.click(5, 5)
+    check(page.locator(".col-pop").count() == 0, "a tap elsewhere closes the list")
+    page.click("th [data-filter=umpiring]"); page.keyboard.press("Escape")
+    check(page.locator(".col-pop").count() == 0 and page.evaluate("document.activeElement.dataset.filter") == "umpiring", "Escape closes it and puts you back on the funnel")
+    check(page.locator(".member-tools select.filter-select:visible").count() == 0, "on a laptop the three drop-downs are gone: the filters are on the headings")
+    col_filter(page, "umpiring", "inactive")
+    check(page.locator("th [data-filter=umpiring].on").count() == 1 and "Clear filters" in page.inner_text(".member-count") and " of " in page.inner_text(".member-count"),
+          "a filtered heading's funnel turns green, and the count says how many of how many with a Clear filters link")
+    page.click(".member-count button:has-text('Clear filters')")
+    check(page.locator("th [data-filter].on").count() == 0 and "Clear filters" not in page.inner_text(".member-count"), "Clear filters turns them all off")
+    col_filter(page, "umpiring", "inactive")
     check(row_of(page, "quiet@example.com").count() == 1 and row_of(page, "umpire1@demo.test").count() == 0, "the Umpiring filter lists Inactive umpires")
     check(page.locator("table.members input[type=checkbox]").count() == 0 and page.locator(".bulk-bar").count() == 0
           and page.locator("table.members button:has-text('Approve'), table.members button:has-text('Reject')").count() == 0,
           "the members table has no tick boxes or Approve / Reject buttons (those are in the Join requests card)")
-    page.select_option(".member-tools select[aria-label=Umpiring]", "")
+    col_filter(page, "umpiring", "")
     goto(page, BASE + "admin/members")
     page.wait_for_selector("table.members")
     check(page.locator("h1").first.inner_text() == "Members", "the old /admin/umpires link still opens it")
@@ -1016,19 +1034,19 @@ with sync_playwright() as p:
     row1 = row_of(page, "umpire1@demo.test")
     check("Junior member" in row1.inner_text() and "$25" in row1.inner_text(), "the choice is saved on the profile, and the list shows the type and its fee")
     # Filters: umpiring, membership and membership type, and the Email button follows them.
-    page.select_option(".member-tools select[aria-label='Membership type']", "Junior member")
+    col_filter(page, "type", "Junior member")
     check(row_of(page, "umpire1@demo.test").count() == 1 and page.locator("table.members tbody tr").count() == 1, "the Membership type filter lists only that type")
     check("Email these (1)" in page.locator(".member-email .btn").inner_text(), "and the Email button counts just them")
-    page.select_option(".member-tools select[aria-label='Membership type']", "")
-    page.select_option(".member-tools select[aria-label=Membership]", "applied")
+    col_filter(page, "type", "")
+    col_filter(page, "membership", "applied")
     check(page.locator("table.members tbody tr").count() == page.locator("table.members tbody tr.needs").count() > 0, "the Membership filter lists people waiting for approval")
     n_wait = page.locator("table.members tbody tr").count()
     check(f"Email these ({n_wait})" in page.locator(".member-email .btn").inner_text(), "the Email button follows it")
-    page.select_option(".member-tools select[aria-label=Membership]", "member")
-    page.select_option(".member-tools select[aria-label=Umpiring]", "active")
+    col_filter(page, "membership", "member")
+    col_filter(page, "umpiring", "active")
     check(page.locator("table.members tbody tr").count() > 0 and page.locator("table.members tbody tr .chip:has-text('Inactive umpire')").count() == 0, "filters combine: Member + Active umpire")
-    page.select_option(".member-tools select[aria-label=Membership]", "")
-    page.select_option(".member-tools select[aria-label=Umpiring]", "")
+    col_filter(page, "membership", "")
+    col_filter(page, "umpiring", "")
 
     print("Availability: import a season from a spreadsheet")
     page.click(".nav-link:has-text('Availability')")
@@ -1932,9 +1950,9 @@ with sync_playwright() as p:
     goto(page, BASE + "admin/members")
     page.wait_for_selector("table.members")
     check(page.locator("table.members tbody tr:has-text('X'):has-text('Nope')").count() == 0, "or rejected: kept as Rejected, off the main list")
-    page.select_option(".member-tools select[aria-label=Membership]", "rejected")
+    col_filter(page, "membership", "rejected")
     check(page.locator("table.members tbody tr:has-text('X'):has-text('Nope')").count() == 1, "and shown under Rejected")
-    page.select_option(".member-tools select[aria-label=Membership]", "")
+    col_filter(page, "membership", "")
     goto(page, BASE + "admin/member/pnew1")
     page.wait_for_selector(".delete-member")
     page.click(".delete-member button:has-text('Delete member')")

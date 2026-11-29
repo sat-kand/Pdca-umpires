@@ -69,6 +69,17 @@ function switchItems() {
   return [h('hr'), h('div', { class: 'menu-head muted small' }, 'Switch association'),
     ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, o.name))];
 }
+if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(CONFIG.supabase.url).origin; l.crossOrigin = ''; document.head.append(l); }   // start the connection to the database early
+// Warm the next page: pointing at (or touching) a menu link starts the reads that page makes first, so by the click they are in memory.
+const WARM = [[/^\/admin\/(?:members|umpires)$/, st => [st.listUmpires(), st.getSeason()]], [/^\/admin\/availability$/, st => [st.getSeason(), st.listUmpires()]],
+  [/^\/admin$/, st => [st.listRounds(), st.getSeason()]], [/^\/admin\/past$/, st => [st.listRounds()]]];
+function warm(ev) {
+  const a = ev.target.closest && ev.target.closest('a[href^="/admin"]');
+  if (!a || !S.store || !S.isAdmin || S.store.mode !== 'supabase') return;
+  const hit = WARM.find(([re]) => re.test(a.getAttribute('href')));
+  if (hit) for (const p of hit[1](S.store)) Promise.resolve(p).catch(() => {});
+}
+for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, warm, { passive: true });
 const ctx = { get store() { return S.store; }, S, go, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader() };
 
 const ROUTES = [
