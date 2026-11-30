@@ -775,7 +775,8 @@ html.app main h1 { font-size: 1.85rem; letter-spacing: -.01em; margin: .3rem 0 .
 html.app .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 46;
   border-top: 1px solid rgba(0,0,0,.08); padding-bottom: env(safe-area-inset-bottom); height: calc(var(--tab-h) + env(safe-area-inset-bottom)); box-sizing: border-box; }
 /* The frosted background is its own layer: a blur on the bar itself would trap the More sheet inside it. */
-html.app .tabbar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(255,255,255,.94); -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px); }
+html.app .tabbar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: #fff; }      /* solid: a blur over a page that is changing flickers */
+html.app .tabbar { transform: translateZ(0); will-change: transform; contain: layout paint; }       /* its own layer: the page changing behind it never repaints it */
 html.app .tabbar > .tab, html.app .tabbar > details { flex: 1; min-width: 0; }
 html.app .tabbar summary::after { content: none; }
 html.app .back-btn { display: none; }
@@ -783,16 +784,16 @@ html.app table.members td.m-first { padding-right: 0; } html.app table.members t
 html.app .tabbar .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; height: var(--tab-h); color: #6b7770; text-decoration: none;
   font-size: .7rem; font-weight: 600; letter-spacing: .01em; list-style: none; cursor: pointer; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 html.app .tabbar summary.tab::-webkit-details-marker { display: none; }
-html.app .tabbar .tab-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 3.6rem; height: 1.95rem; border-radius: 999px; transition: background-color .2s; }
-html.app .tabbar .tab { margin: .3rem .2rem; height: calc(var(--tab-h) - .6rem); border-radius: 14px; transition: background-color .2s; }
+html.app .tabbar .tab-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 3.6rem; height: 1.95rem; border-radius: 999px; }
+html.app .tabbar .tab { margin: .3rem .2rem; height: calc(var(--tab-h) - .6rem); border-radius: 14px; }       /* the highlight moves at once, as in a native bar */
 html.app .tabbar .tab.on { color: var(--green); background: #dcefe3; }           /* the whole tab, icon and name, is highlighted */
 html.app .tabbar .tab-icon { height: 1.6rem; }
 html.app .tabbar .tab:active .tab-icon { transform: scale(.92); }
 html.app .tabbar .tab-badge { position: absolute; top: -.2rem; right: .55rem; min-width: 1.1rem; height: 1.1rem; padding: 0 .25rem; box-sizing: border-box; border-radius: 999px; background: #c0392b; color: #fff;
   font-size: .65rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; }
 /* Hide the tab bar while typing, so it does not ride up on the keyboard. */
-html.app:has(input:focus, textarea:focus, select:focus) .tabbar { display: none; }
-html.app:has(input:focus, textarea:focus, select:focus).has-tabs body { padding-bottom: 0; }
+html.app:has(input:is([type=text],[type=search],[type=email],[type=tel],[type=number],[type=date],[type=time],[type=url],[type=password],:not([type])):focus, textarea:focus) .tabbar { display: none; }
+html.app:has(input:is([type=text],[type=search],[type=email],[type=tel],[type=number],[type=date],[type=time],[type=url],[type=password],:not([type])):focus, textarea:focus).has-tabs body { padding-bottom: 0; }       /* typing only: a drop-down or a tick box does not bring up a keyboard */
 
 /* Menus (account, More, switching association) open as sheets from the bottom over a dimmed page. */
 html.app details.menu[open]::before { content: ""; position: fixed; inset: 0; background: rgba(0,0,0,.36); z-index: 89; animation: fade-in .2s ease; }
