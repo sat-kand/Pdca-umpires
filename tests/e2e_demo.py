@@ -1144,21 +1144,31 @@ with sync_playwright() as p:
     def heading(entry):
         ds = [date.fromisoformat(x) for x in entry["dates"]]
         return f"{entry.get('label', '')} - " + " & ".join(f"{d.day}th" for d in ds) + " " + ds[0].strftime("%b")
-    sheet = ("Name\tEmail\t" + "\t".join(heading(e) for e in cal)
-             + "\nV Palaniappan\tumpire10@demo.test\tDay 1, Day 2\tNot Available"
-             + "\nSam Casual\tsam.casual@demo.test\tYes\tYes"
-             + "\nNo Address\t\tYes\tYes")
+    sheet = ("Name\tEmail\t" + "\t".join(heading(e) for e in cal) + "\tComments"
+             + "\nV Palaniappan\tumpire10@demo.test\tDay 1, Day 2\tNot Available\tok"
+             + "\nSam Casual\tsam.casual@demo.test\tYes\tYes\t"
+             + "\nNo Address\t\tYes\tYes\t")
+    page.click(".import-card .paste-rows > summary")
     page.fill(".import-card textarea", sheet)
-    page.click("button:has-text('Check it')")
-    page.wait_for_selector(".import-out table")
-    out = page.inner_text(".import-out")
-    check(f"{len(cal)} columns matched to dates" in out, "the preview says which columns it matched to dates")
-    check("1 of 3 people matched a member" in out and "Sam Casual" in out and "No Address" in out, "it says who it could not find on the Members list")
-    check("cannot be added because the sheet has no email" in out, "and which of them cannot be added")
-    page.check(".import-card input[type=checkbox]")
-    page.click("button:has-text('Import')")
+    page.wait_for_selector(".import-card .import-map .map-row")
+    cols = page.evaluate("() => [...document.querySelectorAll('.avail-import .import-map > .map-list > .map-row')].map(r => [r.querySelector('.map-from strong').textContent, r.querySelector('select').selectedOptions[0].textContent])")
+    check(cols[0] == ["Name", "Full Name"] and cols[1] == ["Email", "Email"] and all(c[1].startswith(cal[k].get("label", "")) for k, c in enumerate(cols[2:4])),
+          f"Match Your Columns guesses who and which round each column is: {cols}")
+    check(page.locator(".avail-import details.value-map summary:has-text('All understood')").count() == 1, "every answer in the sheet is understood")
+    check("Not brought in: Comments" in page.inner_text(".avail-import .import-map"), "a column that is not a round is left out, and can be brought back")
+    page.click(".avail-import button:has-text('Check it')")
+    page.wait_for_selector(".avail-import .import-counts")
+    out = page.inner_text(".avail-import .import-out")
+    check("1 new" in out and "2 not a member" in out, f"the preview counts new and not-a-member people: {out[:120]}")
+    check(page.locator(".avail-import .import-preview li[data-status=stranger]").count() == 2 and "skipped unless you add them" in out, "people not on the Members list are shown, skipped unless added")
+    check("cannot be: no email address" in out, "and it says which of them cannot be added")
+    page.check(".avail-import .import-add input")
+    check("added as a non-member" in page.inner_text(".avail-import .import-out"), "ticking the box shows they will be added")
+    page.click(".avail-import button:has-text('Import')")
     page.wait_for_selector(".toast:has-text('imported')")
     check("2 imported, 1 added as non-members, 1 skipped" in page.locator(".toast").last.inner_text(), "two are imported and the stranger with an email is added")
+    saved = page.evaluate("() => JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.org.availImport")
+    check(saved and saved["columns"].get("email") == "email" and saved["answers"].get("not available") == "no", "the column and answer choices are kept for next time")
     page.wait_for_selector(".season-grid tr.nonmember")
     check(page.locator(".season-grid tbody tr").count() == before_rows + 1 and page.locator("tr.nonmember:has-text('Sam Casual')").count() == 1,
           "the new person is in the sheet, marked Non-member")

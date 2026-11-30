@@ -912,3 +912,15 @@ body:has(.ask-back) #toasts { display: none !important; }
 .refresh-bar .refresh-go { background: #fff; color: var(--green); font-weight: 600; padding: 0 1rem; }
 .refresh-bar .refresh-x { background: none; color: #cfd8d2; width: 2.5rem; font-size: 1.4rem; line-height: 1; }
 html.app.has-tabs .refresh-bar { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + .6rem); }
+
+/* Availability bulk upload: the same look as the membership one. */
+.import-count.is-warn { background: #fdecea; border-color: #f3c2bc; }
+.paste-rows { margin: .25rem 0 .75rem; }
+.paste-rows > summary { cursor: pointer; color: var(--green); font-size: .92rem; }
+.paste-rows textarea { width: 100%; margin-top: .5rem; font-size: .85rem; }
+details.value-map > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+details.value-map > summary::-webkit-details-marker { display: none; }
+details.value-map > summary::before { content: '▸'; color: var(--muted); }
+details.value-map[open] > summary::before { content: '▾'; }
+details.value-map[open] > summary { margin-bottom: .5rem; }
+.import-add { display: block; margin: .5rem 0; }

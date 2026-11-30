@@ -14,7 +14,7 @@ const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.player
 import { membershipTypes, feeFor, money } from './views-org.js';
 import { membershipLink } from './views-member.js';
 const profileLink = (u, text) => h('a', { class: 'member-link', href: `/admin/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, text === undefined ? u.name : text);
-import { planImport, applyImport } from './import-availability.js';
+import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey, roundId, calendarFor, AVAIL_FIELDS, ANSWER_CHOICES } from './import-availability.js';
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
@@ -679,6 +679,12 @@ export async function viewSeasonAvailability(ctx) {
   const ICON = { yes: '\u2713', no: '\u2717', none: '' };
   const KLASS = { yes: 'ok', no: 'no', none: 'none' };
   const NEXT = { none: 'yes', yes: 'no', no: 'none' };
+  // Built once per group, so typing in the search (which redraws the page) does not lose a file being matched.
+  let impEl = null, impComp = null;
+  const importCard = () => {
+    if (!impEl || impComp !== ui.comp) { impComp = ui.comp; impEl = availabilityImportCard({ store, season, comp: () => ui.comp, people: () => people, by: () => Object.values(by), reload, ui }); }
+    return impEl;
+  };
   const draw = () => setChildren(wrap, build());
   const reload = async () => {
     const [us, list] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);
@@ -751,7 +757,7 @@ export async function viewSeasonAvailability(ctx) {
     return [
       h('div', { class: 'row-between' }, h('h1', {}, 'Availability'), h('span', { class: 'muted' }, season.name || '')),
       h('nav', { class: 'tabs noprint' }, comps.map(c => h('button', { class: 'tab' + (c.key === ui.comp ? ' active' : ''), type: 'button', onclick: () => { ui.comp = c.key; ui.on = null; draw(); } }, c.label))),
-      availabilityImportCard({ store, season, comp: () => ui.comp, people: () => people, by: () => Object.values(by), reload, ui }),
+      importCard(),
       h('div', { class: 'card' },
         h('div', { class: 'summary' },
           search,
@@ -825,67 +831,171 @@ export async function viewReport(ctx, rid) {
           h('td', {}, g.ground.toUpperCase()), h('td', { class: slotCount(g) && /—/.test(umpireText(g)) ? 'gap' : '' }, umpireText(g)))))))))));
 }
 
-// Bringing in the availability sheet an association already keeps for one group, so umpires do not
-// answer twice. Used on the Availability page and on Members. `chooser`, when given, is shown above
-// it (the group to import into).
+// Bringing in the availability sheet an association already keeps for one group, so umpires do not answer twice.
+// The same way as the membership list: an Excel or CSV file (or rows pasted from a sheet); each column matched to a
+// field or a round (guessed, then whatever the admin chose last time); each different answer turned into Available,
+// Not Available, Day 1 only, Day 2 only or left blank; then a preview of who is new, updated, unchanged or not a
+// member before anything is written. The choices are kept for the association, so next season's sheet comes in the
+// same way. `chooser`, when given, is shown above it (the group to import into).
 export function availabilityImportCard({ store, season, comp, people, by, reload, ui, chooser = null }) {
-  const box = h('textarea', { rows: 6, placeholder: 'Paste the sheet here \u2014 heading row first, one umpire per row.\n\nName\tRound 1 - 20th & 27th Sep\tRound 2 - 11th & 18th Oct\nJ Smith\tDay 1, Day 2\tNot Available' });
-  const file = h('input', { type: 'file', accept: '.csv,.tsv,.txt,text/csv,text/plain' });
-  const addNew = h('input', { type: 'checkbox' });
+  const saved = () => (store.org && store.org.availImport) || { columns: {}, answers: {} };
+  const file = h('input', { type: 'file', accept: '.xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const box = h('textarea', { rows: 4, class: 'import-paste', placeholder: 'Name\tRound 1 - 20th & 27th Sep\tRound 2 - 11th & 18th Oct\nJ Smith\tDay 1, Day 2\tNot Available' });
+  const mapOut = h('div', { class: 'import-map' });
   const out = h('div', { class: 'import-out' });
-  const previewBtn = h('button', { class: 'btn', type: 'button' }, 'Check it');
-  const importBtn = h('button', { class: 'btn primary', type: 'button' }, 'Import');
-  importBtn.disabled = true;
-  let plan = null;
+  const checkBtn = h('button', { class: 'btn', type: 'button', disabled: true }, 'Check it');
+  const importBtn = h('button', { class: 'btn primary', type: 'button', disabled: true }, 'Import');
+  const addNew = h('input', { type: 'checkbox', onchange: () => { if (plan) drawPlan(); } });
+  let rows = null, head = [], choice = [], guesses = [], answers = {}, plan = null, showAll = false;
+  const cal = () => calendarFor(season, comp());
+  const stale = () => { plan = null; importBtn.disabled = true; setChildren(out); };
+  const sample = i => rows.slice(1).map(r => String(r[i] == null ? '' : r[i]).trim()).filter(Boolean).slice(0, 2).join(' · ');
+  const roundName = e => `${e.label ? e.label + ': ' : ''}${e.dates.map(fmtDay).join(' + ')}`;
 
-  file.onchange = async () => { const f = file.files && file.files[0]; if (f) { box.value = await f.text(); preview(); } };
+  const drawMap = () => {
+    const entries = cal().entries;
+    const fieldSel = i => h('select', { class: 'in-sm', 'aria-label': `Field for ${head[i] || 'column ' + (i + 1)}`, onchange: e => { choice[i] = e.target.value; stale(); drawMap(); } },
+      h('optgroup', { label: 'Who' }, AVAIL_FIELDS.map(([k, label]) => h('option', { value: k, selected: choice[i] === k }, label))),
+      h('optgroup', { label: `Answers for ${compLabel(comp())}` }, entries.map(e => h('option', { value: roundId(e), selected: choice[i] === roundId(e) }, roundName(e)))),
+      h('option', { value: '', selected: !choice[i] }, 'Not brought in'));
+    const shown = head.map((hd, i) => i).filter(i => choice[i] || guesses[i]);
+    const removed = head.map((hd, i) => i).filter(i => !choice[i] && head[i]);
+    // The different answers in the round columns, each turned into what Third Umpire keeps.
+    const roundCols = head.map((hd, i) => i).filter(i => entries.some(e => roundId(e) === choice[i]));
+    const distinct = [...new Map(roundCols.flatMap(i => rows.slice(1).map(r => String(r[i] == null ? '' : r[i]).trim()))
+      .filter(Boolean).map(v => [answerKey(v), v])).values()];
+    let answerCard = null;
+    if (distinct.length && distinct.length <= 30) {
+      const sv = saved().answers || {};
+      for (const v of distinct) { const k = answerKey(v); if (!(k in answers)) answers[k] = k in sv ? sv[k] : (answerCode(v) ?? ''); }
+      const unsure = distinct.filter(v => answerCode(v) === null);
+      const chipFor = (v, code) => !code ? h('span', { class: 'chip muted-chip' }, 'Left Blank')
+        : answerCode(v) === code ? h('span', { class: 'chip ok' }, 'Understood') : h('span', { class: 'chip new' }, 'Your Choice');
+      const row = v => {
+        const k = answerKey(v);
+        const chip = h('span', { class: 'map-chip' }, chipFor(v, answers[k]));
+        return h('li', { class: 'map-row' }, h('span', { class: 'map-from' }, v), h('span', { class: 'map-arrow', 'aria-hidden': 'true' }, '→'),
+          h('span', { class: 'map-to' },
+            h('select', { class: 'in-sm', 'aria-label': `What "${v}" means`, onchange: e => { answers[k] = e.target.value; setChildren(chip, chipFor(v, answers[k])); stale(); } },
+              ANSWER_CHOICES.map(([c, label]) => h('option', { value: c, selected: answers[k] === c }, label))), chip));
+      };
+      answerCard = h('details', { class: 'value-map', 'data-field': 'answers', open: unsure.length > 0 },
+        h('summary', {}, h('strong', {}, 'Answers in Your Sheet'), ' ',
+          unsure.length ? h('span', { class: 'chip warn' }, `${unsure.length} not understood`) : h('span', { class: 'chip ok' }, 'All understood')),
+        h('p', { class: 'muted small' }, 'What each answer means. Day 1 and Day 2 are the first and second day of a round. Your choices are kept for next time.'),
+        h('div', { class: 'map-head muted small' }, h('span', {}, 'Answer in Your Sheet'), h('span'), h('span', {}, 'Means')),
+        h('ul', { class: 'plain map-list' }, distinct.map(row)));
+    }
+    const has = f => choice.includes(f);
+    setChildren(mapOut,
+      h('h4', {}, 'Match Your Columns'),
+      h('p', { class: 'muted small' }, `Each column of your sheet and what it holds: who the umpire is, or their answers for a ${compLabel(comp())} round. We guessed from the headings; change any that are wrong. Your choices are kept for next time.`),
+      h('div', { class: 'map-head muted small' }, h('span', {}, 'Column in Your Sheet'), h('span'), h('span', {}, 'In Third Umpire')),
+      h('ul', { class: 'plain map-list' }, shown.map(i => h('li', { class: 'map-row', 'data-col': i },
+        h('span', { class: 'map-from' }, h('strong', {}, head[i] || `Column ${i + 1}`), h('span', { class: 'muted small map-sample' }, sample(i))),
+        h('span', { class: 'map-arrow', 'aria-hidden': 'true' }, '→'),
+        h('span', { class: 'map-to' }, fieldSel(i))))),
+      removed.length > 0 && h('p', { class: 'muted small map-removed' }, 'Not brought in: ',
+        removed.map((i, n) => [n ? ', ' : '', h('button', { class: 'link', type: 'button', title: 'Choose what this column holds',
+          onclick: () => { choice[i] = guesses[i] || 'name'; guesses[i] = guesses[i] || choice[i]; stale(); drawMap(); } }, head[i])])),
+      !(has('name') || has('firstName') || has('lastName') || has('email')) && h('p', { class: 'notice warn' }, 'Choose which column has the name or the email address.'),
+      !roundCols.length && h('p', { class: 'notice warn' }, `No column is matched to a ${compLabel(comp())} round yet. Choose the round for each column of answers.`),
+      answerCard);
+  };
 
-  function preview() {
-    plan = planImport({ text: box.value, comp: comp(), season, members: people(), availability: by() });
-    importBtn.disabled = !!plan.error || !plan.people.length;
+  const load = r => {
+    rows = r; showAll = false; answers = {}; stale();
+    if (!rows || rows.length < 2) { setChildren(mapOut, h('p', { class: 'notice warn' }, 'The sheet needs a heading row and at least one umpire.')); checkBtn.disabled = true; return; }
+    if (!cal().dates.length) { setChildren(mapOut, h('p', { class: 'notice warn' }, `${compLabel(comp())} has no dates in the season calendar yet.`)); checkBtn.disabled = true; return; }
+    head = rows[0].map(x => String(x == null ? '' : x).trim());
+    choice = guessAvailColumns(head, cal(), saved().columns || {});
+    guesses = [...choice];
+    checkBtn.disabled = false;
+    drawMap();
+  };
+
+  // What the import will do: first answers, changed answers, nothing to change, and people not on the Members list.
+  const STATUS = { new: ['chip st-new', 'New'], updated: ['chip st-upd', 'Updated'], existing: ['chip st-old', 'No Change'],
+    stranger: ['chip warn', 'Not a Member'], blank: ['chip muted-chip', 'No Answers'] };
+  const ORDER = { new: 0, updated: 1, stranger: 2, existing: 3, blank: 4 };
+  const check = () => {
+    plan = planAvailability({ rows, choice, answers, comp: comp(), season, members: people(), availability: by() });
+    importBtn.disabled = !!plan.error || !plan.people.some(p => p.status === 'new' || p.status === 'updated' || p.status === 'stranger');
     if (plan.error) { setChildren(out, h('p', { class: 'notice warn' }, plan.error)); return; }
-    const strangers = plan.strangers.map(p => p.name);
+    drawPlan();
+  };
+  const drawPlan = () => {
+    const list = [...plan.people].sort((a, b) => ORDER[a.status] - ORDER[b.status]);
+    const LIMIT = 10;
+    const count = (n, label, cls) => h('span', { class: `import-count ${cls}` }, h('strong', {}, String(n)), ` ${label}`);
+    const strangerNote = p => !addNew.checked ? 'Not on the Members list: skipped unless you add them below.'
+      : p.email ? 'Not on the Members list: added as a non-member.' : 'Not on the Members list, and the sheet has no email address for them: skipped.';
+    const nNoEmail = plan.notMembers.filter(p => !p.email).length;
     setChildren(out,
-      h('p', {}, h('strong', {}, `${plan.used.length} column${plan.used.length === 1 ? '' : 's'} matched to dates`), ' \u2014 ',
-        plan.used.map((c, i) => [i ? ', ' : '', `${c.heading.trim()} \u2192 ${c.dates.map(fmtDay).join(' + ')}`])),
-      plan.unmatchedColumns.length > 0 && h('p', { class: 'notice warn' },
-        `No ${compLabel(comp())} dates found for: ${plan.unmatchedColumns.join(', ')}. Those columns are skipped.`),
-      h('p', {}, `${plan.matched} of ${plan.people.length} people matched a member.`),
-      strangers.length > 0 && h('p', { class: 'muted' }, `Not on the Members list: ${strangers.join(', ')}.`,
-        plan.strangers.some(p => !p.email) ? ` ${plan.strangers.filter(p => !p.email).length} of them cannot be added because the sheet has no email address for them.` : ' Tick the box below to add them as non-members.'),
-      h('div', { class: 'table-wrap' }, h('table', { class: 'board' },
-        h('thead', {}, h('tr', {}, ['Name', 'Member', 'Available', 'Not Available', 'Not Understood'].map(c => h('th', {}, c)))),
-        h('tbody', {}, plan.people.slice(0, 12).map(p => h('tr', {},
-          h('td', {}, p.name),
-          h('td', {}, p.member ? (!canUmpire(p.member) ? h('span', { class: 'chip warn' }, MEMBERSHIP_LABEL[membershipOf(p.member)]) : h('span', { class: 'chip ok' }, 'Member')) : h('span', { class: 'chip warn' }, 'Not found')),
-          h('td', {}, String(p.yes)), h('td', {}, String(p.no)), h('td', {}, p.unknown ? String(p.unknown) : ''))))),
-        plan.people.length > 12 && h('p', { class: 'muted small' }, `\u2026 and ${plan.people.length - 12} more`)));
-  }
-  previewBtn.onclick = preview;
-  box.oninput = () => { importBtn.disabled = true; };
+      h('p', { class: 'import-counts' }, count(plan.added.length, 'new', 'is-new'), count(plan.updated.length, 'updated', 'is-upd'),
+        count(plan.unchanged.length, 'no change', 'is-old'), plan.notMembers.length > 0 && count(plan.notMembers.length, 'not a member', 'is-warn')),
+      h('p', { class: 'muted small' }, `New: first answers for these dates. Updated: some answers change. ${compLabel(comp())} answers for dates not in the sheet, and other groups, are left alone.`),
+      plan.notMembers.length > 0 && h('label', { class: 'inline import-add' }, addNew,
+        ` Add the ${plan.notMembers.length} not on the Members list as non-members${nNoEmail ? ` (${nNoEmail} cannot be: no email address in the sheet)` : ''}`),
+      h('ul', { class: 'plain import-preview' }, (showAll ? list : list.slice(0, LIMIT)).map(p => h('li', { class: 'row-between', 'data-status': p.status },
+        h('span', {}, h('strong', {}, p.name || p.email), ' ',
+          h('span', { class: 'muted small' }, [p.email, p.yes && `Available ${p.yes}`, p.no && `Not available ${p.no}`].filter(Boolean).join(' · ')),
+          p.status === 'updated' && h('div', { class: 'small upd-what' }, `Changes ${p.changes} answer${p.changes === 1 ? '' : 's'}`),
+          p.status === 'stranger' && h('div', { class: 'small upd-what' }, strangerNote(p)),
+          p.member && !canUmpire(p.member) && h('div', { class: 'muted small' }, `Membership: ${MEMBERSHIP_LABEL[membershipOf(p.member)]}`),
+          p.unknown > 0 && h('div', { class: 'muted small' }, `${p.unknown} answer${p.unknown === 1 ? '' : 's'} not understood: left blank`)),
+        h('span', { class: STATUS[p.status][0] }, STATUS[p.status][1])))),
+      list.length > LIMIT && h('p', {}, h('button', { class: 'show-all', type: 'button', onclick: () => { showAll = !showAll; drawPlan(); } },
+        showAll ? 'Show fewer' : `… Show all ${list.length}`)));
+  };
+
+  file.onchange = async () => {
+    const f = file.files && file.files[0];
+    if (!f) return;
+    box.value = '';
+    if (/\.xlsx$/i.test(f.name)) {
+      try { load(await readXlsx(await f.arrayBuffer())); } catch (e) { console.error(e); setChildren(mapOut, h('p', { class: 'notice warn' }, `Could not read ${f.name}: ${e.message}. Save it as CSV, or copy the rows and paste them.`)); }
+    } else load(parseTable(await f.text()));
+  };
+  let pasteT = 0;
+  box.oninput = () => { clearTimeout(pasteT); pasteT = setTimeout(() => { file.value = ''; if (box.value.trim()) load(parseTable(box.value)); else { rows = null; setChildren(mapOut); stale(); checkBtn.disabled = true; } }, 250); };
+  checkBtn.onclick = check;
 
   importBtn.onclick = busy(importBtn, async () => {
-    if (!plan) preview();
+    const label = importBtn.textContent;
+    check();
     if (!plan || plan.error) return;
-    if (!await ask(`Import availability for ${plan.people.length} people into ${compLabel(comp())}? Existing answers for these dates are replaced.`, { ok: 'Import' })) return;
+    const n = plan.added.length + plan.updated.length + (addNew.checked ? plan.notMembers.filter(p => p.email).length : 0);
+    if (!await ask(`Bring in ${compLabel(comp())} availability for ${n} ${n === 1 ? 'person' : 'people'}? Their answers for the dates in the sheet are replaced.`, { ok: 'Import' })) return;
+    checkBtn.disabled = true;
     try {
-      const res = await applyImport(store, plan, { comp: comp(), season, addStrangers: addNew.checked, newPid });
-      toast(`${res.saved} imported${res.added ? `, ${res.added} added as non-members` : ''}${res.skipped ? `, ${res.skipped} skipped` : ''}${res.noEmail ? ` (${res.noEmail} had no email address)` : ''}`, res.skipped ? 'warn' : 'ok');
-      plan = null;
-      box.value = '';
+      importBtn.textContent = `Importing… 0 of ${plan.people.length}`;
+      await new Promise(r => requestAnimationFrame(() => setTimeout(r)));      // show it before the work starts
+      const res = await applyImport(store, plan, { comp: comp(), season, addStrangers: addNew.checked, newPid,
+        onProgress: (k, of) => { importBtn.textContent = `Importing… ${k} of ${of}`; } });
+      // Keep the column and answer choices for this association's next sheet.
+      const sv = saved();
+      const columns = { ...(sv.columns || {}) };
+      head.forEach((hd, i) => { if (hd) columns[answerKey(hd)] = choice[i] || ''; });
+      const availImport = { columns, answers: { ...(sv.answers || {}), ...answers } };
+      await store.saveOrg({ availImport }).catch(e => console.error('import settings', e));
+      if (store.org) try { store.org.availImport = availImport; } catch (e) { /* a copy in some stores */ }
+      toast(`${res.saved} imported${res.added ? `, ${res.added} added as non-members` : ''}${res.unchanged ? `, ${res.unchanged} already up to date` : ''}${res.skipped ? `, ${res.skipped} skipped` : ''}`, res.skipped ? 'warn' : 'ok');
+      file.value = ''; box.value = ''; rows = null; plan = null; setChildren(out); setChildren(mapOut);
       await reload();
     } catch (e) { console.error(e); toast(e.message || String(e), 'err'); }
+    finally { importBtn.textContent = label; checkBtn.disabled = !rows; }
   });
 
-  return h('details', { class: 'card import-card', open: ui.importOpen, ontoggle: e => { ui.importOpen = e.currentTarget.open; } },
-    h('summary', {}, 'Import from a Spreadsheet'),
+  return h('details', { class: 'card import-card avail-import', open: ui.importOpen, ontoggle: e => { ui.importOpen = e.currentTarget.open; } },
+    h('summary', {}, 'Bulk Upload Availability'),
     chooser,
-    h('p', { class: 'muted' }, `Copy the rows out of your own sheet (including the heading row) and paste them here, or choose a CSV file. This replaces ${compLabel(comp())} answers for the dates in the sheet and leaves everything else alone.`),
-    box,
-    h('p', {}, file),
-    h('label', { class: 'inline' }, addNew, ' Add people who are not on the Members list, as non-members (needs an email column in the sheet)'),
-    h('p', {}, previewBtn, ' ', importBtn),
-    out);
+    h('div', { class: 'import-step' },
+      h('p', { class: 'muted' }, `Bring in the availability sheet you already keep for ${compLabel(comp())}: one row per umpire, a column for each round. Only the dates in the sheet change; everything else is left alone.`),
+      h('p', {}, h('label', {}, 'Choose a file (.xlsx or .csv) ', file)),
+      h('details', { class: 'paste-rows' }, h('summary', {}, 'Or paste the rows from your sheet'), box),
+      mapOut,
+      h('p', {}, checkBtn, ' ', importBtn), out));
 }
 
 // ---------------------------------------------------------------------------
