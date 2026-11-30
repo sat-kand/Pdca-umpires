@@ -30,10 +30,13 @@ export function setChildren(parent, ...kids) {
 
 export function toast(msg, kind = 'ok') {
   let box = document.getElementById('toasts');
-  if (!box) { box = h('div', { id: 'toasts', 'aria-live': 'polite' }); document.body.append(box); }
+  if (!box) { box = h('div', { id: 'toasts', 'aria-live': 'polite', popover: 'manual' }); document.body.append(box); }
   const t = h('div', { class: 'toast ' + kind }, msg);
   box.append(t);
-  setTimeout(() => t.remove(), kind === 'err' ? 7000 : 3500);
+  // In the top layer, so a message is never hidden behind an open window (like Add a Member); at the top of the screen then.
+  box.classList.toggle('over-modal', !!document.querySelector('dialog[open]'));
+  try { if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); } catch { /* an older browser: the fixed box is enough */ }
+  setTimeout(() => { t.remove(); if (!box.children.length) try { box.hidePopover(); } catch { /* not shown */ } }, kind === 'err' ? 7000 : 3500);
 }
 
 export async function copyText(text) {

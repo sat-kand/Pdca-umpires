@@ -80,7 +80,7 @@ export function tabBar({ path, isAdmin, pending }) {
     h('span', { class: 'tab-icon' }, icon(), badge > 0 && h('span', { class: 'tab-badge', 'aria-label': `${badge} waiting` }, badge > 9 ? '9+' : badge)), h('span', { class: 'tab-label' }, label));
   const tabs = isAdmin
     ? [tab('/admin', 'Allocate', ICONS.allocate, on(/^\/admin(\/round\/|\/past$|$)/)),
-      tab('/admin/availability', 'Availability', ICONS.availability, on(/^\/admin\/availability$/)),
+      tab('/admin/availability', 'Availabilities', ICONS.availability, on(/^\/admin\/availability$/)),
       tab('/admin/members', 'Members', ICONS.members, on(/^\/admin\/(members|umpires|member\/)/), pending),
       tab('/more', 'More', ICONS.more, on(/^\/(more|admin\/settings|admin\/past|my|profile|appointments)(\/|$)/))]
     : [tab('/appointments', 'Appointments', ICONS.allocate, on(/^\/appointments$/)),

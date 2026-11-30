@@ -111,6 +111,8 @@ td.av { text-align: center; font-weight: 700; } td.av.ok { color: var(--green); 
 .report-table td { padding: .3rem .5rem; border: 1px solid #ccd; } .report-table td.gap { background: #ffe9e6; }
 
 /* toasts */
+#toasts[popover] { background: none; border: 0; padding: 0; margin: 0; overflow: visible; inset: auto; right: 1rem; bottom: 1rem; color: inherit; }
+#toasts.over-modal[popover] { bottom: auto; top: calc(.75rem + env(safe-area-inset-top)); }
 #toasts { position: fixed; right: 1rem; bottom: 1rem; display: grid; gap: .5rem; z-index: 50; max-width: min(92vw, 380px); }
 .toast { background: #1c2a22; color: #fff; padding: .6rem .9rem; border-radius: 8px; box-shadow: 0 4px 14px rgba(0,0,0,.25); white-space: pre-line; } .toast.err { background: #b3261e; } .toast.ok { background: #1e6b45; } .toast.warn { background: #f5b43c; color: #2b1d00; }
 
@@ -348,8 +350,10 @@ a.member-link:hover { text-decoration-color: currentColor; }
   table.members td:nth-child(2):empty { display: none; }
   table.members td:nth-child(3) { grid-column: 3; justify-self: end; }
   table.members td:nth-child(n+4) { grid-column: 1 / -1; }
-  table.members td:nth-child(4)::before { content: 'Membership '; color: var(--muted); font-size: .8rem; }
-  table.members td:nth-child(5):not(:empty)::before { content: 'Membership Type'; display: block; color: var(--muted); font-size: .78rem; margin-bottom: .15rem; }
+  /* No headings on a phone: Membership and its type are pills with their values only. */
+  table.members td:nth-child(n+4) { justify-self: start; }
+  table.members td:nth-child(5):empty, table.members td:nth-child(5):has(.no-type) { display: none; }
+  table.members td .member-type { display: inline-block; font-size: .8rem; padding: .1rem .65rem; border-radius: 999px; background: #eef2ef; border: 1px solid var(--line); color: var(--ink); }
 
   /* Membership types: the name on its own line, fee and Remove under it. */
   .type-row { flex-wrap: wrap; } .type-row input:first-child { flex: 1 1 100%; max-width: none; }
@@ -657,7 +661,7 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
 .member-panel { display: none; }
 @media (max-width: 640px) {
   .panel-btn { display: inline-flex; flex: 1 1 100%; justify-content: center; }
-  .member-panel { display: block; border: 1px solid var(--line); border-radius: 10px; padding: .4rem .8rem .8rem; margin-bottom: .8rem; background: #fafcfb; }
+  .member-panel { display: block; flex: 1 1 100%; border: 1px solid var(--line); border-radius: 10px; padding: .4rem .8rem .8rem; margin-bottom: .8rem; background: #fafcfb; }
   .member-panel h3 { font-size: .8rem; color: var(--muted, #5b6b63); margin: .7rem 0 .35rem; font-weight: 600; }
   .member-panel .opt-row { display: flex; flex-wrap: wrap; gap: .4rem; }
   .member-panel .pill { font: inherit; font-size: .9rem; min-height: 2.5rem; padding: .3rem .8rem; border-radius: 999px; border: 1px solid #9aa8a0; background: #fff; color: var(--ink); cursor: pointer; }
@@ -825,6 +829,7 @@ html.app .loading::after { height: 12rem; box-shadow: 0 13.2rem 0 -.1rem #e9eeea
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 
 /* Things that sit at the bottom move up above the tab bar. */
+html.app.has-tabs #toasts.over-modal[popover] { bottom: auto; top: calc(.75rem + env(safe-area-inset-top)); }
 html.app.has-tabs #toasts { left: .75rem; right: .75rem; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + .6rem); max-width: none; }
 html.app #toasts .toast { border-radius: 12px; }
 html.app.has-tabs .savebar { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); }

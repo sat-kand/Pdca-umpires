@@ -30,6 +30,7 @@ export function registerServiceWorker() {
 
 // Signing out removes the data kept for offline use, so the next person on this phone never sees it.
 export function clearOfflineData() {
+  try { Object.keys(localStorage).filter(k => k.startsWith('tu-member-filters')).forEach(k => localStorage.removeItem(k)); } catch { /* nothing kept */ }
   try { if ('caches' in window) caches.delete('tu-data-v1'); } catch { /* nothing kept */ }
   try { navigator.serviceWorker && navigator.serviceWorker.controller && navigator.serviceWorker.controller.postMessage('clear-data'); } catch { /* none */ }
 }

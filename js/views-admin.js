@@ -903,6 +903,16 @@ export async function viewUmpires(ctx) {
   const wrap = h('div');
   const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } };
   const ui = homeMembers;                                // the filter and open cards stay while the page is open
+  // The sort and filter choices are also kept on this device until they are cleared or the person signs out.
+  const FKEY = `tu-member-filters:${(store.org && store.org.id) || ''}`;
+  if (ui.loadedFor !== FKEY) {
+    ui.loadedFor = FKEY;
+    try { const f = JSON.parse(localStorage.getItem(FKEY) || 'null'); if (f) for (const k of ['umpiring', 'mship', 'mtype']) ui[k] = Array.isArray(f[k]) ? f[k] : []; if (f) ui.sort = f.sort || null; } catch { /* none kept */ }
+  }
+  const keepFilters = () => { try {
+    if (ui.umpiring.length || ui.mship.length || ui.mtype.length || ui.sort) localStorage.setItem(FKEY, JSON.stringify({ umpiring: ui.umpiring, mship: ui.mship, mtype: ui.mtype, sort: ui.sort }));
+    else localStorage.removeItem(FKEY);
+  } catch { /* private mode */ } };
   const reload = async () => { members = await store.listUmpires(); types = membershipTypes(store.org); await loadAvail(); draw(); };
 
   // A member's own details (name, date of birth, address, mobile, accreditation) are theirs to keep up
@@ -917,7 +927,7 @@ export async function viewUmpires(ctx) {
   let types = membershipTypes(store.org);
   // The type is only read here; it is changed on the member's profile.
   const membershipTypeCell = u => {
-    if (!u.membership) return h('span', { class: 'muted' }, '—');
+    if (!u.membership) return h('span', { class: 'muted no-type' }, '—');
     const fee = feeFor(store.org, u.membership);
     return h('span', { class: 'member-type' }, u.membership, fee ? h('span', { class: 'muted fee' }, ` \u00b7 ${money(fee)}`) : null);
   };
@@ -1235,6 +1245,7 @@ export async function viewUmpires(ctx) {
   document.addEventListener('pointerdown', onDoc); document.addEventListener('keydown', onKey); window.addEventListener('scroll', onScroll, { passive: true });
   const draw = () => {
     if (colPop) { colPop.remove(); colPop = null; }
+    keepFilters();
     const n = fn => members.filter(fn).length;
     // Choices without counts; a membership nobody has is left out (unless it is ticked).
     const mshipOpts = MSHIPS.filter(k => ui.mship.includes(k) || n(u => membershipOf(u) === k) > 0).map(k => [k, MEMBERSHIP_LABEL[k]]);
@@ -1354,8 +1365,8 @@ export async function viewUmpires(ctx) {
       requests.length > 0 && requestsCard(),
       h('section', { class: 'card' },
         h('div', { class: 'member-tools' }, search, panelBtn,
+          panel,                                              // opens right under the Sort and filter button, above the count and Email
           countLine, h('span', { class: 'member-email' }, emailBtn('Email these', shown))),
-        panel,
         shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone
           h('thead', {}, h('tr', {}, COLS.map(sortHead), h('th', { class: 'm-go', 'aria-hidden': 'true' }))),
           // The whole row opens the profile: one link (on the first name, read out as the full name), the row lights up

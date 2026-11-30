@@ -478,7 +478,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     check(row1.locator("button.slot-add").count() == 1 and row1.locator("select.slot").count() == slots_before, "x takes the 2nd umpire away again")
     print("Admin: availability tab, report tab, publish")
-    page.click("a.tab:has-text('Availability')")
+    page.click("a.tab:has-text('Availabilit')")
     page.wait_for_selector("td.av")
     check(page.locator("td.av.ok").count() > 0 and page.locator("td.av.no").count() > 0, "availability grid shows yes and no cells")
     check(page.locator("th", has_text=re.compile("junior", re.I)).count() == 0, "this competition's grid has no Junior columns")
@@ -654,7 +654,7 @@ with sync_playwright() as p:
     def avail_cell(comp, prefix):
         page.locator(f".comp-tile:has(h2:has-text('{comp}')) a.tile-body").first.click()
         page.wait_for_selector("table.board")
-        page.click("a.tab:has-text('Availability')")
+        page.click("a.tab:has-text('Availabilit')")
         page.wait_for_selector("td.av")          # the availability grid itself, not the board still on screen
         heads = page.locator("table.board thead th").all_inner_texts()
         i = next(i for i, t in enumerate(heads) if date_part.lower() in t.lower())
@@ -717,7 +717,7 @@ with sync_playwright() as p:
     page.wait_for_selector(".report-table")
     check("/report" in page.url and page.locator("a.tab:has-text('Assign')").count() == 0 and "can no longer be changed" in page.inner_text("main"),
           "going to its board lands on the report: no Assign tab, and it says why")
-    check(page.locator("a.tab:has-text('Availability')").count() == 0 and page.locator("button:has-text('Copy umpire emails')").count() == 0
+    check(page.locator("a.tab:has-text('Availabilit')").count() == 0 and page.locator("button:has-text('Copy umpire emails')").count() == 0
           and page.locator("button:has-text('Open email draft')").count() == 0 and page.locator("button:has-text('Download PDF')").count() == 1,
           "a finished round shows only its report and Download PDF: no Availability, no emails")
     goto(page, BASE + f"admin/round/{old}/availability")
@@ -746,7 +746,7 @@ with sync_playwright() as p:
     page.wait_for_selector(".tile-round")
 
     print("Admin: season availability dashboard")
-    page.click(".nav-link:has-text('Availability')")
+    page.click(".nav-link:has-text('Availabilit')")
     page.wait_for_selector(".season-grid table")
     check(page.locator(".tabs button.tab").all_inner_texts() == ["Senior", "T20", "Junior"], "dashboard has a tab per group")
     check(page.locator(".season-grid tbody tr:not(.nonmember)").count() == 10, "one row per member")
@@ -1136,7 +1136,7 @@ with sync_playwright() as p:
     col_filter(page, "umpiring", "")
 
     print("Availability: import a season from a spreadsheet")
-    page.click(".nav-link:has-text('Availability')")
+    page.click(".nav-link:has-text('Availabilit')")
     page.wait_for_selector(".season-grid")
     before_rows = page.locator(".season-grid tbody tr").count()
     page.click(".import-card summary")
@@ -1519,7 +1519,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(300)
     check(page.locator("tr:has(.chip.pu)").count() == 1 and page.locator("tr:has(.chip.pu) select.slot").first.evaluate("s => s.options[s.selectedIndex].text").startswith("B Chellapa"),
           "putting them back brings the Player umpire tag back")
-    page.click("a.tab:has-text('Availability')")
+    page.click("a.tab:has-text('Availabilit')")
     page.wait_for_selector("table.board")
     bc = page.locator("tr:has(td:has-text('B Chellapa'))")
     page.wait_for_selector("td.av.pu")
@@ -1553,7 +1553,7 @@ with sync_playwright() as p:
     page.locator(".dropouts a").first.click()
     page.wait_for_selector("table.board")
     check(page.locator(".chip.pu").count() == 0, "and their name comes off the board")
-    page.click("a.tab:has-text('Availability')")
+    page.click("a.tab:has-text('Availabilit')")
     page.wait_for_selector("table.board")
     check(page.locator("tr:has(td:has-text('B Chellapa')) td.av.pu").count() == 0, "the Availability tab no longer shows them as a player umpire")
     gave_round = page.evaluate("() => { const g = JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.games; return location.pathname.split(/[/?]/).find(x => x in g); }")
@@ -1694,7 +1694,7 @@ with sync_playwright() as p:
           "once every date is answered it saves, and T20 is complete")
     sign_out(page)
     sign_in(page, "admin@demo.test")
-    page.click(".nav-link:has-text('Availability')")
+    page.click(".nav-link:has-text('Availabilit')")
     page.wait_for_selector(".season-grid")
     page.click(".tabs button.tab:has-text('Junior')")
     check("R Dryburgh" not in page.evaluate("() => document.body.innerText.split('Copy emails')[0]"), "the officer's Junior count does not chase someone who doesn't do Junior")
