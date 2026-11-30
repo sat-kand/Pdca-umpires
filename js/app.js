@@ -90,7 +90,12 @@ function warm(ev) {
 }
 // Staging and dev say so in the header, so test data is never mistaken for the real thing.
 const ENV_LABEL = { staging: 'Staging', dev: 'Dev' }[CONFIG.env] || '';
-setupAppMode(() => render(true));
+setupAppMode(() => render(true), async () => {
+  if (!navigator.onLine) return;
+  pages.clear(); if (S.store && S.store.refreshData) S.store.refreshData();
+  if (S.user) await loadUser(S.user);
+  await render(true);
+});
 registerServiceWorker();
 // The header's height, for the installed app where the header stays at the top (see style.css, display-mode: standalone).
 { const top = document.getElementById('top');
@@ -208,7 +213,10 @@ function drawHeader() {
   // The bottom tab bar (only shown in the installed app on a phone).
   const old = document.getElementById('tabbar');
   const bar = isAppMode() && S.user && S.org && (S.isAdmin || S.umpire) && tabBar({ path: routePath(), isAdmin: S.isAdmin, pending: S.pending, go });
-  if (bar) { if (old) old.replaceWith(bar); else document.body.append(bar); } else if (old) old.remove();
+  if (bar && old && old.dataset.sig === bar.dataset.sig) {
+    // Same tabs: only the highlighted one changes, so the bar itself never redraws or jumps.
+    [...old.children].forEach((t, i) => { const n = bar.children[i]; t.className = n.className; if (n.getAttribute('aria-current')) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
+  } else if (bar) { if (old) old.replaceWith(bar); else document.body.append(bar); } else if (old) old.remove();
   document.documentElement.classList.toggle('has-tabs', !!bar);
 }
 
@@ -288,6 +296,7 @@ async function render(quiet) {
     // Already on screen: swap in the fresh copy only if nothing is being typed and the page is the one they are on.
     const a = document.activeElement;
     if (typed || (a && main.contains(a) && a.matches('input, textarea, select')) || main.dataset.path !== path || !(view instanceof Node)) return;
+    if (kept && kept.view.outerHTML === view.outerHTML) return;                // nothing new: leave the page as it is
     const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y);
     return;
   }

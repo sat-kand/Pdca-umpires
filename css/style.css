@@ -822,14 +822,8 @@ html.app main.enter.deeper > * { animation: app-push .26s cubic-bezier(.2,.8,.2,
 @keyframes app-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes app-push { from { opacity: .4; transform: translateX(28px); } to { opacity: 1; transform: none; } }
 
-/* Loading: a skeleton of the page instead of a spinning ring. */
-html.app .loading { display: block; padding: .6rem 0; opacity: 1; animation: none; }
-html.app .loading .ring { display: none; }
-html.app .loading::before, html.app .loading::after { content: ""; display: block; border-radius: 14px; margin: .4rem 0 .9rem;
-  background: linear-gradient(90deg, #e6ebe7 0%, #f3f6f4 40%, #e6ebe7 80%) 0 0 / 300% 100%; animation: shimmer 1.2s linear infinite; }
-html.app .loading::before { height: 2.2rem; width: 55%; border-radius: 8px; }
-html.app .loading::after { height: 12rem; box-shadow: 0 13.2rem 0 -.1rem #e9eeea; }
-@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+/* Loading: just the small native-style ring, after a moment (no placeholder bars). */
+html.app .loading { padding: 3rem 0; }
 
 /* Things that sit at the bottom move up above the tab bar. */
 html.app.has-tabs #toasts.over-modal[popover] { bottom: auto; top: calc(.75rem + env(safe-area-inset-top)); }
@@ -845,7 +839,7 @@ html.app.has-tabs .install-card.card { bottom: calc(var(--tab-h) + env(safe-area
 .ptr-ring { width: 1.2rem; height: 1.2rem; border-radius: 50%; border: 2.5px solid #cfd8d2; border-top-color: var(--green); }
 .ptr.ready .ptr-ring { border-color: var(--green); border-top-color: transparent; }
 .ptr.spinning .ptr-ring { animation: spin .7s linear infinite; }
-@media (prefers-reduced-motion: reduce) { html.app main.enter > *, html.app main.enter.deeper > *, html.app details.menu[open] > .menu-items, html.app .loading::before, html.app .loading::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { html.app main.enter > *, html.app main.enter.deeper > *, html.app details.menu[open] > .menu-items { animation: none; } }
 /* My Appointments: which association a game is for, shown only when the umpire is in more than one. */
 .appt-org { display: none; font-size: .78rem; font-weight: 600; color: var(--muted); text-transform: none; }
 .appt-list-all.multi-org .appt-org { display: block; }

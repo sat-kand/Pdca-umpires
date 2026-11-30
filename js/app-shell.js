@@ -18,7 +18,7 @@ export function isAppMode() {
   return (installed || preview) && matchMedia(PHONE).matches;
 }
 
-export function setupAppMode(onChange) {
+export function setupAppMode(onChange, onRefresh) {
   try {
     const q = new URLSearchParams(location.search).get('app');
     if (q === '1') sessionStorage.setItem(PREVIEW_KEY, '1');
@@ -34,7 +34,7 @@ export function setupAppMode(onChange) {
   sync();
   matchMedia(PHONE).addEventListener('change', sync);
   matchMedia(STANDALONE).addEventListener('change', sync);
-  pullToRefresh();
+  pullToRefresh(onRefresh);
   // The page title moves into the top bar once the page's own big title has scrolled under it.
   addEventListener('scroll', titleOnScroll, { passive: true });
 }
@@ -87,7 +87,8 @@ export function rememberTab(path, isAdmin) {
 
 export function tabBar({ path, isAdmin, pending, go }) {
   const tab = (href, label, icon, active, badge) => h('a', { href, class: 'tab' + (active ? ' on' : ''), 'aria-current': active ? 'page' : null,
-      onclick: e => { e.preventDefault(); if (active && path === href) scrollTo({ top: 0, behavior: 'smooth' }); else go(active ? href : (lastIn.get(href) || href)); } },
+      onclick: e => { e.preventDefault(); const on = e.currentTarget.classList.contains('on');     // read now: the bar is kept between pages
+        if (on && location.pathname === href) scrollTo({ top: 0, behavior: 'smooth' }); else go(on ? href : (lastIn.get(href) || href)); } },
     h('span', { class: 'tab-icon' }, icon(), badge > 0 && h('span', { class: 'tab-badge', 'aria-label': `${badge} waiting` }, badge > 9 ? '9+' : badge)), h('span', { class: 'tab-label' }, label));
   const on = href => tabsFor(isAdmin).find(([h0]) => h0 === href)[1].test(path);
   const tabs = isAdmin
@@ -98,7 +99,7 @@ export function tabBar({ path, isAdmin, pending, go }) {
     : [tab('/appointments', 'Appointments', ICONS.allocate, on('/appointments')),
       tab('/my', 'Availability', ICONS.availability, on('/my')),
       tab('/profile', 'Profile', ICONS.profile, on('/profile'))];
-  return h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'Main' }, ...tabs);
+  return h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'Main', 'data-sig': tabs.map(t => t.getAttribute('href')).join() + '|' + pending }, ...tabs);
 }
 
 export function backButton(path, go, isAdmin) {
@@ -122,14 +123,15 @@ function titleOnScroll() {
 }
 
 // Pull down at the top of a page to refresh it (an installed app on iPhone has no browser refresh).
-function pullToRefresh() {
-  let y0 = null, dy = 0, ind = null;
+function pullToRefresh(onRefresh) {
+  let y0 = null, dy = 0, ind = null, busy = false;
   const reset = () => { y0 = null; dy = 0; if (ind) { ind.style.transform = ''; ind.classList.remove('ready', 'pulling'); } };
   addEventListener('touchstart', e => {
-    if (!document.documentElement.classList.contains('app') || scrollY > 0 || e.touches.length !== 1) return;
+    if (busy || !document.documentElement.classList.contains('app') || scrollY > 0 || e.touches.length !== 1) return;
     if (e.target.closest('input, textarea, select, .tabbar, details[open], .install-sheet, .col-pop')) return;
     y0 = e.touches[0].clientY;
     if (!ind) { ind = h('div', { class: 'ptr', 'aria-hidden': 'true' }, h('span', { class: 'ptr-ring' })); document.body.append(ind); }
+    const bar = document.getElementById('top'); if (bar) ind.style.top = bar.getBoundingClientRect().bottom + 'px';    // comes out from under the top bar
   }, { passive: true });
   addEventListener('touchmove', e => {
     if (y0 === null) return;
@@ -143,7 +145,12 @@ function pullToRefresh() {
   addEventListener('touchend', () => {
     if (y0 === null) return;
     const go = Math.min(dy * 0.5, 80) >= 60;
-    if (go) { ind.classList.add('spinning'); location.reload(); } else reset();
+    if (!go) { reset(); return; }
+    // Refresh in place: the one spinner stays until the page has its new data, then goes (no reload, no second spinner).
+    busy = true; y0 = null;
+    ind.classList.add('spinning', 'pulling'); ind.style.transform = 'translate(-50%, 56px)';
+    Promise.resolve().then(() => (onRefresh ? onRefresh() : location.reload())).catch(() => {})
+      .finally(() => { ind.classList.remove('spinning'); reset(); busy = false; });
   });
 }
 

@@ -160,6 +160,14 @@ with sync_playwright() as p:
     page.goto(BASE + page.evaluate("location.pathname") + "/availability"); page.wait_for_selector(".app-back")
     page.tap(".app-back"); page.wait_for_selector(".tile-round")
     check(page.evaluate("location.pathname") == "/admin", "back from a round's Availability goes to Allocate, the tab's home")
+    # Pull to refresh: one spinner, from under the top bar, and the page refreshes in place (no reload).
+    page.evaluate("window.__same = 1; window.scrollTo(0, 0)")
+    page.evaluate("""() => { const t = (type, y) => { const tt = new Touch({ identifier: 1, target: document.body, clientX: 190, clientY: y });
+      document.body.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [tt], changedTouches: [tt] })); };
+      t('touchstart', 200); t('touchmove', 300); t('touchmove', 420); t('touchend', 420); }""")
+    check(page.locator(".ptr").count() == 1, "pull to refresh has a single spinner")
+    page.wait_for_function("!document.querySelector('.ptr.spinning')", timeout=8000)
+    check(page.evaluate("window.__same") == 1 and page.locator("main .loading").count() == 0, "...it refreshes in place, without reloading the page, and the spinner goes")
     page.tap(".tabbar a[href='/more']"); page.wait_for_selector(".more-page")
     rows = [x.strip() for x in page.locator(".more-page .list-row .list-label").all_inner_texts()]
     check(any(r.startswith("Settings") for r in rows) and any(r.startswith("Past Allocations") for r in rows) and any(r.startswith("Sign Out") for r in rows)

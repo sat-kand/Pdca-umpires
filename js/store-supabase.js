@@ -374,5 +374,6 @@ export function withReadCache(store, who = () => '', ttl = 20000) {
       };
     }
   }
+  store.refreshData = () => { cache.clear(); store.dataVersion++; };      // pull to refresh: read everything again
   return store;
 }
