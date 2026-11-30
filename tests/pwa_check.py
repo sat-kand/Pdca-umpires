@@ -160,6 +160,13 @@ with sync_playwright() as p:
     page.goto(BASE + page.evaluate("location.pathname") + "/availability"); page.wait_for_selector(".app-back")
     page.tap(".app-back"); page.wait_for_selector(".tile-round")
     check(page.evaluate("location.pathname") == "/admin", "back from a round's Availability goes to Allocate, the tab's home")
+    # A board left open comes back at once: no dimmed screen, no loading ring.
+    page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round"); page.tap(".tile-round >> nth=0"); page.wait_for_selector(".board, .alloc-board")
+    page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector("table.members")
+    page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".board, .alloc-board", timeout=1500)
+    check(page.evaluate("location.pathname").startswith("/admin/round/") and page.locator("main.busy").count() == 0 and page.locator("main .loading").count() == 0,
+          "an Allocate board left open comes straight back when you return to the tab (no dimmed screen)")
+    page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")
     # Pull to refresh: one spinner, from under the top bar, and the page refreshes in place (no reload).
     page.evaluate("window.__same = 1; window.scrollTo(0, 0)")
     page.evaluate("""() => { const t = (type, y) => { const tt = new Touch({ identifier: 1, target: document.body, clientX: 190, clientY: y });

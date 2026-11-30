@@ -221,7 +221,9 @@ function drawHeader() {
 }
 
 let typed = false;                                   // see busyHere in boot
-const PAGE_KEEP = /^\/admin\/member\/[^/]+$|^\/profile$/;
+// Pages kept for coming back to: every page of the installed app except forms being filled in.
+const PAGE_KEEP = /^\/(?:admin(?:\/(?:members|availability|past|member\/[^/]+|round\/[^/]+(?:\/(?:availability|report))?))?|my|appointments|profile|more)$/;
+const SWAP_IF_CHANGED = /^\/(?:admin\/round\/|admin\/availability|admin$|appointments|my$)/;      // live pages: updated on screen if the data really changed
 const pages = new Map();
 async function render(quiet) {
   if (!S.store) return;
@@ -243,7 +245,7 @@ async function render(quiet) {
   shownPath = null;
   // A member's page (and a person's own profile) is slow to build, so the last copy is shown at once when you come back
   // to it (another tab and back, say), then brought up to date behind the scenes. Nothing is kept once anything is saved.
-  const keepKey = S.user && S.org && typeof S.store.dataVersion === 'number' && PAGE_KEEP.test(path) ? `${S.user.email}|${S.org.id}|${path}` : null;
+  const keepKey = isAppMode() && S.user && S.org && typeof S.store.dataVersion === 'number' && PAGE_KEEP.test(path) ? `${S.user.email}|${S.org.id}|${path}` : null;
   const startVer = S.store.dataVersion;
   const kept = keepKey && pages.get(keepKey);
   let background = false;
@@ -289,10 +291,19 @@ async function render(quiet) {
   // Umpires in the installed app: Sign out at the foot of the Profile tab (the top bar has no account button for them).
   if (isAppMode() && S.user && !S.isAdmin && path === '/profile' && view instanceof Node) view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut }));
   if (keepKey && view instanceof Node && !(view.matches && view.matches('.notice'))) {
-    pages.set(keepKey, { view, at: Date.now(), ver: startVer });
+    pages.set(keepKey, { view, at: Date.now(), ver: S.store.dataVersion });      // as of now: saves made while the page loaded (a fixtures sync) do not count against it
     if (pages.size > 20) pages.delete(pages.keys().next().value);
   } else if (keepKey) pages.delete(keepKey);
-  if (background) return;       // the copy on screen stays exactly as it is (no redraw); the fresh one is kept for next time
+  if (background) {
+    // The copy on screen stays as it is. On the live pages (the board, availability) it is replaced, but only if the
+    // data really changed and nothing is being typed; everywhere else the fresh copy waits for the next visit.
+    const a = document.activeElement;
+    if (SWAP_IF_CHANGED.test(path) && view instanceof Node && kept.view.outerHTML !== view.outerHTML && !typed && main.dataset.path === path
+      && !(a && main.contains(a) && a.matches('input, textarea, select')) && !document.querySelector('dialog[open], .ask-back')) {
+      const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y);
+    }
+    return;
+  }
   setChildren(main, view);
   main.dataset.path = path;
   if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }

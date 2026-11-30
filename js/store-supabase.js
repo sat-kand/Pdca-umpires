@@ -351,7 +351,7 @@ export function withReadCache(store, who = () => '', ttl = 20000) {
   const fresh = v => v instanceof Map ? new Map([...v].map(([k, x]) => [k, fresh(x)])) : Array.isArray(v) ? v.map(x => (x && typeof x === 'object' && !Array.isArray(x) ? { ...x } : x)) : v && typeof v === 'object' ? { ...v } : v;
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || name === 'onAuth') continue;
+    if (typeof fn !== 'function' || name === 'onAuth' || name === 'saveMembershipLink') continue;       // saveMembershipLink writes nothing here
     if (CACHED.includes(name)) {
       store[name] = (...args) => {
         const key = `${who()}|${store.org ? store.org.id : ''}|${name}|${JSON.stringify(args)}`;
