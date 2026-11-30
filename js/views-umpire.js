@@ -849,7 +849,7 @@ async function appointmentsPage(ctx, host) {
   const empty = h('section', { class: 'card appts-empty' },
     h('h2', {}, 'No Appointments Yet'),
     h('p', { class: 'muted' }, 'When your association publishes a round with you in it, your games show here, with the ground and the time.'),
-    h('a', { class: 'btn primary', href: '/my' }, 'Give My Availability'));
+    h('a', { class: 'btn primary', href: '/my' }, 'Give Availability'));
   host.after = n => { empty.hidden = n > 0; };
   try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
   host.render();
