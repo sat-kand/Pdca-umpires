@@ -151,6 +151,18 @@ def run_umpire(browser):
         row = page.locator(f".member-profile .org-row:has-text('{ORG_NAME}')")
         check(row.count() == 1 and "Member" in row.inner_text(), "My profile lists Parramatta with the status Member")
         check("officer" not in page.inner_text("body").lower(), "My profile never says officer")
+        # An approved member edits their own details (the database once refused this: "violates row-level security").
+        go(page, "profile/edit")
+        page.wait_for_selector("form input[type=tel]", timeout=30000)
+        tel = page.locator("form input[type=tel]")
+        was = tel.input_value()
+        tel.fill("0400 123 987"); page.click("form button[type=submit]")
+        page.wait_for_selector(".toast", timeout=20000)
+        msg = page.locator(".toast").last.inner_text()
+        check("saved" in msg.lower() and "security" not in msg.lower(), f"an approved member can save their own mobile ({msg!r})")
+        go(page, "profile/edit"); page.wait_for_selector("form input[type=tel]", timeout=30000)
+        check(page.locator("form input[type=tel]").input_value() == "0400 123 987", "and it is kept")
+        page.locator("form input[type=tel]").fill(was); page.click("form button[type=submit]"); page.wait_for_selector(".toast", timeout=20000)   # as it was
     except Exception:
         errors.append("ERROR (umpire): " + traceback.format_exc())
         snap(page, "umpire-error")

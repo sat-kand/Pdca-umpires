@@ -93,6 +93,17 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       else fail(r);
     }
     const m = membershipRow(aid, { ...u, email });
+    if (email === me) {
+      // Their own record: change the membership that is there (an "insert or update" is checked against the rule for
+      // new members, which only allows a membership still waiting for approval, so it fails for an approved member).
+      // Only when there is none yet is it added.
+      const { association_id: _a, email: _e, pid: _p, ...change } = m;
+      const done = Object.keys(change).length
+        ? await ok(sb.from('memberships').update(change).eq('association_id', aid).eq('email', email).select('pid'))
+        : await ok(sb.from('memberships').select('pid').eq('association_id', aid).eq('email', email));
+      if (!done.length) await ok(sb.from('memberships').insert(m));
+      return;
+    }
     await ok(sb.from('memberships').upsert(m));
   }
 
