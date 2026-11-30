@@ -87,9 +87,15 @@ export function installBanner() {
         h('span', { class: 'install-sub' }, ENV ? `${ENV} copy for testing · free` : 'Free · no app store needed')),
       h('button', { type: 'button', class: 'install-close', 'aria-label': 'Not now', title: 'Not now', onclick: dismiss }, cross())),
     h('button', { type: 'button', class: 'btn primary install-go', onclick: () => install() }, label()));
-  let seen = false;
+  let seen = false, ready = false, timer = 0;
   const sync = () => {
     if (card.isConnected) seen = true; else if (seen) { listeners.delete(sync); return; }
+    // Never with the first paint: it waits until the page has settled, so nothing jumps.
+    if (!ready) {
+      card.hidden = true; card.classList.remove('card');
+      if (!timer) timer = setTimeout(() => { ready = true; sync(); }, 1200);
+      return;
+    }
     const show = !hidden() && canInstall();
     card.hidden = !show;
     card.classList.toggle('card', show);          // only a card (and counted as one) while it shows
