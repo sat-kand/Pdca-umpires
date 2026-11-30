@@ -80,6 +80,8 @@ function warm(ev) {
   const hit = WARM.find(([re]) => re.test(a.getAttribute('href')));
   if (hit) for (const p of hit[1](S.store)) Promise.resolve(p).catch(() => {});
 }
+// Staging and dev say so in the header, so test data is never mistaken for the real thing.
+const ENV_LABEL = { staging: 'Staging', dev: 'Dev' }[CONFIG.env] || '';
 registerServiceWorker();
 // No signal: say so, since what is on screen is the last copy saved on this phone. The service worker reports when
 // a request could not reach the internet (phones at a ground often show signal but get no data).
@@ -129,7 +131,8 @@ function drawHeader() {
       } }, 'Load sample data'), ' · ',
       h('button', { class: 'link', type: 'button', onclick: () => { if (confirm('Erase all demo data in this browser?')) { localStorage.removeItem(ORG_KEY); S.store.demoReset(); navigate('/'); } } }, 'Reset')),
     h('div', { class: 'bar' },
-      h('a', { class: 'brand', href: '/' }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName),
+      h('a', { class: 'brand', href: '/' }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName,
+        ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
       S.isAdmin && h('nav', { class: 'nav' }, link('/admin', 'Allocate'), link('/admin/availability', 'Availability'),
         // Members, Settings and the association picker sit together, out of the way of the weekly work.
         h('details', { class: 'menu' }, h('summary', { class: 'nav-link' }, 'My Organisation', S.pending > 0 && h('span', { class: 'badge', 'aria-label': `${S.pending} waiting to join` }, S.pending)),

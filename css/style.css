@@ -677,13 +677,34 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
 }
 .col-pop label.pop-opt { display: flex; margin: 0; padding: .4rem .6rem; min-height: 2.25rem; gap: .5rem; font-weight: 400; }
 
-/* Install the app: the card on an umpire's page, the iPhone steps, and the offline note. */
-.install-card { display: flex; align-items: center; gap: .8rem; flex-wrap: wrap; }
-.install-card[hidden] { display: none; }
-.install-card img { border-radius: 10px; flex: none; }
-.install-card .install-text { flex: 1 1 12rem; display: flex; flex-direction: column; gap: .15rem; }
-.install-card .install-actions { display: flex; gap: .4rem; align-items: center; }
-.install-card .install-actions .btn { min-height: 2.75rem; }
+/* Install the app. Phones: a sheet that slides up from the bottom, like an app-store listing. Larger screens: a card at the top. */
+.install-card[hidden] { display: none !important; }
+.install-card .install-head { display: flex; align-items: center; gap: .8rem; }
+.install-card .install-icon { width: 56px; height: 56px; border-radius: 14px; flex: none; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+.install-card .install-title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.install-card .install-title strong { font-size: 1.05rem; }
+.install-card .install-sub { font-size: .8rem; color: var(--muted, #5b6b63); }
+.install-card .install-close { flex: none; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: none; color: var(--muted, #5b6b63); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; margin: -.4rem -.4rem 0 0; align-self: flex-start; }
+.install-card .install-close:hover { background: rgba(0,0,0,.06); }
+.install-card .install-points { list-style: none; padding: 0; margin: .9rem 0; display: grid; gap: .45rem; font-size: .9rem; }
+.install-card .install-points li { display: flex; align-items: center; gap: .55rem; }
+.install-card .install-points svg { color: var(--green); flex: none; }
+.install-card .install-go { width: 100%; min-height: 3rem; font-size: 1rem; border-radius: 999px; }
+@media (min-width: 641px) {
+  .install-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 1.5rem; }
+  .install-card .install-head { grid-column: 1; } .install-card .install-points { grid-column: 1; margin: .7rem 0 0; display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; font-size: .85rem; }
+  .install-card .install-points li { white-space: nowrap; }
+  .install-card .install-go { grid-column: 2; grid-row: 1 / span 2; width: auto; padding: 0 1.6rem; }
+  .install-card .install-close { position: absolute; } .install-card { position: relative; }
+  .install-card .install-close { top: .5rem; right: .5rem; margin: 0; }
+}
+@media (max-width: 640px) {
+  .install-card.card { position: fixed; left: .5rem; right: .5rem; bottom: calc(.5rem + env(safe-area-inset-bottom)); z-index: 75; margin: 0;
+    border-radius: 20px; padding: 1.1rem 1.1rem 1rem; box-shadow: 0 10px 40px rgba(0,0,0,.28); border: 0;
+    transform: translateY(calc(100% + 2rem)); transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+  .install-card.card.shown { transform: none; }
+  @media (prefers-reduced-motion: reduce) { .install-card.card { transition: none; } }
+}
 .link-btn { background: none; border: 0; color: var(--muted); text-decoration: underline; }
 .menu-install[hidden] { display: none; }
 .install-sheet-back { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.35); display: flex; align-items: flex-end; justify-content: center; }
@@ -696,3 +717,7 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
 .offline-note { position: sticky; top: 0; z-index: 70; background: #3d3a2e; color: #fff; font-size: .85rem; text-align: center; padding: .4rem .8rem; }
 /* Opened from the home screen: leave room for the phone's notch and status bar. */
 @media (display-mode: standalone) { body { padding-top: env(safe-area-inset-top); } }
+
+/* Staging and dev: a label beside the app name in the header. */
+.env-chip { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: .15rem .45rem; border-radius: 6px; background: #fff; line-height: 1.2; }
+.env-chip.env-staging { color: #b4500f; } .env-chip.env-dev { color: #5b2a9e; }

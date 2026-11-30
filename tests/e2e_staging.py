@@ -95,7 +95,9 @@ def run_officer(browser):
         check(ORG_NAME in page.inner_text("header .menu-org"), f"the My Organisation menu shows the association ({ORG_NAME})")
         # The installable app: the manifest and service worker are deployed, and the worker carries this build's id.
         man = page.request.get(BASE + "manifest.webmanifest"); sw = page.request.get(BASE + "sw.js")
-        check(man.ok and man.json().get("name") == "Third Umpire" and sw.ok and "__BUILD__" not in sw.text(), "the app can be installed: manifest and service worker are deployed")
+        check(man.ok and man.json().get("name") == "Third Umpire (Staging)" and "staging" in man.json()["icons"][0]["src"] and sw.ok and "__BUILD__" not in sw.text(),
+              "the app can be installed as Third Umpire (Staging), with the orange icon: manifest and service worker are deployed")
+        check(page.locator("header .env-chip").inner_text().strip().lower() == "staging", "the header says Staging")
         page.click("header summary:has-text('My Organisation')")
         page.wait_for_selector(".week, .comp-tile, .notice", timeout=60000)
         page.wait_for_timeout(2000)

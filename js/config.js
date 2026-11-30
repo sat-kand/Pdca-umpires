@@ -9,6 +9,10 @@
 export const CONFIG = {
   appName: 'Third Umpire',
 
+  // Which environment this is: 'production', 'staging' or 'dev', set by the build from the branch (scripts/app-env.mjs).
+  // Staging and dev are labelled in the header, the tab and the installed app's name and icon. '' = not labelled.
+  env: '',
+
   // Supabase (the live back-end). Both values are public by design: the database is protected by
   // row-level security, not by hiding these. Leave blank for demo mode. Each environment
   // (dev, staging, prod) uses its own project.

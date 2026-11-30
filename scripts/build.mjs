@@ -1,6 +1,7 @@
 // Cloudflare Pages build: point config.js at this environment's Supabase project, then copy the site into dist/.
 import { execFileSync } from 'node:child_process';
 import { cpSync, rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { appEnv, ENV_LOOK } from './app-env.mjs';
 
 execFileSync('node', ['scripts/write-config.mjs'], { stdio: 'inherit' });
 rmSync('dist', { recursive: true, force: true });
@@ -11,4 +12,23 @@ writeFileSync('dist/version.json', JSON.stringify({ sha: process.env.CF_PAGES_CO
 // The service worker carries this build's id, so each deployment replaces the copy saved on phones.
 const build = (process.env.CF_PAGES_COMMIT_SHA || String(Date.now())).slice(0, 12);
 writeFileSync('dist/sw.js', readFileSync('sw.js', 'utf8').replace('__BUILD__', build));
-console.log('build: site copied to dist/');
+// Staging and dev install as their own differently named, differently coloured app, so they are never mistaken for the real one.
+const env = appEnv(), look = ENV_LOOK[env];
+if (look) {
+  const m = JSON.parse(readFileSync('manifest.webmanifest', 'utf8'));
+  Object.assign(m, { name: look.name, short_name: look.short, theme_color: look.color });
+  m.icons = [
+    { src: `/img/env/icon-192-${env}.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
+    { src: `/img/env/app-512-${env}.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
+    { src: `/img/env/maskable-512-${env}.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+    { src: `/img/env/favicon-${env}.svg`, sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+  ];
+  writeFileSync('dist/manifest.webmanifest', JSON.stringify(m, null, 2));
+  writeFileSync('dist/index.html', readFileSync('index.html', 'utf8')
+    .replace('<title>Third Umpire</title>', `<title>${look.name}</title>`)
+    .replace('href="/img/favicon.svg"', `href="/img/env/favicon-${env}.svg"`)
+    .replace('href="/img/icon-180.png"', `href="/img/env/icon-180-${env}.png"`)
+    .replace('<meta name="theme-color" content="#0b6b3a">', `<meta name="theme-color" content="${look.color}">`)
+    .replace('content="Third Umpire">', `content="${look.short}">`));
+}
+console.log(`build: site copied to dist/ (environment: ${env || 'not set'})`);

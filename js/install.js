@@ -2,6 +2,11 @@
 // Safari on iPhone and iPad cannot be asked from a web page, so there the button shows the two taps it takes instead.
 // Nothing shows once the app is installed and opened from the home screen.
 import { h } from './ui.js';
+import { CONFIG } from './config.js';
+
+const ENV = { staging: 'Staging', dev: 'Dev' }[CONFIG.env] || '';
+const ICON = ENV ? `/img/env/icon-192-${CONFIG.env}.png` : '/img/icon-192.png';
+const NAME = ENV ? `Third Umpire (${ENV})` : 'Third Umpire';
 
 let deferred = null;
 const listeners = new Set();
@@ -64,22 +69,35 @@ export function installMenuItem() {
   return btn;
 }
 
-// The card umpires see at the top of their page in a browser. "Not now" hides it for a month.
+const tick = () => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor" opacity=".14"/><path d="M6 10.3l2.6 2.5L14 7.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; return t.content.firstChild; };
+const cross = () => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'; return t.content.firstChild; };
+
+// What umpires see in a browser. On a phone it slides up from the bottom like an app-store listing (icon, name,
+// what you get, one big Install button); on a larger screen it sits at the top of the page as a card.
+// The cross ("Not now") hides it for a month.
 export function installBanner() {
   const hidden = () => { try { return Number(localStorage.getItem(HIDE_KEY) || 0) > Date.now(); } catch { return false; } };
+  const dismiss = () => { try { localStorage.setItem(HIDE_KEY, String(Date.now() + 30 * 864e5)); } catch { /* private mode */ } card.classList.remove('shown'); card.hidden = true; card.classList.remove('card'); };
+  const label = () => (isIOS() && !deferred ? 'How to Install' : 'Install App');
   const card = h('section', { class: 'install-card', 'aria-label': 'Install the app' },
-    h('img', { src: '/img/icon-192.png', alt: '', width: 44, height: 44 }),
-    h('div', { class: 'install-text' }, h('strong', {}, 'Get the Third Umpire App'),
-      h('span', { class: 'muted small' }, 'Opens from your home screen and shows your appointments even without signal.')),
-    h('div', { class: 'install-actions' },
-      h('button', { type: 'button', class: 'btn primary', onclick: () => install() }, isIOS() && !deferred ? 'How to Install' : 'Install'),
-      h('button', { type: 'button', class: 'btn link-btn', onclick: () => { try { localStorage.setItem(HIDE_KEY, String(Date.now() + 30 * 864e5)); } catch { /* private mode */ } card.hidden = true; card.classList.remove('card'); } }, 'Not now')));
+    h('div', { class: 'install-head' },
+      h('img', { class: 'install-icon', src: ICON, alt: '', width: 56, height: 56 }),
+      h('div', { class: 'install-title' }, h('strong', {}, NAME),
+        h('span', { class: 'install-sub' }, ENV ? `${ENV} copy for testing · free` : 'Free · no app store needed')),
+      h('button', { type: 'button', class: 'install-close', 'aria-label': 'Not now', title: 'Not now', onclick: dismiss }, cross())),
+    h('ul', { class: 'install-points' },
+      h('li', {}, tick(), 'Opens from your home screen, like any app'),
+      h('li', {}, tick(), 'Your appointments, even without signal'),
+      h('li', {}, tick(), 'Quicker to open than the website')),
+    h('button', { type: 'button', class: 'btn primary install-go', onclick: () => install() }, label()));
   let seen = false;
   const sync = () => {
     if (card.isConnected) seen = true; else if (seen) { listeners.delete(sync); return; }
-    card.hidden = hidden() || !canInstall();
-    card.classList.toggle('card', !card.hidden);          // only a card (and counted as one) while it shows
-    const b = card.querySelector('.btn.primary'); if (b) b.textContent = isIOS() && !deferred ? 'How to Install' : 'Install';
+    const show = !hidden() && canInstall();
+    card.hidden = !show;
+    card.classList.toggle('card', show);          // only a card (and counted as one) while it shows
+    card.querySelector('.install-go').textContent = label();
+    if (show && !card.classList.contains('shown')) requestAnimationFrame(() => requestAnimationFrame(() => card.classList.add('shown')));   // slides up
   };
   listeners.add(sync); sync();
   return card;
