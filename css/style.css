@@ -715,8 +715,22 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
 .install-sheet .btn { width: 100%; min-height: 2.75rem; margin-top: .4rem; }
 @media (min-width: 641px) { .install-sheet-back { align-items: center; } .install-sheet { border-radius: 16px; } }
 .offline-note { position: sticky; top: 0; z-index: 70; background: #3d3a2e; color: #fff; font-size: .85rem; text-align: center; padding: .4rem .8rem; }
-/* Opened from the home screen: leave room for the phone's notch and status bar. */
-@media (display-mode: standalone) { body { padding-top: env(safe-area-inset-top); } }
+/* Opened from the home screen (the installed app): the header stays put at the top like an app's, and fills the
+   area behind the phone's notch. The website in a browser still scrolls its header away as before.
+   --head-h is the header's height (kept up to date by app.js), so whatever else sticks to the top sits below it. */
+@media (display-mode: standalone) {
+  #top { position: sticky; top: 0; z-index: 45; padding-top: env(safe-area-inset-top); }
+  html { scroll-padding-top: calc(var(--head-h, 0px) + .75rem); }
+  .settings-nav { top: calc(var(--head-h, 0px) + 1rem); }
+  .offline-note { top: var(--head-h, 0px); }
+}
+/* In the installed app on a phone the header is always on screen, so keep it to two short rows. */
+@media (display-mode: standalone) and (max-width: 640px) {
+  #top .bar { padding: .35rem .75rem; row-gap: .15rem; column-gap: .5rem; }
+  #top .brand { font-size: 1rem; } #top .brand-logo { width: 26px; height: 26px; }
+  #top .nav { gap: 0; } #top .nav > .nav-link, #top .nav > .menu > summary { padding: .3rem .5rem; font-size: .95rem; }
+  #top .who .avatar, #top .who-name .avatar { width: 2rem; height: 2rem; font-size: .8rem; }
+}
 
 /* Staging and dev: a label beside the app name in the header. */
 .env-chip { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: .15rem .45rem; border-radius: 6px; background: #fff; line-height: 1.2; }

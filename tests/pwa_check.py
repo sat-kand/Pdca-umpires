@@ -102,6 +102,28 @@ with sync_playwright() as p:
     page.screenshot(path="/tmp/mobile/pwa-staging.png")
     ctx.close()
 
+    print("Installed app: the header stays at the top")
+    ctx = b.new_context(viewport={"width": 390, "height": 700}, is_mobile=True, has_touch=True, device_scale_factor=2, service_workers="block")
+    page = ctx.new_page()
+    sign_in(page, "admin@demo.test")
+    page.click("button:has-text('Load sample data')"); page.wait_for_selector(".tile-round")
+    page.evaluate("document.querySelector('main').append(Object.assign(document.createElement('div'), { style: 'height: 2500px' }))")   # make sure it can scroll
+    page.mouse.wheel(0, 900); page.wait_for_timeout(300)
+    check(page.locator("#top").bounding_box()["y"] < -10, "in a browser the header scrolls away as before")
+    # Chrome under test cannot pretend to be installed, so apply the stylesheet's installed-app rules (display-mode: standalone) directly.
+    page.evaluate("""() => { for (const s of document.styleSheets) { try { for (const r of s.cssRules)
+      if (r.media && r.media.mediaText.includes('display-mode: standalone')) document.head.append(Object.assign(document.createElement('style'), { textContent: [...r.cssRules].map(x => x.cssText).join('\\n') })); } catch {} } }""")
+    page.evaluate("window.scrollTo(0, 0)"); page.wait_for_timeout(100); page.mouse.wheel(0, 900); page.wait_for_timeout(300)
+    hb = page.locator("#top").bounding_box()
+    check(abs(hb["y"]) < 1 and page.evaluate("window.scrollY") > 500, f"in the installed app the header stays at the top while the page scrolls (y={hb['y']:.0f})")
+    check(page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--head-h')").strip() == f"{round(hb['height'])}px", "and the page knows how tall it is, so nothing hides under it")
+    tops = page.evaluate("""() => [...document.querySelectorAll('#top .bar > .brand, #top .nav > *')].map(e => Math.round(e.getBoundingClientRect().top))""")
+    check(len(set(tops[1:])) == 1 and tops[1] - tops[0] < 45, f"and on a phone it is two short rows (name, then menus on one line), not three ({tops})")
+    page.screenshot(path="/tmp/mobile/pwa-standalone-scrolled.png")
+    page.click("header .menu:not(.who-menu) > summary")
+    check(page.locator("header .menu[open] .menu-items").is_visible(), "its menus still open while scrolled down")
+    ctx.close()
+
     print("Laptop, officer")
     ctx = b.new_context(viewport={"width": 1280, "height": 900}, service_workers="block")
     page = ctx.new_page()

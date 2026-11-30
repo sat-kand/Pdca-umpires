@@ -83,6 +83,9 @@ function warm(ev) {
 // Staging and dev say so in the header, so test data is never mistaken for the real thing.
 const ENV_LABEL = { staging: 'Staging', dev: 'Dev' }[CONFIG.env] || '';
 registerServiceWorker();
+// The header's height, for the installed app where the header stays at the top (see style.css, display-mode: standalone).
+{ const top = document.getElementById('top');
+  if (top && 'ResizeObserver' in window) new ResizeObserver(() => document.documentElement.style.setProperty('--head-h', `${top.offsetHeight}px`)).observe(top); }
 // No signal: say so, since what is on screen is the last copy saved on this phone. The service worker reports when
 // a request could not reach the internet (phones at a ground often show signal but get no data).
 let swOffline = false;
