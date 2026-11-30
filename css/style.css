@@ -821,7 +821,8 @@ html.app input:not([type=checkbox]):not([type=radio]), html.app select, html.app
 html.app main.enter > * { animation: app-fade .2s ease-out; }
 html.app main.enter.deeper > * { animation: app-push .26s cubic-bezier(.2,.8,.2,1); }
 @keyframes app-fade { from { opacity: 0; } to { opacity: 1; } }
-@keyframes app-push { from { opacity: .4; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes app-push { from { opacity: 0; } to { opacity: 1; } }     /* no sideways slide: it widened the page for a moment and made the tab bar jump */
+html.app, html.app body { overflow-x: clip; }
 
 /* Loading: just the small native-style ring, after a moment (no placeholder bars). */
 html.app .loading { padding: 3rem 0; }
@@ -902,3 +903,12 @@ html.app, html.app body { overscroll-behavior-y: contain; }
 .ask-cancel { color: var(--ink); font-weight: 500; }
 @media (prefers-reduced-motion: reduce) { .ask-back, .ask-sheet { transition: none; } }
 body:has(.ask-back) #toasts { display: none !important; }
+
+/* A page changed elsewhere: offered, never forced. */
+.refresh-bar { position: fixed; left: .75rem; right: .75rem; bottom: calc(.75rem + env(safe-area-inset-bottom)); z-index: 60; display: flex; align-items: center; gap: .6rem; max-width: 30rem; margin: 0 auto;
+  background: #1c2a22; color: #fff; padding: .35rem .4rem .35rem 1rem; border-radius: 14px; box-shadow: 0 6px 24px rgba(0,0,0,.3); font-size: .95rem; }
+.refresh-bar span { flex: 1; }
+.refresh-bar button { font: inherit; border: 0; cursor: pointer; border-radius: 10px; min-height: 2.5rem; }
+.refresh-bar .refresh-go { background: #fff; color: var(--green); font-weight: 600; padding: 0 1rem; }
+.refresh-bar .refresh-x { background: none; color: #cfd8d2; width: 2.5rem; font-size: 1.4rem; line-height: 1; }
+html.app.has-tabs .refresh-bar { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + .6rem); }

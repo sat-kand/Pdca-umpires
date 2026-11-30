@@ -167,6 +167,22 @@ with sync_playwright() as p:
     check(page.evaluate("location.pathname").startswith("/admin/round/") and page.locator("main.busy").count() == 0 and page.locator("main .loading").count() == 0,
           "an Allocate board left open comes straight back when you return to the tab (no dimmed screen)")
     page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")
+    # Coming back to the app: nothing redraws; if another admin changed the data the person is offered a Refresh.
+    page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector("table.members")
+    page.evaluate("document.querySelector('table.members').__same = 'same'")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); page.wait_for_timeout(700)
+    check(page.evaluate("document.querySelector('table.members').__same") == "same" and page.locator(".refresh-bar").count() == 0,
+          "coming back to the app with nothing new leaves the page exactly as it was")
+    page.evaluate("""() => { const k = 'pdca-umpires-demo-v2'; const d = JSON.parse(localStorage.getItem(k)); const o = d.orgs.pdca;
+      const u = Object.values(o.umpires)[0]; u.name = 'Changed Elsewhere'; u.firstName = 'Changed'; u.lastName = 'Elsewhere'; localStorage.setItem(k, JSON.stringify(d)); }""")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); page.wait_for_selector(".refresh-bar", timeout=4000)
+    check(page.evaluate("document.querySelector('table.members').__same") == "same" and "Changed" not in page.inner_text("main"),
+          "if the data changed elsewhere the page stays as it is and a Refresh is offered")
+    page.tap(".refresh-go"); page.wait_for_selector("table.members:has-text('Changed')")
+    check(page.locator(".refresh-bar").count() == 0, "tapping Refresh brings in the change")
+    check(page.locator(".brand").count() == 1, "the logo is there")
+    page.tap(".brand"); page.wait_for_timeout(300)
+    check(page.evaluate("location.pathname") == "/admin/members", "tapping the logo in the app does not go to the home page")
     # Pull to refresh: one spinner, from under the top bar, and the page refreshes in place (no reload).
     page.evaluate("window.__same = 1; window.scrollTo(0, 0)")
     page.evaluate("""() => { const t = (type, y) => { const tt = new Touch({ identifier: 1, target: document.body, clientX: 190, clientY: y });

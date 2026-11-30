@@ -183,7 +183,7 @@ function drawHeader() {
       // Installed app on a phone: a back arrow on inner pages, and the page title once it scrolls away (see app-shell.js).
       isAppMode() && S.user && !isTopPage(routePath(), S.isAdmin) && backButton(routePath(), go, S.isAdmin),
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),
-      h('a', { class: 'brand', href: '/' }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName,
+      h('a', { class: 'brand', href: '/', onclick: e => { if (isAppMode()) { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); } } }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName,
         ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
       // Umpires: their appointments and their availability, two pages.
       !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'), link('/my', 'My Availability')),
@@ -220,16 +220,34 @@ function drawHeader() {
   document.documentElement.classList.toggle('has-tabs', !!bar);
 }
 
+
+// "New changes" bar: shown when a check made behind the scenes finds the page on screen is out of date.
+let refreshBar = null;
+function removeRefreshBar() { if (refreshBar) { refreshBar.remove(); refreshBar = null; } }
+function offerRefresh(path, view) {
+  removeRefreshBar();
+  refreshBar = h('div', { class: 'refresh-bar', role: 'status' },
+    h('span', {}, 'This page has changed.'),
+    h('button', { type: 'button', class: 'refresh-go', onclick: () => {
+      removeRefreshBar();
+      if (routePath() !== path) return;
+      const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y);
+    } }, 'Refresh'),
+    h('button', { type: 'button', class: 'refresh-x', 'aria-label': 'Dismiss', onclick: removeRefreshBar }, '\u00d7'));
+  document.body.append(refreshBar);
+}
+
 let typed = false;                                   // see busyHere in boot
 // Pages kept for coming back to: every page of the installed app except forms being filled in.
 const PAGE_KEEP = /^\/(?:admin(?:\/(?:members|availability|past|member\/[^/]+|round\/[^/]+(?:\/(?:availability|report))?))?|my|appointments|profile|more)$/;
-const SWAP_IF_CHANGED = /^\/(?:admin\/round\/|admin\/availability|admin$|appointments|my$)/;      // live pages: updated on screen if the data really changed
 const pages = new Map();
 async function render(quiet) {
   if (!S.store) return;
-  typed = false;
-  const id = ++renderId;
-  drawHeader();
+  const bg = quiet === 'bg';                         // checking for changes behind the scenes: nothing on screen is touched
+  if (!bg) typed = false;
+  const id = bg ? renderId : ++renderId;
+  if (!bg) removeRefreshBar();
+  if (!bg) drawHeader();
   const path = routePath();
   const join = /^\/join\/([^/]+)$/.exec(path);          // the link an association sends its umpires
   const joinId = join && decodeURIComponent(join[1]);
@@ -242,14 +260,14 @@ async function render(quiet) {
     if (!own || own.u) { await chooseOrg(joinId); return; }       // an admin with no membership of their own still joins like anyone else
   }
   if (S.user && S.org && S.isAdmin && path === '/') { go('/admin'); return; }
-  shownPath = null;
+  if (!bg) shownPath = null;
   // A member's page (and a person's own profile) is slow to build, so the last copy is shown at once when you come back
   // to it (another tab and back, say), then brought up to date behind the scenes. Nothing is kept once anything is saved.
   const keepKey = isAppMode() && S.user && S.org && typeof S.store.dataVersion === 'number' && PAGE_KEEP.test(path) ? `${S.user.email}|${S.org.id}|${path}` : null;
   const startVer = S.store.dataVersion;
   const kept = keepKey && pages.get(keepKey);
-  let background = false;
-  if (kept && Date.now() - kept.at < 10 * 60000 && kept.ver === startVer && quiet !== true) {
+  let background = bg;
+  if (kept && !bg && Date.now() - kept.at < 10 * 60000 && kept.ver === startVer && quiet !== true) {
     const wasFresh = main.dataset.path !== path;
     setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path;
     if (wasFresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
@@ -295,13 +313,10 @@ async function render(quiet) {
     if (pages.size > 20) pages.delete(pages.keys().next().value);
   } else if (keepKey) pages.delete(keepKey);
   if (background) {
-    // The copy on screen stays as it is. On the live pages (the board, availability) it is replaced, but only if the
-    // data really changed and nothing is being typed; everywhere else the fresh copy waits for the next visit.
-    const a = document.activeElement;
-    if (SWAP_IF_CHANGED.test(path) && view instanceof Node && kept.view.outerHTML !== view.outerHTML && !typed && main.dataset.path === path
-      && !(a && main.contains(a) && a.matches('input, textarea, select')) && !document.querySelector('dialog[open], .ask-back')) {
-      const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y);
-    }
+    // The page on screen is never redrawn behind the person's back. If the data has really changed they are offered a
+    // Refresh to tap when they are ready.
+    const cur = main.firstElementChild;
+    if (view instanceof Node && !(view.matches && view.matches('.notice')) && main.dataset.path === path && cur && cur.outerHTML !== view.outerHTML) offerRefresh(path, view);
     return;
   }
   setChildren(main, view);
@@ -366,7 +381,7 @@ async function boot() {
   main.addEventListener('input', e => { if (e.target.matches('textarea, input:not([type=checkbox]):not([type=radio]), input[type=file]')) typed = true; }, true);
   main.addEventListener('change', e => { if (e.target.matches('input[type=file]')) typed = true; }, true);
   const busyHere = () => typed || !!document.querySelector('dialog[open]');
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && LIVE.test(routePath()) && !busyHere()) render(true); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.user && S.org && !busyHere()) render(LIVE.test(routePath()) && !isAppMode() ? true : 'bg'); });
   try { await S.store.completeLink(async () => prompt('To finish signing in, please type the email address the link was sent to:')); }
   catch (e) { if (e && e.signInLink) S.linkProblem = e.message; else toast('Sign-in problem: ' + (e.message || e), 'err'); }
   // If starting takes far too long (a network that never answers, say), say so instead of showing "Starting..." for ever.
