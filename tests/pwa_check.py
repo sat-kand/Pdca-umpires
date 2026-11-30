@@ -135,7 +135,7 @@ with sync_playwright() as p:
     page.click("button:has-text('Load sample data')"); page.wait_for_selector(".tile-round")
     check(page.evaluate("document.documentElement.classList.contains('app')"), "?app=1 previews the app on a phone")
     tabs = [x.strip() for x in page.locator(".tabbar .tab-label").all_inner_texts()]
-    check(tabs == ["Allocate", "Availability", "Members", "More"] and page.locator(".tabbar .tab.on .tab-label").inner_text() == "Allocate",
+    check(tabs == ["Allocate", "Availabilities", "Members", "More"] and page.locator(".tabbar .tab.on .tab-label").inner_text() == "Allocate",
           f"an officer gets four tabs, Allocate highlighted ({tabs})")
     check(page.locator("#top .nav").is_hidden() and page.locator("#top .bar").bounding_box()["height"] < 60, "the top bar is one slim row, without the website's menu")
     page.mouse.wheel(0, 500); page.wait_for_timeout(400)
@@ -147,6 +147,18 @@ with sync_playwright() as p:
     check(page.locator(".app-back").is_visible() and page.locator(".back-btn").is_hidden(), "a member's page has the back arrow (and not the website's Back button)")
     page.tap(".app-back"); page.wait_for_selector("table.members")
     check(page.evaluate("location.pathname") == "/admin/members", "the back arrow goes back to Members")
+    # Each tab remembers where it was left; tapping the tab you are on goes to its home.
+    page.tap("table.members tbody tr >> nth=0"); page.wait_for_selector(".member-profile")
+    page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")
+    page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector(".member-profile")
+    check(page.evaluate("location.pathname").startswith("/admin/member/"), "coming back to the Members tab returns to the member's page it was left on")
+    page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector("table.members")
+    check(page.evaluate("location.pathname") == "/admin/members", "tapping the tab you are on goes back to that tab's home")
+    page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")
+    page.tap(".tile-round >> nth=0"); page.wait_for_selector(".board, .alloc-board")
+    page.goto(BASE + page.evaluate("location.pathname") + "/availability"); page.wait_for_selector(".app-back")
+    page.tap(".app-back"); page.wait_for_selector(".tile-round")
+    check(page.evaluate("location.pathname") == "/admin", "back from a round's Availability goes to Allocate, the tab's home")
     page.tap(".tabbar a[href='/more']"); page.wait_for_selector(".more-page")
     rows = [x.strip() for x in page.locator(".more-page .list-row .list-label").all_inner_texts()]
     check(any(r.startswith("Settings") for r in rows) and any(r.startswith("Past Allocations") for r in rows) and any(r.startswith("Sign Out") for r in rows)

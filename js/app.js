@@ -1,6 +1,6 @@
 import { registerServiceWorker, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
-import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, viewMore, accountList } from './app-shell.js';
+import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, rememberTab, viewMore, accountList } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { h, setChildren, spinner, toast, navigate, routePath } from './ui.js';
@@ -207,7 +207,7 @@ function drawHeader() {
   header.classList.toggle('officer', !!S.isAdmin);
   // The bottom tab bar (only shown in the installed app on a phone).
   const old = document.getElementById('tabbar');
-  const bar = isAppMode() && S.user && S.org && (S.isAdmin || S.umpire) && tabBar({ path: routePath(), isAdmin: S.isAdmin, pending: S.pending });
+  const bar = isAppMode() && S.user && S.org && (S.isAdmin || S.umpire) && tabBar({ path: routePath(), isAdmin: S.isAdmin, pending: S.pending, go });
   if (bar) { if (old) old.replaceWith(bar); else document.body.append(bar); } else if (old) old.remove();
   document.documentElement.classList.toggle('has-tabs', !!bar);
 }
@@ -266,6 +266,7 @@ async function render(quiet) {
   setChildren(main, view);
   main.dataset.path = path;
   if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
+  if (isAppMode() && S.user && !(view instanceof Node && view.matches && view.matches('.notice.warn'))) rememberTab(routePath(), S.isAdmin);
   afterRender(main, header);
   restoreScroll(path);
 }

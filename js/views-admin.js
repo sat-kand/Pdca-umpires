@@ -1376,7 +1376,8 @@ export async function viewUmpires(ctx) {
             h('td', { class: 'm-first' }, h('a', { class: 'member-link', href: `/admin/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${u.name}, open profile` }, nameParts(u).firstName || u.name)),
             h('td', { class: 'm-last' }, nameParts(u).lastName ? h('span', { class: 'm-name' }, nameParts(u).lastName) : ''),
             h('td', {}, umpiringCell(u)),
-            h('td', {}, membershipCell(u)),
+            h('td', { class: 'm-mship' }, membershipCell(u),                                    // on a phone the type sits beside it, as a second pill
+              ['member', 'suspended'].includes(membershipOf(u)) && u.membership && h('span', { class: 'm-type-inline', 'aria-hidden': 'true' }, u.membership)),
             h('td', {}, ['member', 'suspended'].includes(membershipOf(u)) ? membershipTypeCell(u) : ''),
             h('td', { class: 'm-go', 'aria-hidden': 'true' }, '\u203a')); }))))
           : h('p', { class: 'muted' }, members.length ? 'No one matches.' : 'No members yet. Add them one by one, bulk upload your membership list below, or send people the link from Settings so they can apply.')),

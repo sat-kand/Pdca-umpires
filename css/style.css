@@ -352,7 +352,9 @@ a.member-link:hover { text-decoration-color: currentColor; }
   table.members td:nth-child(n+4) { grid-column: 1 / -1; }
   /* No headings on a phone: Membership and its type are pills with their values only. */
   table.members td:nth-child(n+4) { justify-self: start; }
-  table.members td:nth-child(5):empty, table.members td:nth-child(5):has(.no-type) { display: none; }
+  table.members td:nth-child(4) { grid-column: 1 / -1; display: flex !important; flex-wrap: wrap; gap: .35rem; align-items: center; }
+  table.members td:nth-child(5) { display: none !important; }
+  table.members td .m-type-inline { display: inline-block; font-size: .8rem; padding: .1rem .65rem; border-radius: 999px; background: #eef2ef; border: 1px solid var(--line); color: var(--ink); }
   table.members td .member-type { display: inline-block; font-size: .8rem; padding: .1rem .65rem; border-radius: 999px; background: #eef2ef; border: 1px solid var(--line); color: var(--ink); }
 
   /* Membership types: the name on its own line, fee and Remove under it. */
@@ -649,6 +651,7 @@ main.enter > * { animation: page-in .18s ease-out; }
 .col-pop .pop-foot { display: flex; justify-content: flex-end; gap: .4rem; border-top: 1px solid var(--line); margin-top: .3rem; padding-top: .35rem; }
 .member-count { font-size: .85rem; color: var(--muted, #5b6b63); white-space: nowrap; } .member-count .link { font-size: .85rem; }
 /* Members: one name per row. The row is the link: it highlights as one, names turn green together, and a chevron ends it. */
+table.members .m-type-inline { display: none; }
 table.members tr.m-row { cursor: pointer; }
 table.members tr.m-row:hover td { background: #f4f8f5; }
 table.members a.member-link, table.members .m-name { color: var(--ink); font-weight: 600; text-decoration: none; }

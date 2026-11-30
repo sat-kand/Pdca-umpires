@@ -66,7 +66,7 @@ export const isTopPage = (path, isAdmin) => !!(isAdmin ? TOP_ADMIN : TOP_UMPIRE)
 // Where Back goes when there is nothing to go back to (the app was opened straight onto an inner page).
 export function parentOf(path, isAdmin) {
   if (/^\/admin\/member\//.test(path)) return '/admin/members';
-  if (/^\/admin\/round\/[^/]+\/(availability|report)$/.test(path)) return path.replace(/\/(availability|report)$/, '');
+  if (/^\/admin\/round\//.test(path)) return '/admin';              // a round's board, its Availability and its Report: back to Allocate
   if (/^\/admin\/settings\/./.test(path)) return '/admin/settings';
   if (/^\/admin\/(settings|past)$/.test(path) || (['/my', '/profile', '/appointments'].includes(path) && isAdmin)) return '/more';
   if (/^\/admin\//.test(path)) return '/admin';
@@ -74,24 +74,36 @@ export function parentOf(path, isAdmin) {
   return '/';
 }
 
-export function tabBar({ path, isAdmin, pending }) {
-  const on = re => re.test(path);
-  const tab = (href, label, icon, active, badge) => h('a', { href, class: 'tab' + (active ? ' on' : ''), 'aria-current': active ? 'page' : null },
+// Each tab remembers the page it was left on; tapping the tab you are already on goes back to its home.
+const lastIn = new Map();
+const tabsFor = isAdmin => isAdmin
+  ? [['/admin', /^\/admin(\/round\/|\/past$|$)/], ['/admin/availability', /^\/admin\/availability$/], ['/admin/members', /^\/admin\/(members|umpires|member\/)/],
+    ['/more', /^\/(more|admin\/settings|admin\/past|my|profile|appointments)(\/|$)/]]
+  : [['/appointments', /^\/appointments$/], ['/my', /^\/(my)?$/], ['/profile', /^\/profile/]];
+export function rememberTab(path, isAdmin) {
+  const t = tabsFor(isAdmin).find(([, re]) => re.test(path));
+  if (t) lastIn.set(t[0], path + location.search);
+}
+
+export function tabBar({ path, isAdmin, pending, go }) {
+  const tab = (href, label, icon, active, badge) => h('a', { href, class: 'tab' + (active ? ' on' : ''), 'aria-current': active ? 'page' : null,
+      onclick: e => { e.preventDefault(); if (active && path === href) scrollTo({ top: 0, behavior: 'smooth' }); else go(active ? href : (lastIn.get(href) || href)); } },
     h('span', { class: 'tab-icon' }, icon(), badge > 0 && h('span', { class: 'tab-badge', 'aria-label': `${badge} waiting` }, badge > 9 ? '9+' : badge)), h('span', { class: 'tab-label' }, label));
+  const on = href => tabsFor(isAdmin).find(([h0]) => h0 === href)[1].test(path);
   const tabs = isAdmin
-    ? [tab('/admin', 'Allocate', ICONS.allocate, on(/^\/admin(\/round\/|\/past$|$)/)),
-      tab('/admin/availability', 'Availabilities', ICONS.availability, on(/^\/admin\/availability$/)),
-      tab('/admin/members', 'Members', ICONS.members, on(/^\/admin\/(members|umpires|member\/)/), pending),
-      tab('/more', 'More', ICONS.more, on(/^\/(more|admin\/settings|admin\/past|my|profile|appointments)(\/|$)/))]
-    : [tab('/appointments', 'Appointments', ICONS.allocate, on(/^\/appointments$/)),
-      tab('/my', 'Availability', ICONS.availability, on(/^\/(my)?$/)),
-      tab('/profile', 'Profile', ICONS.profile, on(/^\/profile/))];
+    ? [tab('/admin', 'Allocate', ICONS.allocate, on('/admin')),
+      tab('/admin/availability', 'Availabilities', ICONS.availability, on('/admin/availability')),
+      tab('/admin/members', 'Members', ICONS.members, on('/admin/members'), pending),
+      tab('/more', 'More', ICONS.more, on('/more'))]
+    : [tab('/appointments', 'Appointments', ICONS.allocate, on('/appointments')),
+      tab('/my', 'Availability', ICONS.availability, on('/my')),
+      tab('/profile', 'Profile', ICONS.profile, on('/profile'))];
   return h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'Main' }, ...tabs);
 }
 
 export function backButton(path, go, isAdmin) {
   return h('button', { type: 'button', class: 'app-back', 'aria-label': 'Back', onclick: () => {
-    if (history.state && history.state.inApp) history.back(); else go(parentOf(path, isAdmin));
+    go(parentOf(path, isAdmin));                       // always up to the page above, never into another tab's history
   } }, ICONS.back());
 }
 
