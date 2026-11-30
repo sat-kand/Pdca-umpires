@@ -1,7 +1,7 @@
 // Screens about associations: choosing one, creating one, and its settings.
 // Every association has its own umpires, officers, fixtures and allocations.
 
-import { h, toast, busy, copyText, setChildren, todayLocal } from './ui.js';
+import { h, toast, busy, copyText, setChildren, todayLocal, ask } from './ui.js';
 import { syncFixtures } from './rounds.js';
 import { fixtureApi, fetchSeasons, fetchCompetitions } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
@@ -227,8 +227,8 @@ export async function viewOrgSettings(ctx, section) {
     // Groups named from the competitions themselves, each grade in its competition's group.
     // Groups named after the PlayHQ competitions, each grade in its competition's group. Which grades need
     // umpires is left exactly as it is.
-    const useSuggestions = () => {
-      if (!confirm('Put every grade back in the group of its PlayHQ competition? Grades you moved go back, and groups left empty are removed. Which grades need umpires stays as it is. Nothing changes until you tap Save.')) return;
+    const useSuggestions = async () => {
+      if (!await ask('Put every grade back in the group of its PlayHQ competition? Grades you moved go back, and groups left empty are removed. Which grades need umpires stays as it is. Nothing changes until you tap Save.', { ok: 'Use PlayHQ Groups' })) return;
       const sug = suggestGroups([...new Set(seen.values())].filter(Boolean), org.name || '',
         ui.groups);
       if (!sug.groups.length) return;
@@ -438,7 +438,7 @@ export async function viewOrgSettings(ctx, section) {
           h('p', { class: 'muted small' }, 'Admins can use every page of the association, including this one.'),
           h('ul', { class: 'plain officers' }, admins.map(e => h('li', { class: 'row-between' }, h('span', {}, e),
             e === S.user.email ? h('span', { class: 'muted' }, 'you')
-              : h('button', { class: 'link', type: 'button', onclick: async () => { if (!confirm(`Remove ${e} as an admin?`)) return; await store.removeAdmin(e); await draw(); } }, 'Remove')))),
+              : h('button', { class: 'link', type: 'button', onclick: async () => { if (!await ask(`Remove ${e} as an admin?`, { ok: 'Remove', danger: true })) return; await store.removeAdmin(e); await draw(); } }, 'Remove')))),
           h('form', { class: 'inline-form', onsubmit: busy(addBtn, async e => {
             e.preventDefault();
             const email = emailKey(add.value);

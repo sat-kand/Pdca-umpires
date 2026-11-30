@@ -183,8 +183,14 @@ with sync_playwright() as p:
     page.tap(".app-back"); page.wait_for_selector(".more-page")
     check(page.evaluate("location.pathname") == "/more", "back arrows go Section, then Settings, then More")
     # An umpire in the app: Appointments (where they land), Availability, Profile.
-    page.once("dialog", lambda d: d.accept())
+    dialogs = []; page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
     page.tap(".tabbar a[href='/more']"); page.wait_for_selector(".more-page"); page.tap(".list-row:has-text('Sign Out')")
+    page.wait_for_selector(".ask-sheet")
+    check(not dialogs and page.locator(".ask-sheet .ask-ok.danger").inner_text() == "Sign Out" and page.locator(".ask-sheet .ask-cancel").count() == 1,
+          "confirmations in the app are a native-style sheet (Sign Out in red, Cancel), not the browser's dialog")
+    page.tap(".ask-cancel"); page.wait_for_selector(".ask-back", state="detached")
+    check(page.locator(".more-page").count() == 1, "Cancel leaves you where you were")
+    page.tap(".list-row:has-text('Sign Out')"); page.wait_for_selector(".ask-sheet"); page.tap(".ask-ok")
     page.wait_for_selector("#login-email"); page.fill("#login-email", "umpire1@demo.test"); page.click("button:has-text('Sign in')")
     page.wait_for_selector(".tabbar")
     utabs = [x.strip() for x in page.locator(".tabbar .tab-label").all_inner_texts()]

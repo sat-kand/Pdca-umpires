@@ -2,7 +2,7 @@
 
 import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
-import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed } from './player-umpire.js';
 import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, allocFor, publishedAllocFor, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, groupNeedsUmpires, needsUmpires, membershipOf, joinSettings } from './logic.js';
@@ -287,7 +287,7 @@ export async function viewMy(ctx, mode = 'availability') {
   async function decline(g, d, btn) {
     if (!season) { toast('The season dates are not set up yet. Please tell your association.', 'err'); return; }
     const key = availKey(compKeyOf(g), d.date);
-    if (!confirm(`Tell the association you can't umpire ${gradeShort(g.grade)} on ${fmtDay(d.date)}?\n\nYou will be marked "Not available" for that day and taken off the game.`)) return;
+    if (!await ask(`Tell the association you can't umpire ${gradeShort(g.grade)} on ${fmtDay(d.date)}?\n\nYou will be marked "Not available" for that day and taken off the game.`, { ok: 'Can\'t Umpire', danger: true })) return;
     btn.disabled = true;
     const before = savedDays;
     const next = { ...savedDays, [key]: 'no' };
@@ -815,7 +815,7 @@ async function addOrgAppointments({ host, sv, org, groups, umpire, today, season
           h('div', { class: 'appt-date' }, h('strong', {}, fmtDay(d.date)), d.time && h('span', { class: 'muted' }, d.time), g.days.length > 1 && h('span', { class: 'chip' }, `Day ${d.day}`)),
           h('div', { class: 'appt-action' }, btn));
         btn.onclick = async () => {
-          if (!confirm(`Tell ${org.name} you can't umpire ${gradeShort(g.grade)} on ${fmtDay(d.date)}?\n\nYou will be marked "Not available" for that day and taken off the game.`)) return;
+          if (!await ask(`Tell ${org.name} you can't umpire ${gradeShort(g.grade)} on ${fmtDay(d.date)}?\n\nYou will be marked "Not available" for that day and taken off the game.`, { ok: 'Can\'t Umpire', danger: true })) return;
           btn.disabled = true;
           const key = availKey(k, d.date), before = getSaved(), next = { ...before, [key]: 'no' };
           const declined = [...declinedNow().filter(x => !(x.gameId === g.id && x.date === d.date)), { roundId: r.id, gameId: g.id, comp: k, date: d.date, at: new Date().toISOString() }];

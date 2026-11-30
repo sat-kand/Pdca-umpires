@@ -5,7 +5,7 @@
 // already on their profile is filled in), and the request waits for its officers to approve it. An association
 // can instead say membership is not needed to umpire: then they can give availability as soon as they ask.
 
-import { h, NAME_RULE, providerInput, toast, busy, routePath } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, busy, routePath, ask } from './ui.js';
 import { membershipOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
 
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
@@ -27,7 +27,7 @@ export function standingChip(st, org) {
 export function cancelButton(ctx, org) {
   const b = h('button', { class: 'link', type: 'button' }, 'Cancel request');
   b.onclick = busy(b, async () => {
-    if (!confirm(`Cancel your request to join ${org.name}?`)) return;
+    if (!await ask(`Cancel your request to join ${org.name}?`, { ok: 'Cancel Request', danger: true })) return;
     await ctx.store.cancelJoin(org.id, ctx.S.user.email);
     toast('Request cancelled', 'ok');
     await ctx.refreshUser();

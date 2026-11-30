@@ -884,3 +884,20 @@ html.app .settings-chev { color: #b3bcb7; font-size: 1.4rem; }
 
 .list-row.static { cursor: default; } .list-row.static:active { background: none; }
 html.app .app-account { margin-top: 1.6rem; }
+
+/* Installed app: no browser pull-to-refresh of its own (ours refreshes in place), and no bounce chaining. */
+html.app, html.app body { overscroll-behavior-y: contain; }
+
+/* Confirmations in the installed app: a sheet from the bottom, like a native one. */
+.ask-back { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,0); display: flex; align-items: flex-end; justify-content: center; transition: background .18s ease; }
+.ask-back.in { background: rgba(0,0,0,.4); }
+.ask-sheet { width: 100%; max-width: 30rem; margin: 0 .6rem calc(.6rem + env(safe-area-inset-bottom)); display: grid; gap: .5rem; transform: translateY(110%); transition: transform .24s cubic-bezier(.2,.8,.2,1); }
+.ask-back.in .ask-sheet { transform: none; }
+.ask-text { background: rgba(255,255,255,.98); border-radius: 16px; padding: 1.1rem 1.2rem; text-align: center; }
+.ask-text p { margin: 0 0 .5rem; font-size: 1rem; line-height: 1.4; } .ask-text p:last-child { margin-bottom: 0; }
+.ask-text p.muted { font-size: .88rem; } .ask-text strong { display: block; margin-bottom: .35rem; font-size: 1.05rem; }
+.ask-btn { font: inherit; font-size: 1.05rem; min-height: 3.25rem; border: 0; border-radius: 16px; background: #fff; color: var(--green); font-weight: 600; cursor: pointer; }
+.ask-btn.danger { color: #c62828; } .ask-btn:active { filter: brightness(.94); }
+.ask-cancel { color: var(--ink); font-weight: 500; }
+@media (prefers-reduced-motion: reduce) { .ask-back, .ask-sheet { transition: none; } }
+body:has(.ask-back) #toasts { display: none !important; }

@@ -3,7 +3,7 @@ import { applyOrg } from './org-setup.js';
 import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, rememberTab, viewMore, accountList } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
-import { h, setChildren, spinner, toast, navigate, routePath } from './ui.js';
+import { h, setChildren, spinner, toast, navigate, routePath, ask } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
@@ -135,7 +135,7 @@ async function landsOnAppointments() {
   if (yes) S.landing = true;
   return yes;
 }
-const appSignOut = async () => { if (!confirm('Sign out of Third Umpire?')) return; clearOfflineData(); await S.store.signOut(); await loadUser(null); navigate('/'); };
+const appSignOut = async () => { if (!await ask('Sign out of Third Umpire?', { ok: 'Sign Out', danger: true })) return; clearOfflineData(); await S.store.signOut(); await loadUser(null); navigate('/'); };
 const ROUTES = [
   // Where they land: My Appointments once they are an approved member somewhere and have submitted availability
   // at least once; until then My Availability (joining, waiting for approval, or their first availability to give).
@@ -178,7 +178,7 @@ function drawHeader() {
         const b = ev.currentTarget; b.disabled = true; b.textContent = 'Loading sample data…';
         try { const r = await seedDemo(S.store); toast(`Loaded sample umpires and made-up fixtures (${r.games} games)`, 'ok'); } finally { if (S.user) await loadUser(S.user); render(); }
       } }, 'Load sample data'), ' · ',
-      h('button', { class: 'link', type: 'button', onclick: () => { if (confirm('Erase all demo data in this browser?')) { localStorage.removeItem(ORG_KEY); S.store.demoReset(); navigate('/'); } } }, 'Reset')),
+      h('button', { class: 'link', type: 'button', onclick: async () => { if (await ask('Erase all demo data in this browser?', { ok: 'Erase', danger: true })) { localStorage.removeItem(ORG_KEY); S.store.demoReset(); navigate('/'); } } }, 'Reset')),
     h('div', { class: 'bar' },
       // Installed app on a phone: a back arrow on inner pages, and the page title once it scrolls away (see app-shell.js).
       isAppMode() && S.user && !isTopPage(routePath(), S.isAdmin) && backButton(routePath(), go, S.isAdmin),
@@ -292,14 +292,7 @@ async function render(quiet) {
     pages.set(keepKey, { view, at: Date.now(), ver: startVer });
     if (pages.size > 20) pages.delete(pages.keys().next().value);
   } else if (keepKey) pages.delete(keepKey);
-  if (background) {
-    // Already on screen: swap in the fresh copy only if nothing is being typed and the page is the one they are on.
-    const a = document.activeElement;
-    if (typed || (a && main.contains(a) && a.matches('input, textarea, select')) || main.dataset.path !== path || !(view instanceof Node)) return;
-    if (kept && kept.view.outerHTML === view.outerHTML) return;                // nothing new: leave the page as it is
-    const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y);
-    return;
-  }
+  if (background) return;       // the copy on screen stays exactly as it is (no redraw); the fresh one is kept for next time
   setChildren(main, view);
   main.dataset.path = path;
   if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }

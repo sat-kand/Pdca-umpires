@@ -4,7 +4,7 @@
 // except one card: memberships with other associations. That card shows only the membership itself
 // (association, type, active or not, since when), never another association's availability or games.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask } from './ui.js';
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, isActiveUmpire, joinSettings } from './logic.js';
 import { feeFor, money, membershipTypes } from './views-org.js';
 import { myAssociationsList } from './views-join.js';
@@ -260,7 +260,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     const name = u.name || u.email;
     const btn = h('button', { class: 'btn danger', type: 'button', disabled: onGames > 0 }, 'Delete member');
     btn.onclick = busy(btn, async () => {
-      if (!confirm(`Delete ${name} from ${store.org.name || 'this association'}? They come off your Members list and can no longer give availability here. This cannot be undone, but you can add them again later.`)) return;
+      if (!await ask(`Delete ${name} from ${store.org.name || 'this association'}? They come off your Members list and can no longer give availability here. This cannot be undone, but you can add them again later.`, { ok: 'Delete Member', danger: true })) return;
       try { await store.deleteUmpire(u.email); }
       catch (e) { console.error(e); toast(`Could not delete ${name} (${e.message || e})`, 'err'); return; }
       toast(`${name} deleted from ${store.org.name || 'the association'}`, 'ok');

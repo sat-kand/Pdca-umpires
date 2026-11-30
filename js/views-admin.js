@@ -1,6 +1,6 @@
 // Screens for the appointments officer.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate, ask } from './ui.js';
 import {
   fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
@@ -472,7 +472,7 @@ export async function viewBoard(ctx, rid) {
     const alloc = structuredClone(g.alloc || {});
     if (want < 2) {
       const named = g.days.map(d => (alloc[d.date] || [])[1]).filter(Boolean);
-      if (named.length && !confirm(`Take ${named[0].n} off as 2nd umpire${g.days.length > 1 ? ' (all days)' : ''}?`)) return;
+      if (named.length && !await ask(`Take ${named[0].n} off as 2nd umpire${g.days.length > 1 ? ' (all days)' : ''}?`, { ok: 'Take Off', danger: true })) return;
       for (const d of g.days) if (alloc[d.date]) alloc[d.date] = alloc[d.date].slice(0, 1);
     }
     await writeGame(g, { slots: want, alloc });
@@ -521,7 +521,7 @@ export async function viewBoard(ctx, rid) {
     });
     const unpublishBtn = h('button', { class: 'link', type: 'button' }, 'Unpublish');
     unpublishBtn.onclick = guard(async () => {
-      if (!confirm('Hide these allocations from umpires again?')) return;
+      if (!await ask('Hide these allocations from umpires again?', { ok: 'Unpublish', danger: true })) return;
       Object.assign(B.round, { published: false });
       await store.saveRound({ id: rid, published: false });
       toast('Unpublished: umpires can no longer see this round');
@@ -530,7 +530,7 @@ export async function viewBoard(ctx, rid) {
 
     const toggle = (label, field, hint, confirmFn) => {
       const cb = h('input', { type: 'checkbox', checked: !!B.round[field], onchange: guard(async () => {
-        if (cb.checked && confirmFn && !confirm(confirmFn())) { cb.checked = false; return; }
+        if (cb.checked && confirmFn && !await ask(confirmFn())) { cb.checked = false; return; }
         B.round[field] = cb.checked; await store.saveRound({ id: rid, [field]: cb.checked });
         toast(`${label}: ${cb.checked ? 'on' : 'off'}`);
       }) });
@@ -867,7 +867,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
   importBtn.onclick = busy(importBtn, async () => {
     if (!plan) preview();
     if (!plan || plan.error) return;
-    if (!confirm(`Import availability for ${plan.people.length} people into ${compLabel(comp())}? Existing answers for these dates are replaced.`)) return;
+    if (!await ask(`Import availability for ${plan.people.length} people into ${compLabel(comp())}? Existing answers for these dates are replaced.`, { ok: 'Import' })) return;
     try {
       const res = await applyImport(store, plan, { comp: comp(), season, addStrangers: addNew.checked, newPid });
       toast(`${res.saved} imported${res.added ? `, ${res.added} added as non-members` : ''}${res.skipped ? `, ${res.skipped} skipped` : ''}${res.noEmail ? ` (${res.noEmail} had no email address)` : ''}`, res.skipped ? 'warn' : 'ok');

@@ -102,3 +102,24 @@ export function providerInput(value = '', attrs = {}) {
   wrap.value = value;
   return wrap;
 }
+
+// A confirmation. In the website: the browser's own. In the installed app: a sheet from the bottom, like a native one
+// (iPhone action sheet, Android dialog): the question, a clear action button (red when it removes something) and Cancel.
+export function ask(message, { ok = 'OK', danger = false, title = '' } = {}) {
+  if (!document.documentElement.classList.contains('app')) return Promise.resolve(window.confirm(message));
+  return new Promise(resolve => {
+    const prev = document.activeElement;
+    const done = v => { back.classList.remove('in'); setTimeout(() => back.remove(), 180); document.removeEventListener('keydown', onKey); if (prev && prev.focus) try { prev.focus({ preventScroll: true }); } catch { /* gone */ } resolve(v); };
+    const onKey = e => { if (e.key === 'Escape') done(false); };
+    const [first, ...rest] = String(message).split('\n\n');
+    const okBtn = h('button', { type: 'button', class: 'ask-btn ask-ok' + (danger ? ' danger' : ''), onclick: () => done(true) }, ok);
+    const back = h('div', { class: 'ask-back', onclick: e => { if (e.target === back) done(false); } },
+      h('div', { class: 'ask-sheet', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title || first },
+        h('div', { class: 'ask-text' }, title ? h('strong', {}, title) : null, h('p', {}, first), ...rest.map(t => h('p', { class: 'muted' }, t))),
+        okBtn,
+        h('button', { type: 'button', class: 'ask-btn ask-cancel', onclick: () => done(false) }, 'Cancel')));
+    document.body.append(back);
+    document.addEventListener('keydown', onKey);
+    requestAnimationFrame(() => { back.classList.add('in'); okBtn.focus({ preventScroll: true }); });
+  });
+}
