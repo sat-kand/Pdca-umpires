@@ -735,3 +735,103 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
 /* Staging and dev: a label beside the app name in the header. */
 .env-chip { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: .15rem .45rem; border-radius: 6px; background: #fff; line-height: 1.2; }
 .env-chip.env-staging { color: #b4500f; } .env-chip.env-dev { color: #5b2a9e; }
+
+/* ======================================================================================================
+   App mode: the installed app on a phone (html.app, set by app-shell.js). Feels like a native app;
+   the website and its colours are unchanged.
+   ====================================================================================================== */
+.app-title, .app-back, .tabbar { display: none; }
+html.app { -webkit-tap-highlight-color: transparent; touch-action: manipulation; --tab-h: 3.6rem; }
+html.app body { overscroll-behavior-y: contain; -webkit-text-size-adjust: 100%; }
+html.app.has-tabs body { padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); }
+
+/* Top bar: one slim row. Inner pages get a back arrow; the page title appears in it once the big title scrolls away. */
+html.app #top { position: sticky; top: 0; z-index: 45; padding-top: env(safe-area-inset-top); box-shadow: 0 1px 0 rgba(0,0,0,.08); }
+html.app #top .bar { flex-wrap: nowrap; min-height: 3.1rem; padding: .25rem .5rem .25rem .85rem; gap: .4rem; }
+html.app #top .nav { display: none; }
+html.app #top .brand { font-size: 1.02rem; gap: .45rem; } html.app #top .brand-logo { width: 26px; height: 26px; }
+html.app #top.inner .brand { display: none; }
+html.app #top .app-back { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; margin-left: -.5rem; border: 0; background: none; color: #fff; border-radius: 50%; flex: none; }
+html.app #top .app-back:active { background: rgba(255,255,255,.18); }
+html.app #top .app-title { display: block; flex: 1; min-width: 0; color: #fff; font-weight: 700; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  opacity: 0; transform: translateY(4px); transition: opacity .18s, transform .18s; order: 1; }
+html.app #top .brand { order: 0; } html.app #top .who { order: 2; margin-left: auto; }
+html.app #top.titled .app-title { opacity: 1; transform: none; }
+html.app #top:not(.inner).titled .brand { display: none; }
+html.app #top .who-label { display: none; }
+html.app .demo-banner { font-size: .78rem; padding: .25rem .8rem; }
+
+/* Big page titles, as on iOS and Android; they slide under the top bar as you scroll. */
+html.app main h1 { font-size: 1.85rem; letter-spacing: -.01em; margin: .3rem 0 .8rem; }
+
+/* Bottom tab bar. */
+html.app .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 46;
+  border-top: 1px solid rgba(0,0,0,.08); padding-bottom: env(safe-area-inset-bottom); height: calc(var(--tab-h) + env(safe-area-inset-bottom)); box-sizing: border-box; }
+/* The frosted background is its own layer: a blur on the bar itself would trap the More sheet inside it. */
+html.app .tabbar::before { content: ""; position: absolute; inset: 0; z-index: -1; background: rgba(255,255,255,.94); -webkit-backdrop-filter: saturate(180%) blur(16px); backdrop-filter: saturate(180%) blur(16px); }
+html.app .tabbar > .tab, html.app .tabbar > details { flex: 1; min-width: 0; }
+html.app .tabbar summary::after { content: none; }
+html.app .back-btn { display: none; }
+html.app table.members td.m-first { padding-right: 0; } html.app table.members td.m-last { padding-left: 0; }
+html.app .tabbar .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; height: var(--tab-h); color: #6b7770; text-decoration: none;
+  font-size: .7rem; font-weight: 600; letter-spacing: .01em; list-style: none; cursor: pointer; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+html.app .tabbar summary.tab::-webkit-details-marker { display: none; }
+html.app .tabbar .tab-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 3.6rem; height: 1.95rem; border-radius: 999px; transition: background-color .2s; }
+html.app .tabbar .tab.on { color: var(--green); } html.app .tabbar .tab.on .tab-icon { background: #dcefe3; }
+html.app .tabbar .tab:active .tab-icon { transform: scale(.92); }
+html.app .tabbar .tab-badge { position: absolute; top: -.2rem; right: .55rem; min-width: 1.1rem; height: 1.1rem; padding: 0 .25rem; box-sizing: border-box; border-radius: 999px; background: #c0392b; color: #fff;
+  font-size: .65rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; }
+/* Hide the tab bar while typing, so it does not ride up on the keyboard. */
+html.app:has(input:focus, textarea:focus, select:focus) .tabbar { display: none; }
+html.app:has(input:focus, textarea:focus, select:focus).has-tabs body { padding-bottom: 0; }
+
+/* Menus (account, More, switching association) open as sheets from the bottom over a dimmed page. */
+html.app details.menu[open]::before { content: ""; position: fixed; inset: 0; background: rgba(0,0,0,.36); z-index: 89; animation: fade-in .2s ease; }
+html.app details.menu[open] > .menu-items { position: fixed !important; left: 0 !important; right: 0 !important; top: auto !important; bottom: 0 !important; width: auto !important; max-width: none !important; z-index: 90;
+  max-height: 80vh; overflow: auto; border-radius: 18px 18px 0 0; border: 0; padding: .5rem .5rem calc(.75rem + env(safe-area-inset-bottom)); box-shadow: 0 -6px 30px rgba(0,0,0,.2);
+  animation: sheet-up .28s cubic-bezier(.2,.8,.2,1); background: #fff; }
+html.app details.menu[open] > .menu-items::before { content: ""; display: block; width: 2.4rem; height: .3rem; border-radius: 3px; background: #d5dbd7; margin: .1rem auto .6rem; }
+html.app details.menu .menu-items .nav-link { display: flex; align-items: center; min-height: 3rem; padding: 0 1rem; font-size: 1rem; color: var(--ink); border-radius: 10px; }
+html.app details.menu .menu-items .nav-link:active { background: #eef2ef; }
+html.app details.menu .menu-items .menu-head { padding: .3rem 1rem .6rem; }
+html.app details.menu .menu-items hr { margin: .4rem .5rem; }
+html.app:has(#top details.menu[open]) .tabbar { z-index: 1; }
+@keyframes sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Touch: pressed states instead of hover, and nothing selectable on the controls. */
+html.app .btn, html.app button, html.app summary, html.app .nav-link { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+html.app .btn:active, html.app .tile-round:active, html.app table.members tr.m-row:active td { filter: brightness(.94); }
+html.app .btn { min-height: 2.75rem; border-radius: 10px; }
+html.app .card { border-radius: 14px; }
+/* Typing never zooms the page in (iOS zooms into any field with text smaller than 16px). */
+html.app input:not([type=checkbox]):not([type=radio]), html.app select, html.app textarea { font-size: 16px; }
+
+/* Pages: inner pages slide in from the right, tabs cross-fade. */
+html.app main.enter > * { animation: app-fade .2s ease-out; }
+html.app main.enter.deeper > * { animation: app-push .26s cubic-bezier(.2,.8,.2,1); }
+@keyframes app-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes app-push { from { opacity: .4; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+
+/* Loading: a skeleton of the page instead of a spinning ring. */
+html.app .loading { display: block; padding: .6rem 0; opacity: 1; animation: none; }
+html.app .loading .ring { display: none; }
+html.app .loading::before, html.app .loading::after { content: ""; display: block; border-radius: 14px; margin: .4rem 0 .9rem;
+  background: linear-gradient(90deg, #e6ebe7 0%, #f3f6f4 40%, #e6ebe7 80%) 0 0 / 300% 100%; animation: shimmer 1.2s linear infinite; }
+html.app .loading::before { height: 2.2rem; width: 55%; border-radius: 8px; }
+html.app .loading::after { height: 12rem; box-shadow: 0 13.2rem 0 -.1rem #e9eeea; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
+
+/* Things that sit at the bottom move up above the tab bar. */
+html.app.has-tabs #toasts { left: .75rem; right: .75rem; bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + .6rem); max-width: none; }
+html.app #toasts .toast { border-radius: 12px; }
+html.app.has-tabs .savebar { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); }
+html.app.has-tabs .install-card.card { bottom: calc(var(--tab-h) + env(safe-area-inset-bottom) + .5rem); }
+
+/* Pull to refresh. */
+.ptr { position: fixed; top: calc(env(safe-area-inset-top) + 3.4rem); left: 50%; z-index: 44; width: 2.4rem; height: 2.4rem; margin-top: -2.6rem; border-radius: 50%; background: #fff;
+  box-shadow: 0 2px 8px rgba(0,0,0,.2); display: flex; align-items: center; justify-content: center; transform: translate(-50%, 0); pointer-events: none; }
+.ptr-ring { width: 1.2rem; height: 1.2rem; border-radius: 50%; border: 2.5px solid #cfd8d2; border-top-color: var(--green); }
+.ptr.ready .ptr-ring { border-color: var(--green); border-top-color: transparent; }
+.ptr.spinning .ptr-ring { animation: spin .7s linear infinite; }
+@media (prefers-reduced-motion: reduce) { html.app main.enter > *, html.app main.enter.deeper > *, html.app details.menu[open] > .menu-items, html.app .loading::before, html.app .loading::after { animation: none; } }

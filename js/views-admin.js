@@ -37,7 +37,7 @@ function tabs(rid, active, locked = false) {
   const t = locked ? [['/report', 'Report']] : [['', 'Assign'], ['/availability', 'Availability'], ['/report', 'Report & email']];
   return h('nav', { class: 'tabs noprint' }, t.map(([p, label]) =>
     h('a', { class: 'tab' + (active === p ? ' active' : ''), href: `/admin/round/${rid}${p}` }, label)),
-  h('a', { class: 'tab right', href: '/admin' }, '← Back to Allocate'));
+  h('a', { class: 'tab right back-btn', href: '/admin' }, '← Back to Allocate'));
 }
 
 // ---------------------------------------------------------------------------

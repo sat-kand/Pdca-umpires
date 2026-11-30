@@ -7,7 +7,7 @@ const BUILD = '__BUILD__';
 const APP = `tu-app-${BUILD}`, STATIC = 'tu-static-v1', DATA = 'tu-data-v1';
 const CORE = ['/', '/index.html', '/manifest.webmanifest', '/css/style.css', '/js/app.js', '/js/config.js', '/js/ui.js', '/js/logic.js', '/js/rounds.js',
   '/js/views-admin.js', '/js/views-umpire.js', '/js/views-member.js', '/js/views-org.js', '/js/views-join.js', '/js/store-supabase.js', '/js/supabase-map.js',
-  '/js/withdrawals.js', '/js/player-umpire.js', '/js/org-setup.js', '/js/install.js', '/img/logo.svg', '/img/favicon.svg', '/fonts/GoogleSans-Medium.woff'];
+  '/js/withdrawals.js', '/js/player-umpire.js', '/js/org-setup.js', '/js/install.js', '/js/app-shell.js', '/img/logo.svg', '/img/favicon.svg', '/fonts/GoogleSans-Medium.woff'];
 
 self.addEventListener('install', e => {
   // Save what can be saved; a missing file must not stop the app installing.

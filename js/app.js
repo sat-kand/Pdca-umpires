@@ -1,5 +1,6 @@
 import { registerServiceWorker, installMenuItem, clearOfflineData } from './install.js';
 import { applyOrg } from './org-setup.js';
+import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { h, setChildren, spinner, toast, navigate, routePath } from './ui.js';
@@ -82,6 +83,7 @@ function warm(ev) {
 }
 // Staging and dev say so in the header, so test data is never mistaken for the real thing.
 const ENV_LABEL = { staging: 'Staging', dev: 'Dev' }[CONFIG.env] || '';
+setupAppMode(() => render(true));
 registerServiceWorker();
 // The header's height, for the installed app where the header stays at the top (see style.css, display-mode: standalone).
 { const top = document.getElementById('top');
@@ -119,7 +121,7 @@ const ROUTES = [
 ];
 
 // A menu closes when you tap anywhere else, or press Escape.
-document.addEventListener('click', e => { for (const m of document.querySelectorAll('details.menu[open]')) if (!m.contains(e.target)) m.open = false; });
+document.addEventListener('click', e => { for (const m of document.querySelectorAll('details.menu[open]')) if (!m.contains(e.target) || e.target === m || (e.target.closest('a, button') && m.querySelector('.menu-items').contains(e.target))) m.open = false; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const m of document.querySelectorAll('details.menu[open]')) m.open = false; });
 
 function drawHeader() {
@@ -134,6 +136,9 @@ function drawHeader() {
       } }, 'Load sample data'), ' · ',
       h('button', { class: 'link', type: 'button', onclick: () => { if (confirm('Erase all demo data in this browser?')) { localStorage.removeItem(ORG_KEY); S.store.demoReset(); navigate('/'); } } }, 'Reset')),
     h('div', { class: 'bar' },
+      // Installed app on a phone: a back arrow on inner pages, and the page title once it scrolls away (see app-shell.js).
+      isAppMode() && S.user && !isTopPage(routePath()) && backButton(routePath(), go),
+      h('span', { class: 'app-title', 'aria-hidden': 'true' }),
       h('a', { class: 'brand', href: '/' }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName,
         ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
       S.isAdmin && h('nav', { class: 'nav' }, link('/admin', 'Allocate'), link('/admin/availability', 'Availability'),
@@ -157,6 +162,14 @@ function drawHeader() {
               h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { clearOfflineData(); await S.store.signOut(); await loadUser(null); navigate('/'); } }, 'Sign out'))));
       })()),
     S.org && S.org.plan === 'suspended' && h('div', { class: 'demo-banner' }, 'This association has been set to read-only, so changes cannot be saved.'));
+  header.classList.toggle('inner', !!S.user && !isTopPage(routePath()));
+  // The bottom tab bar (only shown in the installed app on a phone).
+  const old = document.getElementById('tabbar');
+  const bar = isAppMode() && S.user && S.org && (S.isAdmin || S.umpire) && tabBar({ path: routePath(), isAdmin: S.isAdmin, pending: S.pending,
+    moreItems: [S.org && h('div', { class: 'menu-head' }, h('strong', { class: 'menu-org' }, S.org.name)),
+      h('a', { href: '/admin/past', class: 'nav-link' }, 'Past Allocations'), h('a', { href: '/admin/settings', class: 'nav-link' }, 'Settings'), ...switchItems()] });
+  if (bar) { if (old) old.replaceWith(bar); else document.body.append(bar); } else if (old) old.remove();
+  document.documentElement.classList.toggle('has-tabs', !!bar);
 }
 
 let typed = false;                                   // see busyHere in boot
@@ -210,7 +223,8 @@ async function render(quiet) {
   main.classList.remove('busy');
   setChildren(main, view);
   main.dataset.path = path;
-  if (fresh) { main.classList.remove('enter'); void main.offsetWidth; main.classList.add('enter'); }
+  if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path)); void main.offsetWidth; main.classList.add('enter'); }
+  afterRender(main, header);
   restoreScroll(path);
 }
 

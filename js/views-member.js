@@ -197,8 +197,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   return h('div', { class: 'member-profile' },
     h('div', { class: 'row-between' },
       h('h1', {}, u.name || `${n.firstName} ${n.lastName}`),
-      self ? h('span', { class: 'row-gap' }, h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details'), ' ', h('a', { class: 'btn', href: '/' }, '← My availability'))
-        : h('a', { class: 'btn', href: '/admin/members' }, '← Members')),
+      self ? h('span', { class: 'row-gap' }, h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details'), ' ', h('a', { class: 'btn back-btn', href: '/' }, '← My availability'))
+        : h('a', { class: 'btn back-btn', href: '/admin/members' }, '← Members')),
 
     h('div', { class: 'stats' },
       stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game Umpired Here' : 'Games Umpired Here'),
@@ -302,7 +302,7 @@ export async function viewMyProfile(ctx) {
   return h('div', { class: 'member-profile' },
     h('div', { class: 'row-between' },
       h('h1', {}, me.name || `${n.firstName} ${n.lastName}`),
-      h('span', { class: 'row-gap' }, h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details'), ' ', h('a', { class: 'btn', href: '/' }, '← Home'))),
+      h('span', { class: 'row-gap' }, h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details'), ' ', h('a', { class: 'btn back-btn', href: '/' }, '← Home'))),
     h('section', { class: 'card' }, h('h2', {}, 'My Details'),
       row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
       row('Date of Birth', fmtLong(me.dob)), row('Address', me.address),
@@ -331,7 +331,7 @@ export async function viewPersonProfile(ctx) {
     if (!editing) {
       setChildren(root,
         h('div', { class: 'row-between' }, h('h1', {}, p.name || `${n.firstName} ${n.lastName}`.trim() || 'My Details'),
-          h('span', { class: 'row-gap' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { editing = true; draw(); } }, 'Edit my details'), ' ', h('a', { class: 'btn', href: '/' }, '← Home'))),
+          h('span', { class: 'row-gap' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { editing = true; draw(); } }, 'Edit my details'), ' ', h('a', { class: 'btn back-btn', href: '/' }, '← Home'))),
         h('section', { class: 'card' }, h('h2', {}, 'My Details'),
           row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', email), row('Mobile', phoneFrom(p.phone)),
           row('Date of Birth', fmtLong(p.dob)), row('Address', p.address),
