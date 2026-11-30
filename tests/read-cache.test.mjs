@@ -55,3 +55,20 @@ test('a helper that answers straight away (memberView) still does, so other asso
   const s = withReadCache({ memberView: id => (id === 'b' ? view : null), async getSeason() { return {}; } });
   assert.equal(s.memberView('b'), view);
 });
+
+test('a Map answer stays a Map, and each caller gets its own copy', async () => {
+  const s = withReadCache({ async getSeason() { return new Map([['r1', [{ id: 'g1', n: 1 }]]]); } });
+  const a = await s.getSeason(); a.get('r1')[0].n = 99;
+  const b = await s.getSeason();
+  assert.ok(b instanceof Map);
+  assert.equal(b.get('r1')[0].n, 1);
+});
+
+test('the data version goes up on every save, so a kept page knows it is out of date', async () => {
+  const { store } = make();
+  const v0 = store.dataVersion;
+  await store.listUmpires();
+  assert.equal(store.dataVersion, v0);
+  await store.saveUmpire({ id: 1, name: 'C' });
+  assert.ok(store.dataVersion > v0);
+});

@@ -213,6 +213,8 @@ function drawHeader() {
 }
 
 let typed = false;                                   // see busyHere in boot
+const PAGE_KEEP = /^\/admin\/member\/[^/]+$|^\/profile$/;
+const pages = new Map();
 async function render(quiet) {
   if (!S.store) return;
   typed = false;
@@ -231,8 +233,23 @@ async function render(quiet) {
   }
   if (S.user && S.org && S.isAdmin && path === '/') { go('/admin'); return; }
   shownPath = null;
+  // A member's page (and a person's own profile) is slow to build, so the last copy is shown at once when you come back
+  // to it (another tab and back, say), then brought up to date behind the scenes. Nothing is kept once anything is saved.
+  const keepKey = S.user && S.org && typeof S.store.dataVersion === 'number' && PAGE_KEEP.test(path) ? `${S.user.email}|${S.org.id}|${path}` : null;
+  const startVer = S.store.dataVersion;
+  const kept = keepKey && pages.get(keepKey);
+  let background = false;
+  if (kept && Date.now() - kept.at < 10 * 60000 && kept.ver === startVer && quiet !== true) {
+    const wasFresh = main.dataset.path !== path;
+    setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path;
+    if (wasFresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
+    if (isAppMode()) rememberTab(routePath(), S.isAdmin);
+    afterRender(main, header); restoreScroll(path);
+    if (Date.now() - kept.at < 20000) return;           // just built: nothing to refresh
+    background = true;
+  }
   // The page on screen stays until the next one is ready (dimmed if that takes a moment); only an empty screen gets the ring.
-  if (quiet !== true) { if (main.querySelector('.loading') || !main.firstElementChild) setChildren(main, spinner()); else main.classList.add('busy'); }
+  if (quiet !== true && !background) { if (main.querySelector('.loading') || !main.firstElementChild) setChildren(main, spinner()); else main.classList.add('busy'); }
   let view;
   try {
     if (!S.user) view = viewLogin(ctx);
@@ -263,6 +280,17 @@ async function render(quiet) {
   main.classList.remove('busy');
   // Umpires in the installed app: Sign out at the foot of the Profile tab (the top bar has no account button for them).
   if (isAppMode() && S.user && !S.isAdmin && path === '/profile' && view instanceof Node) view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut }));
+  if (keepKey && view instanceof Node && !(view.matches && view.matches('.notice'))) {
+    pages.set(keepKey, { view, at: Date.now(), ver: startVer });
+    if (pages.size > 20) pages.delete(pages.keys().next().value);
+  } else if (keepKey) pages.delete(keepKey);
+  if (background) {
+    // Already on screen: swap in the fresh copy only if nothing is being typed and the page is the one they are on.
+    const a = document.activeElement;
+    if (typed || (a && main.contains(a) && a.matches('input, textarea, select')) || main.dataset.path !== path || !(view instanceof Node)) return;
+    const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y);
+    return;
+  }
   setChildren(main, view);
   main.dataset.path = path;
   if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }

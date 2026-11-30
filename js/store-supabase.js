@@ -344,10 +344,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 // and identical reads in flight at the same moment share one request. Any write, sign-in or association switch
 // empties it, so the person's own changes always show straight away; other people's changes appear within TTL.
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
-const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound'];
+const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships'];
 export function withReadCache(store, who = () => '', ttl = 20000) {
   const cache = new Map();
-  const fresh = v => Array.isArray(v) ? v.map(x => (x && typeof x === 'object' && !Array.isArray(x) ? { ...x } : x)) : v && typeof v === 'object' ? { ...v } : v;
+  store.dataVersion = 0;                       // goes up whenever something is saved: a page kept from before it is out of date
+  const fresh = v => v instanceof Map ? new Map([...v].map(([k, x]) => [k, fresh(x)])) : Array.isArray(v) ? v.map(x => (x && typeof x === 'object' && !Array.isArray(x) ? { ...x } : x)) : v && typeof v === 'object' ? { ...v } : v;
   for (const name of Object.keys(store)) {
     const fn = store[name];
     if (typeof fn !== 'function' || name === 'onAuth') continue;
@@ -367,9 +368,9 @@ export function withReadCache(store, who = () => '', ttl = 20000) {
       // Anything else may change data: empty the memory before and after. A helper that answers straight away
       // (memberView hands back another association's reader) must keep doing so, not turn into a promise.
       store[name] = (...args) => {
-        cache.clear();
+        cache.clear(); store.dataVersion++;
         const r = fn.apply(store, args);
-        return r && typeof r.then === 'function' ? r.finally(() => cache.clear()) : r;
+        return r && typeof r.then === 'function' ? r.finally(() => { cache.clear(); store.dataVersion++; }) : r;
       };
     }
   }

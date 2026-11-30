@@ -152,6 +152,7 @@ with sync_playwright() as p:
     page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")
     page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector(".member-profile")
     check(page.evaluate("location.pathname").startswith("/admin/member/"), "coming back to the Members tab returns to the member's page it was left on")
+    check(page.locator(".member-profile").is_visible() and page.locator("main .loading").count() == 0, "...at once, with no loading ring")
     page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector("table.members")
     check(page.evaluate("location.pathname") == "/admin/members", "tapping the tab you are on goes back to that tab's home")
     page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")
