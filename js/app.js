@@ -36,7 +36,14 @@ async function loadUser(user) {
     // Nobody has to pick one: My page shows them all. Open the first by name until they use another.
     S.myOrgs.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     if (!mine.includes(id)) id = S.myOrgs.length ? S.myOrgs[0].id : null;
-    try { S.officerIn = (S.store.listStandings ? await S.store.listStandings(user.email) : []).filter(st => st.officer).map(st => st.orgId); } catch { S.officerIn = []; }
+    let standings = [];
+    try { standings = S.store.listStandings ? await S.store.listStandings(user.email) : []; } catch { standings = []; }
+    S.officerIn = standings.filter(st => st.officer).map(st => st.orgId);
+    // An umpire's page is built around an association they are a member of, never one they are still waiting to
+    // join (the others, waiting ones included, show on the same page below it).
+    const memberOf = standings.filter(st => st.u && membershipOf(st.u) === 'member').map(st => st.orgId);
+    const st = standings.find(x => x.orgId === id);
+    if (id && memberOf.length && !memberOf.includes(id) && !(st && st.officer)) id = S.myOrgs.map(o => o.id).find(x => memberOf.includes(x)) || id;
     S.org = id ? await S.store.useOrg(id) : null;
     applyOrg(S.org);
     if (id && !S.org) localStorage.removeItem(ORG_KEY);

@@ -101,7 +101,7 @@ function titleOnScroll() {
 // Pull down at the top of a page to refresh it (an installed app on iPhone has no browser refresh).
 function pullToRefresh() {
   let y0 = null, dy = 0, ind = null;
-  const reset = () => { y0 = null; dy = 0; if (ind) { ind.style.transform = ''; ind.classList.remove('ready'); } };
+  const reset = () => { y0 = null; dy = 0; if (ind) { ind.style.transform = ''; ind.classList.remove('ready', 'pulling'); } };
   addEventListener('touchstart', e => {
     if (!document.documentElement.classList.contains('app') || scrollY > 0 || e.touches.length !== 1) return;
     if (e.target.closest('input, textarea, select, .tabbar, details[open], .install-sheet, .col-pop')) return;
@@ -115,6 +115,7 @@ function pullToRefresh() {
     const pull = Math.min(dy * 0.5, 80);
     ind.style.transform = `translate(-50%, ${pull}px) rotate(${pull * 4}deg)`;
     ind.classList.toggle('ready', pull >= 60);
+    ind.classList.toggle('pulling', pull > 6);      // hidden until they actually pull
   }, { passive: true });
   addEventListener('touchend', () => {
     if (y0 === null) return;

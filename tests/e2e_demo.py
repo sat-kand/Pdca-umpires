@@ -521,6 +521,37 @@ with sync_playwright() as p:
     check(page.locator("nav .nav-link").count() == 0, "umpire header has no officer navigation, only their name menu")
     check(page.locator("h2:has-text('My Appointments')").count() == 1, "published appointments show on the same page")
     check(page.locator("li.appt-game a[href*='maps']").count() >= 1, "appointment links to a map")
+    # Asking to join another association (one that approves new members first) never switches this page: their
+    # association, its availability and their appointments stay, and the request is one more card on the same page.
+    n_appts = page.locator("li.appt-game").count()
+    page.evaluate("""() => { const key = 'pdca-umpires-demo-v2', db = JSON.parse(localStorage.getItem(key)); const x = JSON.parse(JSON.stringify(db.orgs.pdca));
+      x.org.id = 'northside'; x.org.name = 'Northside Umpires Association'; x.org.joining = { ...(x.org.joining || {}), open: true, membershipRequired: true };
+      x.umpires = {}; x.availability = {}; x.rounds = {}; x.games = {}; db.orgs.northside = x; localStorage.setItem(key, JSON.stringify(db)); }""")
+    page.reload(); page.wait_for_selector(".avail-card:not(.other-org) .comp-section")
+    page.wait_for_selector(".other-associations .org-row:has-text('Northside') a:has-text('Join')")
+    page.click(".other-associations .org-row:has-text('Northside') a:has-text('Join')")
+    page.wait_for_selector(".join-form")
+    for f in page.locator(".join-form input[required]").all():
+        if not f.input_value():
+            f.fill("1990-05-01" if f.get_attribute("type") == "date" else "0400 111 222")
+    for f in page.locator(".join-form select[required]").all():
+        f.select_option(index=1)
+    page.click(".join-form button[type=submit]")
+    page.wait_for_selector(".other-org.waiting-org:has-text('Northside')")
+    page.wait_for_timeout(500)
+    check(n_appts > 0 and page.locator(".avail-card:not(.other-org) h2:has-text('Parramatta')").count() == 1 and page.locator("li.appt-game").count() == n_appts
+          and page.evaluate("localStorage.getItem('pdca-org')") == "pdca",
+          f"asking to join another association keeps their own association, its availability and their {n_appts} appointments on the page")
+    check(page.locator(".other-org.waiting-org:has-text('Northside')").count() == 1, "the request is one more card on the same page, waiting for approval")
+    page.evaluate("() => localStorage.setItem('pdca-org', 'northside')")      # the app last opened the one they are waiting for
+    page.reload(); page.wait_for_selector(".avail-card:not(.other-org) .comp-section"); page.wait_for_timeout(500)
+    check(page.locator(".avail-card:not(.other-org) h2:has-text('Parramatta')").count() == 1 and page.locator("li.appt-game").count() == n_appts,
+          "opening the app later still builds the page around their own association, appointments included")
+    page.click(".other-org.waiting-org:has-text('Northside') button:has-text('Cancel request')")
+    page.wait_for_selector(".other-associations .org-row:has-text('Northside') a:has-text('Join')")
+    page.evaluate("() => { const key = 'pdca-umpires-demo-v2', db = JSON.parse(localStorage.getItem(key)); delete db.orgs.northside; localStorage.setItem(key, JSON.stringify(db)); }")
+    page.reload(); page.wait_for_selector(".avail-card:not(.other-org) .comp-section")
+    unfold(page); page.wait_for_selector(".tile")
     titles = page.locator(".comp-section:not(.player-card) .comp-title").all_inner_texts()
     check(titles == ["Senior", "T20", "Junior"], f"one section per group, in the association's order: {titles}")
     sen = page.locator(".comp-section:has(h2:has-text('Senior'))")
@@ -2098,7 +2129,14 @@ with sync_playwright() as p:
       localStorage.setItem(k, JSON.stringify(db)); }""")
     page.evaluate("""() => { const k = 'pdca-umpires-demo-v2', db = JSON.parse(localStorage.getItem(k));
       const x = JSON.parse(JSON.stringify(db.orgs.pdca)); x.org.id = 'second'; x.org.name = 'Second Association';
-      db.orgs.second = x; localStorage.setItem(k, JSON.stringify(db)); }""")
+      // umpire4 is appointed to one published game there
+      const u4 = x.umpires['umpire4@demo.test'], today = new Date().toISOString().slice(0, 10);
+      for (const r of Object.values(x.rounds)) { if (window.__given || (r.end || r.start) < today) continue;
+        r.published = true; r.publishedAt = new Date().toISOString();                 // published in that association
+        for (const g of Object.values(x.games[r.id] || {})) { if (g.removed) continue; const d = (g.days || []).find(d => d.date >= today);
+          if (d && u4) { r.publishedAlloc = r.publishedAlloc || {}; r.publishedAlloc[g.id] = { ...(r.publishedAlloc[g.id] || {}), [d.date]: [{ p: u4.pid }] }; window.__given = true; break; } } }
+      db.orgs.second = x; localStorage.setItem(k, JSON.stringify(db));
+      return JSON.stringify({ given: !!window.__given, u4: !!u4, today, rounds: Object.values(x.rounds).map(r => [r.id, r.published, r.start, r.end, Object.keys(x.games[r.id] || {}).length]) }); }""")
     page.reload()
     page.wait_for_selector('.nav, #login-email')
     sign_out(page)
@@ -2118,6 +2156,22 @@ with sync_playwright() as p:
           and other.locator(".comp-head").count() >= 3, f"their other association is a compact card like this one, a line per group, no Open button ({other.count()}: {other.inner_text()[:200]!r})")
     cur.locator(".comp-section:has(h2:has-text('Junior')) .comp-head").click()
     check(cur.locator(".comp-section:has(h2:has-text('Junior')) .tile:visible").count() > 0, "the new group opens with its own Save")
+    # The second association is a copy of the first, so the same games are theirs there too: one list, each labelled.
+    here_n = page.locator("li.appt-game[data-org=pdca]").count(); there_n = page.locator("li.appt-game[data-org=second]").count()
+    check(there_n >= 1 and page.locator("h2:has-text('My Appointments')").is_visible() and page.locator(".appt-list-all.multi-org").count() == 1
+          and page.locator("li.appt-game[data-org=second] .appt-org").first.inner_text() == "Second Association",
+          f"games from the other association are in the same My Appointments list, each saying whose it is ({here_n} + {there_n})")
+    dates = [d for d in page.locator("li.appt-game").evaluate_all("els => els.map(e => e.dataset.sort)")]
+    check(dates == sorted(dates), "soonest first, whichever association")
+    other_game = page.locator("li.appt-game[data-org=second]").first
+    day = other_game.locator(".appt").first.get_attribute("data-date")
+    page.once("dialog", lambda d: d.accept())
+    other_game.locator("button:has-text(\"I can't do this\")").first.click()
+    page.wait_for_function("() => !document.querySelector('li.appt-game[data-org=second]')")
+    said = page.evaluate("""d => { const x = JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.second;
+      const a = Object.values(x.availability).find(a => a.email === 'umpire4@demo.test'); return a && Object.entries(a.days).filter(([k, v]) => k.endsWith(':' + d) && v === 'no').length; }""", day)
+    check(said >= 1 and page.locator("li.appt-game[data-org=second]").count() == 0,
+          "I can't do this works for the other association's game too: off the list, and Not available that day there")
     # Tapping a group of another association opens it right there: no switching, no reload, and it saves on its own.
     page.evaluate("() => { window.__stillHere = 1; }")
     sec = other.locator(".comp-section:has(h2:has-text('Junior'))")
@@ -2308,10 +2362,10 @@ with sync_playwright() as p:
     page.wait_for_selector(".avail-card, .pending-card")
     page.wait_for_timeout(1200)
     chips = page.locator(".avail-card .chip:has-text('Waiting for Approval'), .pending-card .chip:has-text('Waiting for Approval')").count()
-    check(chips == 2 and page.locator(".waiting-org").count() == 1,
-          f"My availability lists every association they have asked to join, each with Waiting for approval ({chips})")
+    check(chips == 2 and page.locator(".pending-card:has-text('Parramatta')").count() == 1 and page.locator(".other-org:has-text('Hills')").count() == 1,
+          f"My availability lists every association they have asked to join, each with Waiting for approval, and stays on the first ({chips})")
     check(page.locator(".menu-switch").count() == 0 and page.locator("button:has-text('Open')").count() == 0, "there is nothing to switch or open: no switcher in the menu, no Open buttons")
-    page.click(".waiting-org button:has-text('Cancel request')")          # take the Parramatta request back, from the card
+    page.click(".pending-card button:has-text('Cancel request')")         # take the Parramatta request back, from its card
     page.wait_for_selector(".other-associations .org-row:has-text('Parramatta')")
     check(page.locator(".org-row:has-text('Parramatta') a:has-text('Join')").count() == 1 and page.locator(".pending-card").count() == 0, "cancelling puts the association back in the list to join")
     sign_out(page)
@@ -2319,6 +2373,8 @@ with sync_playwright() as p:
     goto(page, BASE + "admin/members")
     page.wait_for_selector("table.members")
     check(page.locator(".join-requests .request:has-text('cancelme@demo.test')").count() == 0, "the officer no longer sees the request")
+    # Asking to join another association never switches this page: their association, its availability and their
+    # appointments stay, and the new request is one more card on the same page.
 
     print("Profile for someone not in an association yet")
     sign_out(page)

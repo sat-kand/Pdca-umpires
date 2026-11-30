@@ -830,8 +830,12 @@ html.app.has-tabs .install-card.card { bottom: calc(var(--tab-h) + env(safe-area
 
 /* Pull to refresh. */
 .ptr { position: fixed; top: calc(env(safe-area-inset-top) + 3.4rem); left: 50%; z-index: 44; width: 2.4rem; height: 2.4rem; margin-top: -2.6rem; border-radius: 50%; background: #fff;
-  box-shadow: 0 2px 8px rgba(0,0,0,.2); display: flex; align-items: center; justify-content: center; transform: translate(-50%, 0); pointer-events: none; }
+  box-shadow: 0 2px 8px rgba(0,0,0,.2); display: flex; align-items: center; justify-content: center; transform: translate(-50%, 0); pointer-events: none; opacity: 0; transition: opacity .15s; }
+.ptr.pulling { opacity: 1; }
 .ptr-ring { width: 1.2rem; height: 1.2rem; border-radius: 50%; border: 2.5px solid #cfd8d2; border-top-color: var(--green); }
 .ptr.ready .ptr-ring { border-color: var(--green); border-top-color: transparent; }
 .ptr.spinning .ptr-ring { animation: spin .7s linear infinite; }
 @media (prefers-reduced-motion: reduce) { html.app main.enter > *, html.app main.enter.deeper > *, html.app details.menu[open] > .menu-items, html.app .loading::before, html.app .loading::after { animation: none; } }
+/* My Appointments: which association a game is for, shown only when the umpire is in more than one. */
+.appt-org { display: none; font-size: .78rem; font-weight: 600; color: var(--muted); text-transform: none; }
+.appt-list-all.multi-org .appt-org { display: block; }
