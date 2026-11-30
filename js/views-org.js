@@ -7,6 +7,7 @@ import { fixtureApi, fetchSeasons, fetchCompetitions } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
 import { emailKey, joinSettings, JOIN_FIELDS, JOIN_LEVELS, QUESTION_TYPES, customQuestions, COMPS, DEFAULT_GROUPS, guessGroup, groupKeyOf, suggestGroupName, suggestUmpires, suggestGroups, compareGrades, gradeShort } from './logic.js';
 import { applyOrg } from './org-setup.js';
+import { isAppMode, ICONS } from './app-shell.js';
 
 // Used when the tool's owner sets up an association; it then edits its own list in Settings.
 export const DEFAULT_TYPES = [
@@ -388,10 +389,10 @@ export async function viewOrgSettings(ctx, section) {
   // Settings is split into sections. Desktop: the list on the left, one section on the right. Phone: the list
   // first; tapping a section opens it, with a way back. Each list item says what is set now.
   const SECTIONS = [
-    { key: 'association', title: 'Association', icon: '🏏' },
-    { key: 'groups', title: 'Availability Sheet', icon: '🗂' },
-    { key: 'new-umpires', title: 'New Umpires', icon: '✉️' },
-    { key: 'player-umpires', title: 'Player Umpires', icon: '🙋' },
+    { key: 'association', title: 'Association', icon: '🏏', app: 'association', tint: 'green' },
+    { key: 'groups', title: 'Availability Sheet', icon: '🗂', app: 'sheet', tint: 'blue' },
+    { key: 'new-umpires', title: 'New Umpires', icon: '✉️', app: 'mail', tint: 'amber' },
+    { key: 'player-umpires', title: 'Player Umpires', icon: '🙋', app: 'player', tint: 'purple' },
   ];
 
   async function build() {
@@ -459,11 +460,13 @@ export async function viewOrgSettings(ctx, section) {
     const nav = h('nav', { class: 'settings-nav', 'aria-label': 'Settings sections' },
       h('ul', { class: 'plain' }, list.map(x => h('li', {},
         h('a', { href: `/admin/settings/${x.key}`, class: 'settings-link' + (x === cur ? ' active' : ''), 'aria-current': x === cur ? 'page' : null },
-          h('span', { class: 'settings-icon', 'aria-hidden': 'true' }, x.icon),
+          // In the installed app: a drawn icon on a coloured tile, as in a phone's own Settings.
+          isAppMode() ? h('span', { class: `list-icon ${x.tint}`, 'aria-hidden': 'true' }, ICONS[x.app]()) : h('span', { class: 'settings-icon', 'aria-hidden': 'true' }, x.icon),
           h('span', { class: 'settings-text' }, h('strong', {}, x.title), h('span', { class: 'muted small' }, summary[x.key])),
           h('span', { class: 'settings-chev', 'aria-hidden': 'true' }, '›'))))));
     const content = h('div', { class: 'settings-content', 'data-section': cur.key },
       h('a', { href: '/admin/settings', class: 'settings-back' }, '‹ Settings'),
+      h('h1', { class: 'section-title' }, cur.title),                 // the big title of a section, in the installed app
       await body[cur.key]());
     return h('div', { class: 'settings-page' + (section ? ' has-section' : '') },
       h('h1', {}, 'Settings'),

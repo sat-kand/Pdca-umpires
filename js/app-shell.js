@@ -47,22 +47,34 @@ export const ICONS = {
   profile: () => svg('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.8-3.8 3.7-6 7.5-6s6.7 2.2 7.5 6"/>'),
   more: () => svg('<circle cx="5.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor" stroke="none"/>'),
   back: () => svg('<path d="m14.5 5.5-6.5 6.5 6.5 6.5"/>'),
+  history: () => svg('<path d="M4 12a8 8 0 1 0 2.4-5.7"/><path d="M4 4v4h4"/><path d="M12 8v4l2.8 1.8"/>'),
+  settings: () => svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/>'),
+  swap: () => svg('<path d="M7 7h12l-3.5-3.5M17 17H5l3.5 3.5"/>'),
+  signout: () => svg('<path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/><path d="M10 16l-4-4 4-4M6 12h10"/>'),
+  association: () => svg('<path d="M12 3 4 6.5V12c0 4.3 3.4 7.7 8 9 4.6-1.3 8-4.7 8-9V6.5Z"/><path d="m9 12 2 2 4-4"/>'),
+  mail: () => svg('<rect x="3.5" y="5.5" width="17" height="13" rx="2"/><path d="m4 7 8 6 8-6"/>'),
+  player: () => svg('<circle cx="12" cy="7" r="3"/><path d="M6 21v-2a6 6 0 0 1 12 0v2"/><path d="M17.5 4.5 20 2"/>'),
+  sheet: () => svg('<rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'),
+  chevron: () => svg('<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>'),
 };
 
 // The tabs: officers get Allocate, Availability, Members and More; umpires get Availability and Profile.
-const TOP = { '/admin': 1, '/admin/availability': 1, '/admin/members': 1, '/admin/umpires': 1, '/': 1, '/my': 1, '/profile': 1 };
-export const isTopPage = path => !!TOP[path];
+const TOP_ADMIN = { '/admin': 1, '/admin/availability': 1, '/admin/members': 1, '/admin/umpires': 1, '/more': 1 };
+const TOP_UMPIRE = { '/': 1, '/my': 1, '/profile': 1 };
+export const isTopPage = (path, isAdmin) => !!(isAdmin ? TOP_ADMIN : TOP_UMPIRE)[path];
 
 // Where Back goes when there is nothing to go back to (the app was opened straight onto an inner page).
-export function parentOf(path) {
+export function parentOf(path, isAdmin) {
   if (/^\/admin\/member\//.test(path)) return '/admin/members';
   if (/^\/admin\/round\/[^/]+\/(availability|report)$/.test(path)) return path.replace(/\/(availability|report)$/, '');
+  if (/^\/admin\/settings\/./.test(path)) return '/admin/settings';
+  if (/^\/admin\/(settings|past)$/.test(path) || ((path === '/my' || path === '/profile') && isAdmin)) return '/more';
   if (/^\/admin\//.test(path)) return '/admin';
   if (path === '/profile/edit') return '/profile';
   return '/';
 }
 
-export function tabBar({ path, isAdmin, pending, moreItems }) {
+export function tabBar({ path, isAdmin, pending }) {
   const on = re => re.test(path);
   const tab = (href, label, icon, active, badge) => h('a', { href, class: 'tab' + (active ? ' on' : ''), 'aria-current': active ? 'page' : null },
     h('span', { class: 'tab-icon' }, icon(), badge > 0 && h('span', { class: 'tab-badge', 'aria-label': `${badge} waiting` }, badge > 9 ? '9+' : badge)), h('span', { class: 'tab-label' }, label));
@@ -70,30 +82,28 @@ export function tabBar({ path, isAdmin, pending, moreItems }) {
     ? [tab('/admin', 'Allocate', ICONS.allocate, on(/^\/admin(\/round\/|\/past$|$)/)),
       tab('/admin/availability', 'Availability', ICONS.availability, on(/^\/admin\/availability$/)),
       tab('/admin/members', 'Members', ICONS.members, on(/^\/admin\/(members|umpires|member\/)/), pending),
-      h('details', { class: 'menu tab-more' + (on(/^\/admin\/settings/) ? ' on' : '') },
-        h('summary', { class: 'tab' + (on(/^\/admin\/settings/) ? ' on' : '') }, h('span', { class: 'tab-icon' }, ICONS.more()), h('span', { class: 'tab-label' }, 'More')),
-        h('div', { class: 'menu-items' }, ...moreItems))]
+      tab('/more', 'More', ICONS.more, on(/^\/(more|admin\/settings|admin\/past|my|profile)(\/|$)/))]
     : [tab('/my', 'Availability', ICONS.availability, on(/^\/(my)?$/)),
       tab('/profile', 'Profile', ICONS.profile, on(/^\/profile/))];
   return h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'Main' }, ...tabs);
 }
 
-export function backButton(path, go) {
+export function backButton(path, go, isAdmin) {
   return h('button', { type: 'button', class: 'app-back', 'aria-label': 'Back', onclick: () => {
-    if (history.state && history.state.inApp) history.back(); else go(parentOf(path));
+    if (history.state && history.state.inApp) history.back(); else go(parentOf(path, isAdmin));
   } }, ICONS.back());
 }
 
 // After a page is drawn: its title goes into the top bar (shown once the big title scrolls away).
 export function afterRender(main, header) {
   const t = header.querySelector('.app-title');
-  const h1 = main.querySelector('h1');
+  const h1 = [...main.querySelectorAll('h1')].find(x => x.offsetParent !== null);
   if (t) t.textContent = h1 ? h1.textContent.trim() : '';
   titleOnScroll();
 }
 function titleOnScroll() {
   if (!document.documentElement.classList.contains('app')) return;
-  const header = document.getElementById('top'), h1 = document.querySelector('main h1');
+  const header = document.getElementById('top'), h1 = [...document.querySelectorAll('main h1')].find(x => x.offsetParent !== null);
   const past = !!h1 && h1.getBoundingClientRect().bottom < header.getBoundingClientRect().bottom + 4;
   header.classList.toggle('titled', past);
 }
@@ -122,4 +132,24 @@ function pullToRefresh() {
     const go = Math.min(dy * 0.5, 80) >= 60;
     if (go) { ind.classList.add('spinning'); location.reload(); } else reset();
   });
+}
+
+// The officer's More tab: a native list of everything else, in groups, each row with an icon and a chevron.
+export function viewMore({ S, orgName, others, switchTo, signOut, install }) {
+  const row = (icon, label, opts = {}) => {
+    const inner = [h('span', { class: `list-icon ${opts.tint || 'green'}` }, icon()), h('span', { class: 'list-label' }, label, opts.sub && h('span', { class: 'list-sub' }, opts.sub)),
+      opts.badge > 0 && h('span', { class: 'list-badge' }, opts.badge), !opts.danger && h('span', { class: 'list-chev' }, ICONS.chevron())];
+    return h('li', {}, opts.href ? h('a', { class: 'list-row', href: opts.href }, inner)
+      : h('button', { type: 'button', class: 'list-row' + (opts.danger ? ' danger' : ''), onclick: opts.onclick }, inner));
+  };
+  const group = (title, rows) => rows.filter(Boolean).length && h('section', { class: 'list-group' }, title && h('h2', { class: 'list-title' }, title), h('ul', { class: 'list' }, rows));
+  const name = (S.umpire && S.umpire.name) || S.user.email;
+  return h('div', { class: 'more-page' },
+    h('h1', {}, 'More'),
+    h('div', { class: 'more-who' }, h('img', { src: '/img/logo.svg', alt: '', width: 44, height: 44 }),
+      h('div', {}, h('strong', {}, orgName), h('span', { class: 'list-sub' }, `${name} · Officer`))),
+    group('Association', [row(ICONS.history, 'Past Allocations', { href: '/admin/past' }), row(ICONS.settings, 'Settings', { href: '/admin/settings', tint: 'grey' })]),
+    group('You', [row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
+    others.length > 0 && group('Switch Association', others.map(o => row(ICONS.swap, o.name, { tint: 'amber', onclick: () => switchTo(o.id) }))),
+    group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign Out', { tint: 'red', danger: true, onclick: signOut })]));
 }

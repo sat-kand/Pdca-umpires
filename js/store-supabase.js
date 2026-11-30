@@ -353,7 +353,13 @@ export function withReadCache(store, who = () => '', ttl = 20000) {
         return hit.p.then(fresh);
       };
     } else if (!/^(get|list)/.test(name)) {
-      store[name] = async (...args) => { cache.clear(); try { return await fn.apply(store, args); } finally { cache.clear(); } };
+      // Anything else may change data: empty the memory before and after. A helper that answers straight away
+      // (memberView hands back another association's reader) must keep doing so, not turn into a promise.
+      store[name] = (...args) => {
+        cache.clear();
+        const r = fn.apply(store, args);
+        return r && typeof r.then === 'function' ? r.finally(() => cache.clear()) : r;
+      };
     }
   }
   return store;

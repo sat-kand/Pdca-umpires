@@ -839,3 +839,37 @@ html.app.has-tabs .install-card.card { bottom: calc(var(--tab-h) + env(safe-area
 /* My Appointments: which association a game is for, shown only when the umpire is in more than one. */
 .appt-org { display: none; font-size: .78rem; font-weight: 600; color: var(--muted); text-transform: none; }
 .appt-list-all.multi-org .appt-org { display: block; }
+
+/* ---- App mode: native grouped lists (the More tab, Settings), as in a phone's own Settings ---- */
+.section-title { display: none; }
+html.app .settings-page.has-section .section-title { display: block; }
+html.app .settings-back { display: none !important; }
+html.app #top.officer .who { display: none; }               /* officers: account and Sign out live in the More tab */
+.list-group { margin: 0 0 1.4rem; }
+.list-title { font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 .45rem .9rem; }
+.list { list-style: none; margin: 0; padding: 0; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.04); }
+.list > li + li .list-row { box-shadow: inset 3.6rem 0 0 #fff, inset 0 1px 0 var(--line); }   /* separators start after the icon */
+.list-row { display: flex; align-items: center; gap: .85rem; width: 100%; min-height: 3.2rem; padding: .55rem .9rem; box-sizing: border-box; border: 0; background: none;
+  font: inherit; font-size: 1rem; color: var(--ink); text-align: left; text-decoration: none; cursor: pointer; }
+.list-row:active { background: #eef2ef; }
+.list-row.danger .list-label { color: #c0392b; font-weight: 600; }
+.list-icon { width: 1.9rem; height: 1.9rem; border-radius: 8px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: #fff; }
+.list-icon svg { width: 1.15rem; height: 1.15rem; stroke-width: 2.1; }
+.list-icon.green { background: #1f7a4a; } .list-icon.blue { background: #2f6fd6; } .list-icon.grey { background: #7b8580; } .list-icon.amber { background: #d58a12; }
+.list-icon.red { background: #d0453a; } .list-icon.purple { background: #7a4fd0; }
+.list-label { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.list-sub { font-size: .8rem; color: var(--muted); font-weight: 400; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-chev { color: #b3bcb7; display: inline-flex; } .list-chev svg { width: 1.1rem; height: 1.1rem; }
+.list-badge { background: #c0392b; color: #fff; font-size: .72rem; font-weight: 700; border-radius: 999px; padding: .1rem .45rem; }
+.more-who { display: flex; align-items: center; gap: .8rem; background: #fff; border-radius: 14px; padding: .9rem; margin: 0 0 1.4rem; box-shadow: 0 0 0 1px rgba(0,0,0,.04); }
+.more-who > div { display: flex; flex-direction: column; min-width: 0; } .more-who strong { font-size: 1.05rem; }
+
+/* Settings in the app: the sections are one grouped list; a section opens as its own page (back arrow in the top bar). */
+html.app .settings-layout { display: block; }
+html.app .settings-nav ul { border: 0; border-radius: 14px; box-shadow: 0 0 0 1px rgba(0,0,0,.04); }
+html.app .settings-nav li + li { border-top: 0; }
+html.app .settings-nav li + li .settings-link { box-shadow: inset 3.6rem 0 0 #fff, inset 0 1px 0 var(--line); }
+html.app .settings-link { gap: .85rem; min-height: 3.6rem; padding: .6rem .9rem; background: #fff; }
+html.app .settings-link:active { background: #eef2ef; }
+html.app .settings-link .settings-text strong { font-weight: 500; font-size: 1rem; }
+html.app .settings-chev { color: #b3bcb7; font-size: 1.4rem; }

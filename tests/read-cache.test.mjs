@@ -49,3 +49,9 @@ test('a failed read is not remembered', async () => {
   await assert.rejects(s.getSeason());
   assert.deepEqual(await s.getSeason(), { id: 's' });
 });
+
+test('a helper that answers straight away (memberView) still does, so other associations load', () => {
+  const view = { getOrg: async () => ({ id: 'b' }) };
+  const s = withReadCache({ memberView: id => (id === 'b' ? view : null), async getSeason() { return {}; } });
+  assert.equal(s.memberView('b'), view);
+});

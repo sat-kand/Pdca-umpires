@@ -1,6 +1,6 @@
-import { registerServiceWorker, installMenuItem, clearOfflineData } from './install.js';
+import { registerServiceWorker, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
-import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage } from './app-shell.js';
+import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, viewMore } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { h, setChildren, spinner, toast, navigate, routePath } from './ui.js';
@@ -125,6 +125,10 @@ const ROUTES = [
   [/^\/admin\/round\/([^/]+)$/, rid => viewBoard(ctx, rid), true],
   [/^\/admin\/round\/([^/]+)\/availability$/, rid => viewAvailabilityOverview(ctx, rid), true],
   [/^\/admin\/round\/([^/]+)\/report$/, rid => viewReport(ctx, rid), true],
+  // The installed app's More tab (officers); in a browser the same things are in the header's menus.
+  [/^\/more$/, () => viewMore({ S, orgName: S.org ? S.org.name : '', others: (S.myOrgs || []).filter(o => !S.org || o.id !== S.org.id),
+    switchTo: id => chooseOrg(id), install: canInstall() ? () => installApp() : null,
+    signOut: async () => { if (!confirm('Sign out of Third Umpire?')) return; clearOfflineData(); await S.store.signOut(); await loadUser(null); navigate('/'); } }), true],
 ];
 
 // A menu closes when you tap anywhere else, or press Escape.
@@ -144,7 +148,7 @@ function drawHeader() {
       h('button', { class: 'link', type: 'button', onclick: () => { if (confirm('Erase all demo data in this browser?')) { localStorage.removeItem(ORG_KEY); S.store.demoReset(); navigate('/'); } } }, 'Reset')),
     h('div', { class: 'bar' },
       // Installed app on a phone: a back arrow on inner pages, and the page title once it scrolls away (see app-shell.js).
-      isAppMode() && S.user && !isTopPage(routePath()) && backButton(routePath(), go),
+      isAppMode() && S.user && !isTopPage(routePath(), S.isAdmin) && backButton(routePath(), go, S.isAdmin),
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),
       h('a', { class: 'brand', href: '/' }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName,
         ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
@@ -169,12 +173,11 @@ function drawHeader() {
               h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { clearOfflineData(); await S.store.signOut(); await loadUser(null); navigate('/'); } }, 'Sign out'))));
       })()),
     S.org && S.org.plan === 'suspended' && h('div', { class: 'demo-banner' }, 'This association has been set to read-only, so changes cannot be saved.'));
-  header.classList.toggle('inner', !!S.user && !isTopPage(routePath()));
+  header.classList.toggle('inner', !!S.user && !isTopPage(routePath(), S.isAdmin));
+  header.classList.toggle('officer', !!S.isAdmin);
   // The bottom tab bar (only shown in the installed app on a phone).
   const old = document.getElementById('tabbar');
-  const bar = isAppMode() && S.user && S.org && (S.isAdmin || S.umpire) && tabBar({ path: routePath(), isAdmin: S.isAdmin, pending: S.pending,
-    moreItems: [S.org && h('div', { class: 'menu-head' }, h('strong', { class: 'menu-org' }, S.org.name)),
-      h('a', { href: '/admin/past', class: 'nav-link' }, 'Past Allocations'), h('a', { href: '/admin/settings', class: 'nav-link' }, 'Settings'), ...switchItems()] });
+  const bar = isAppMode() && S.user && S.org && (S.isAdmin || S.umpire) && tabBar({ path: routePath(), isAdmin: S.isAdmin, pending: S.pending });
   if (bar) { if (old) old.replaceWith(bar); else document.body.append(bar); } else if (old) old.remove();
   document.documentElement.classList.toggle('has-tabs', !!bar);
 }
@@ -230,7 +233,7 @@ async function render(quiet) {
   main.classList.remove('busy');
   setChildren(main, view);
   main.dataset.path = path;
-  if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path)); void main.offsetWidth; main.classList.add('enter'); }
+  if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
   afterRender(main, header);
   restoreScroll(path);
 }
