@@ -154,3 +154,12 @@ export function viewMore({ S, orgName, others, switchTo, signOut, install }) {
     others.length > 0 && group('Switch Association', others.map(o => row(ICONS.swap, o.name, { tint: 'amber', onclick: () => switchTo(o.id) }))),
     group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign Out', { tint: 'red', danger: true, onclick: signOut })]));
 }
+
+// Umpires in the app: their account (sign out) sits at the foot of the Profile tab, as in most apps, so there is
+// no second profile button in the top bar.
+export function accountList({ email, signOut }) {
+  return h('section', { class: 'list-group app-account' }, h('h2', { class: 'list-title' }, 'Account'),
+    h('ul', { class: 'list' },
+      h('li', {}, h('div', { class: 'list-row static' }, h('span', { class: 'list-icon blue' }, ICONS.profile()), h('span', { class: 'list-label' }, 'Signed in as', h('span', { class: 'list-sub' }, email)))),
+      h('li', {}, h('button', { type: 'button', class: 'list-row danger', onclick: signOut }, h('span', { class: 'list-icon red' }, ICONS.signout()), h('span', { class: 'list-label' }, 'Sign Out')))));
+}

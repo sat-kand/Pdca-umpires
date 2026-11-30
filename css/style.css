@@ -777,7 +777,9 @@ html.app .tabbar .tab { display: flex; flex-direction: column; align-items: cent
   font-size: .7rem; font-weight: 600; letter-spacing: .01em; list-style: none; cursor: pointer; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 html.app .tabbar summary.tab::-webkit-details-marker { display: none; }
 html.app .tabbar .tab-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 3.6rem; height: 1.95rem; border-radius: 999px; transition: background-color .2s; }
-html.app .tabbar .tab.on { color: var(--green); } html.app .tabbar .tab.on .tab-icon { background: #dcefe3; }
+html.app .tabbar .tab { margin: .3rem .2rem; height: calc(var(--tab-h) - .6rem); border-radius: 14px; transition: background-color .2s; }
+html.app .tabbar .tab.on { color: var(--green); background: #dcefe3; }           /* the whole tab, icon and name, is highlighted */
+html.app .tabbar .tab-icon { height: 1.6rem; }
 html.app .tabbar .tab:active .tab-icon { transform: scale(.92); }
 html.app .tabbar .tab-badge { position: absolute; top: -.2rem; right: .55rem; min-width: 1.1rem; height: 1.1rem; padding: 0 .25rem; box-sizing: border-box; border-radius: 999px; background: #c0392b; color: #fff;
   font-size: .65rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; border: 2px solid #fff; }
@@ -844,7 +846,7 @@ html.app.has-tabs .install-card.card { bottom: calc(var(--tab-h) + env(safe-area
 .section-title { display: none; }
 html.app .settings-page.has-section .section-title { display: block; }
 html.app .settings-back { display: none !important; }
-html.app #top.officer .who { display: none; }               /* officers: account and Sign out live in the More tab */
+html.app #top .who { display: none; }                       /* the account lives in the More tab (officers) or the Profile tab (umpires) */
 .list-group { margin: 0 0 1.4rem; }
 .list-title { font-size: .78rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 0 0 .45rem .9rem; }
 .list { list-style: none; margin: 0; padding: 0; background: #fff; border-radius: 14px; overflow: hidden; box-shadow: 0 0 0 1px rgba(0,0,0,.04); }
@@ -877,3 +879,6 @@ html.app .settings-chev { color: #b3bcb7; font-size: 1.4rem; }
 .provider-pick { display: flex; flex-direction: column; gap: .4rem; }
 .provider-pick select, .provider-pick input { width: 100%; }
 .provider-pick input[hidden] { display: none; }
+
+.list-row.static { cursor: default; } .list-row.static:active { background: none; }
+html.app .app-account { margin-top: 1.6rem; }

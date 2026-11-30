@@ -175,6 +175,13 @@ with sync_playwright() as p:
     page.tap(".tabbar a[href='/my']"); page.wait_for_selector(".avail-card")
     check(page.locator(".tabbar .tab.on .tab-label").inner_text() == "Availability" and page.locator(".appt-game").count() == 0, "Availability is its own tab")
     page.screenshot(path="/tmp/mobile/app-umpire-availability.png")
+    on = page.locator(".tabbar .tab.on")
+    check(on.evaluate("e => getComputedStyle(e).backgroundColor") not in ("rgba(0, 0, 0, 0)", "transparent"), "the chosen tab is highlighted as a whole, icon and name")
+    check(page.locator("#top .who").is_hidden(), "no account button in the top bar: Profile is a tab")
+    page.tap(".tabbar a[href='/profile']"); page.wait_for_selector(".app-account")
+    check(page.locator(".app-account button:has-text('Sign Out')").is_visible() and "umpire1@demo.test" in page.inner_text(".app-account"),
+          "the Profile tab ends with their account: who is signed in, and Sign Out")
+    page.screenshot(path="/tmp/mobile/app-umpire-profile.png", full_page=True)
     page.goto(BASE + "admin/members?app=0"); page.wait_for_selector("main")
     page.once("dialog", lambda d: d.accept())
     page.click(".who-name"); page.click(".who-menu button:has-text('Sign out')"); page.wait_for_selector("#login-email")

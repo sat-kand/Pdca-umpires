@@ -1,6 +1,6 @@
 import { registerServiceWorker, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
-import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, viewMore } from './app-shell.js';
+import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, viewMore, accountList } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { h, setChildren, spinner, toast, navigate, routePath } from './ui.js';
@@ -130,6 +130,7 @@ async function landsOnAppointments() {
   if (yes) S.landing = true;
   return yes;
 }
+const appSignOut = async () => { if (!confirm('Sign out of Third Umpire?')) return; clearOfflineData(); await S.store.signOut(); await loadUser(null); navigate('/'); };
 const ROUTES = [
   // Where they land: My Appointments once they are an approved member somewhere and have submitted availability
   // at least once; until then My Availability (joining, waiting for approval, or their first availability to give).
@@ -155,7 +156,7 @@ const ROUTES = [
   // The installed app's More tab (officers); in a browser the same things are in the header's menus.
   [/^\/more$/, () => viewMore({ S, orgName: S.org ? S.org.name : '', others: (S.myOrgs || []).filter(o => !S.org || o.id !== S.org.id),
     switchTo: id => chooseOrg(id), install: canInstall() ? () => installApp() : null,
-    signOut: async () => { if (!confirm('Sign out of Third Umpire?')) return; clearOfflineData(); await S.store.signOut(); await loadUser(null); navigate('/'); } }), true],
+    signOut: appSignOut }), true],
 ];
 
 // A menu closes when you tap anywhere else, or press Escape.
@@ -260,6 +261,8 @@ async function render(quiet) {
   if (id !== renderId) return; // a newer navigation superseded this one
   const fresh = main.dataset.path !== path;            // a new page fades in; redrawing the same page swaps in place
   main.classList.remove('busy');
+  // Umpires in the installed app: Sign out at the foot of the Profile tab (the top bar has no account button for them).
+  if (isAppMode() && S.user && !S.isAdmin && path === '/profile' && view instanceof Node) view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut }));
   setChildren(main, view);
   main.dataset.path = path;
   if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
