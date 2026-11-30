@@ -60,7 +60,7 @@ export const ICONS = {
 
 // The tabs: officers get Allocate, Availability, Members and More; umpires get Availability and Profile.
 const TOP_ADMIN = { '/admin': 1, '/admin/availability': 1, '/admin/members': 1, '/admin/umpires': 1, '/more': 1 };
-const TOP_UMPIRE = { '/': 1, '/my': 1, '/profile': 1 };
+const TOP_UMPIRE = { '/': 1, '/appointments': 1, '/my': 1, '/profile': 1 };
 export const isTopPage = (path, isAdmin) => !!(isAdmin ? TOP_ADMIN : TOP_UMPIRE)[path];
 
 // Where Back goes when there is nothing to go back to (the app was opened straight onto an inner page).
@@ -68,7 +68,7 @@ export function parentOf(path, isAdmin) {
   if (/^\/admin\/member\//.test(path)) return '/admin/members';
   if (/^\/admin\/round\/[^/]+\/(availability|report)$/.test(path)) return path.replace(/\/(availability|report)$/, '');
   if (/^\/admin\/settings\/./.test(path)) return '/admin/settings';
-  if (/^\/admin\/(settings|past)$/.test(path) || ((path === '/my' || path === '/profile') && isAdmin)) return '/more';
+  if (/^\/admin\/(settings|past)$/.test(path) || (['/my', '/profile', '/appointments'].includes(path) && isAdmin)) return '/more';
   if (/^\/admin\//.test(path)) return '/admin';
   if (path === '/profile/edit') return '/profile';
   return '/';
@@ -82,8 +82,9 @@ export function tabBar({ path, isAdmin, pending }) {
     ? [tab('/admin', 'Allocate', ICONS.allocate, on(/^\/admin(\/round\/|\/past$|$)/)),
       tab('/admin/availability', 'Availability', ICONS.availability, on(/^\/admin\/availability$/)),
       tab('/admin/members', 'Members', ICONS.members, on(/^\/admin\/(members|umpires|member\/)/), pending),
-      tab('/more', 'More', ICONS.more, on(/^\/(more|admin\/settings|admin\/past|my|profile)(\/|$)/))]
-    : [tab('/my', 'Availability', ICONS.availability, on(/^\/(my)?$/)),
+      tab('/more', 'More', ICONS.more, on(/^\/(more|admin\/settings|admin\/past|my|profile|appointments)(\/|$)/))]
+    : [tab('/', 'Appointments', ICONS.allocate, on(/^\/(appointments)?$/)),
+      tab('/my', 'Availability', ICONS.availability, on(/^\/my$/)),
       tab('/profile', 'Profile', ICONS.profile, on(/^\/profile/))];
   return h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'Main' }, ...tabs);
 }
@@ -149,7 +150,7 @@ export function viewMore({ S, orgName, others, switchTo, signOut, install }) {
     h('div', { class: 'more-who' }, h('img', { src: '/img/logo.svg', alt: '', width: 44, height: 44 }),
       h('div', {}, h('strong', {}, orgName), h('span', { class: 'list-sub' }, `${name} · Officer`))),
     group('Association', [row(ICONS.history, 'Past Allocations', { href: '/admin/past' }), row(ICONS.settings, 'Settings', { href: '/admin/settings', tint: 'grey' })]),
-    group('You', [row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
+    group('You', [row(ICONS.allocate, 'My Appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
     others.length > 0 && group('Switch Association', others.map(o => row(ICONS.swap, o.name, { tint: 'amber', onclick: () => switchTo(o.id) }))),
     group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign Out', { tint: 'red', danger: true, onclick: signOut })]));
 }

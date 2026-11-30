@@ -5,7 +5,7 @@
 // already on their profile is filled in), and the request waits for its officers to approve it. An association
 // can instead say membership is not needed to umpire: then they can give availability as soon as they ask.
 
-import { h, toast, busy, routePath } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, busy, routePath } from './ui.js';
 import { membershipOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
 
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
@@ -82,14 +82,15 @@ export async function viewJoin(ctx, orgId) {
 
   const profile = (await store.getProfile(S.user.email)) || {};
   const nm = nameParts(profile);
-  const first = h('input', { required: true, value: nm.firstName || '', autocomplete: 'given-name' });
-  const last = h('input', { required: true, value: nm.lastName || '', autocomplete: 'family-name' });
+  const first = h('input', { required: true, ...NAME_RULE, value: nm.firstName || '', autocomplete: 'given-name' });
+  const last = h('input', { required: true, ...NAME_RULE, value: nm.lastName || '', autocomplete: 'family-name' });
   const fields = joinFieldsFor(org);
   const had = profile.answers || {};
   const req = f => (f.level === 'required' ? { required: true } : {});
   const inputs = fields.map(f => ({ f, el: !f.custom
-    ? h('input', { type: f.type, value: profile[f.key] || '', autocomplete: f.autocomplete || 'off', list: f.list, 'data-field': f.key,
-      ...(f.level === 'required' ? { required: true } : { placeholder: 'Optional' }) })
+    ? (f.list ? providerInput(profile[f.key] || '', { 'data-field': f.key, required: f.level === 'required' })
+      : h('input', { type: f.type, value: profile[f.key] || '', autocomplete: f.autocomplete || 'off', 'data-field': f.key,
+      ...(f.level === 'required' ? { required: true } : { placeholder: 'Optional' }) }))
     : f.type === 'text' ? h('input', { type: 'text', value: had[f.key] || '', 'data-field': f.key, ...req(f), ...(f.level === 'required' ? {} : { placeholder: 'Optional' }) })
     : h('select', { 'data-field': f.key, ...req(f) }, h('option', { value: '' }, 'Choose…'),
       (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o, selected: had[f.key] === o }, o))) }));
@@ -116,7 +117,6 @@ export async function viewJoin(ctx, orgId) {
     : 'Send your details to the association. You can give your availability straight away.'),
   h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
   inputs.map(({ f, el }) => h('label', {}, f.label + (f.level === 'optional' ? ' (optional)' : ''), el)),
-  fields.some(f => f.list) && h('datalist', { id: 'acc-providers' }, ['Cricket NSW', 'Cricket Australia', 'NSW Cricket Umpires & Scorers Association'].map(v => h('option', { value: v }))),
   fields.some(f => ['dob', 'address', 'phone'].includes(f.key)) && h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to the association.'),
   h('p', {}, btn, ' ', h('a', { class: 'btn', href: '/associations' }, 'Back')));
   return form;

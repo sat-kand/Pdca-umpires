@@ -139,7 +139,11 @@ def run_umpire(browser):
     page.on("pageerror", lambda e: errors.append(f"PAGE ERROR (umpire): {e}"))
     try:
         sign_in(page, "umpire")
-        page.wait_for_selector(".avail-card, .pending-card", timeout=60000)     # wait for the page itself, not a fixed time
+        page.wait_for_selector(".appts-page, .avail-card, .pending-card", timeout=60000)     # wait for the page itself, not a fixed time
+        page.wait_for_timeout(1000)
+        check(page.locator(".appts-page h1:has-text('My Appointments')").count() == 1, "an umpire lands on My Appointments")
+        go(page, "my")
+        page.wait_for_selector(".avail-card, .pending-card", timeout=60000)
         page.wait_for_timeout(1000)
         txt = page.inner_text("body")
         check("officer" not in txt.lower(), "My availability never says officer")

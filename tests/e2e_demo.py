@@ -159,15 +159,30 @@ def col_filter(page, col, value):
         page.check(f".col-pop input[type=checkbox][value='{value}']")
     page.click(".col-pop button:has-text('Apply')")
 
-def sign_in(page, email, open_form=True):
+def sign_in(page, email, open_form=True, stay=False):
+    """Signs in. Umpires land on My Appointments; most checks are about availability, so unless stay=True this
+    then opens My Availability."""
     goto(page, BASE)
-    page.wait_for_selector("#login-email, .nav")
+    page.wait_for_selector("#login-email, .nav, .who")
     if page.locator("#login-email").count():
         page.fill("#login-email", email)
         page.click("button:has-text('Sign in')")
     expect(page.locator(".who")).to_be_visible()
+    page.wait_for_selector("main .card, main h1, main .notice")
+    if not stay and page.locator(".appts-page").count():
+        to_avail(page)
     if open_form:
         unfold(page)
+
+
+def to_appts(page):
+    """My Appointments (the umpire's landing page)."""
+    goto(page, BASE + "appointments"); page.wait_for_selector(".appts-page"); page.wait_for_timeout(300)
+
+
+def to_avail(page):
+    """My Availability."""
+    goto(page, BASE + "my"); page.wait_for_selector("main .avail-card, main .pending-card, main .card"); page.wait_for_timeout(200)
 
 
 def upload_csv(page, text, name="members.csv"):
@@ -510,20 +525,27 @@ with sync_playwright() as p:
     tile("Senior").locator("a.tile-body").click()
     page.wait_for_selector("table.board")
 
-    print("Umpire: one page - appointments + season availability")
+    print("Umpire: My Appointments (where they land) and My Availability")
     sign_out(page)
-    sign_in(page, "umpire1@demo.test", open_form=False)
+    sign_in(page, "umpire1@demo.test", open_form=False, stay=True)
+    page.wait_for_selector(".appts-page li.appt-game")
+    check(page.evaluate("location.pathname") == "/" and page.locator(".appts-page h1").inner_text() == "My Appointments",
+          "an umpire lands on My Appointments")
+    check(page.locator("li.appt-game a[href*='maps']").count() >= 1 and page.locator(".comp-section").count() == 0,
+          "it lists their published games (with a map link), and no availability")
+    n_appts = page.locator("li.appt-game").count()
+    check([x.strip() for x in page.locator("header .nav .nav-link").all_inner_texts()] == ["My Appointments", "My Availability"],
+          "their header has two pages: My Appointments and My Availability")
+    page.click("header .nav a:has-text('My Availability')")
     page.wait_for_selector(".comp-section")
+    check(page.locator("li.appt-game").count() == 0, "My Availability is availability only")
     check(page.locator(".tile:visible").count() == 0 and page.locator(".avail-head button").count() == 0,
           "answered groups are folded to one line each; no button opens them all")
     unfold(page)
     page.wait_for_selector(".tile")
-    check(page.locator("nav .nav-link").count() == 0, "umpire header has no officer navigation, only their name menu")
-    check(page.locator("h2:has-text('My Appointments')").count() == 1, "published appointments show on the same page")
-    check(page.locator("li.appt-game a[href*='maps']").count() >= 1, "appointment links to a map")
+    check(page.locator("nav .nav-link:has-text('Allocate')").count() == 0, "umpire header has no officer navigation")
     # Asking to join another association (one that approves new members first) never switches this page: their
-    # association, its availability and their appointments stay, and the request is one more card on the same page.
-    n_appts = page.locator("li.appt-game").count()
+    # association and its availability stay, the request is one more card, and their appointments are unchanged.
     page.evaluate("""() => { const key = 'pdca-umpires-demo-v2', db = JSON.parse(localStorage.getItem(key)); const x = JSON.parse(JSON.stringify(db.orgs.pdca));
       x.org.id = 'northside'; x.org.name = 'Northside Umpires Association'; x.org.joining = { ...(x.org.joining || {}), open: true, membershipRequired: true };
       x.umpires = {}; x.availability = {}; x.rounds = {}; x.games = {}; db.orgs.northside = x; localStorage.setItem(key, JSON.stringify(db)); }""")
@@ -539,14 +561,15 @@ with sync_playwright() as p:
     page.click(".join-form button[type=submit]")
     page.wait_for_selector(".other-org.waiting-org:has-text('Northside')")
     page.wait_for_timeout(500)
-    check(n_appts > 0 and page.locator(".avail-card:not(.other-org) h2:has-text('Parramatta')").count() == 1 and page.locator("li.appt-game").count() == n_appts
-          and page.evaluate("localStorage.getItem('pdca-org')") == "pdca",
-          f"asking to join another association keeps their own association, its availability and their {n_appts} appointments on the page")
+    check(page.locator(".avail-card:not(.other-org) h2:has-text('Parramatta')").count() == 1 and page.evaluate("localStorage.getItem('pdca-org')") == "pdca",
+          "asking to join another association keeps their own association and its availability on the page")
     check(page.locator(".other-org.waiting-org:has-text('Northside')").count() == 1, "the request is one more card on the same page, waiting for approval")
     page.evaluate("() => localStorage.setItem('pdca-org', 'northside')")      # the app last opened the one they are waiting for
     page.reload(); page.wait_for_selector(".avail-card:not(.other-org) .comp-section"); page.wait_for_timeout(500)
-    check(page.locator(".avail-card:not(.other-org) h2:has-text('Parramatta')").count() == 1 and page.locator("li.appt-game").count() == n_appts,
-          "opening the app later still builds the page around their own association, appointments included")
+    check(page.locator(".avail-card:not(.other-org) h2:has-text('Parramatta')").count() == 1, "opening the app later still builds the page around their own association")
+    to_appts(page)
+    check(n_appts > 0 and page.locator("li.appt-game").count() == n_appts, f"and their {n_appts} appointments are all still there")
+    to_avail(page)
     page.click(".other-org.waiting-org:has-text('Northside') button:has-text('Cancel request')")
     page.wait_for_selector(".other-associations .org-row:has-text('Northside') a:has-text('Join')")
     page.evaluate("() => { const key = 'pdca-umpires-demo-v2', db = JSON.parse(localStorage.getItem(key)); delete db.orgs.northside; localStorage.setItem(key, JSON.stringify(db)); }")
@@ -1185,8 +1208,8 @@ with sync_playwright() as p:
       }""", today.isoformat())
     before_mail = page.evaluate("() => Object.values(JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.mail || {}).length")
     sign_out(page)
-    sign_in(page, appt["email"])
-    page.wait_for_selector(".appt")
+    sign_in(page, appt["email"], stay=True)
+    page.wait_for_selector(".appts-page .appt")
     check(page.locator(".appt").count() >= 1, "the umpire sees their appointments")
     multi = page.locator(".appt-game:has(.appt + .appt)")
     check(multi.count() == 0 or (multi.first.locator(".appt").count() == 2 and multi.first.locator(".chip.grade").count() == 1),
@@ -1201,12 +1224,12 @@ with sync_playwright() as p:
     check("You said you can't do this" in page.locator(".appt.declined").first.inner_text(), "turning it down is marked on the appointment")
     now_mail = page.evaluate("() => Object.values(JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.mail || {})")
     check(len(now_mail) == before_mail + 1 and appt["name"] in now_mail[-1]["message"]["subject"], "the officer is emailed")
-    sec = page.locator(f".comp-section:has(h2:has-text('Senior')) .drow:has-text('{appt_date}')").first
-    check(sec.locator("button.opt.no.on").count() == 1, "their availability for that day is now 'Not Available'")
     reload(page)
-    page.wait_for_selector(".comp-section")
-    check(page.locator(f".appt[data-date='{appt['date']}']").count() == 0 and page.locator(f".comp-section:has(h2:has-text('Senior')) .drow:has-text('{appt_date}') button.opt.no.on").count() == 1,
-          "after a reload the game they gave back is no longer listed, and the day stays Not available")
+    page.wait_for_selector(".appts-page")
+    check(page.locator(f".appt[data-date='{appt['date']}']").count() == 0, "after a reload the game they gave back is no longer listed")
+    to_avail(page); unfold(page)
+    check(page.locator(f".comp-section:has(h2:has-text('Senior')) .drow:has-text('{appt_date}') button.opt.no.on").count() == 1,
+          "and on My Availability that day is now Not Available")
     sign_out(page)
     sign_in(page, "admin@demo.test")
     page.wait_for_selector(".dropouts")
@@ -1228,7 +1251,7 @@ with sync_playwright() as p:
     page.reload()
     page.wait_for_selector(".who")
     sign_out(page)
-    sign_in(page, appt["email"])
+    sign_in(page, appt["email"], stay=True)
     page.wait_for_selector(".appt")
     check(page.locator(".appt.declined").count() == 0 and page.locator(".appt button:has-text(\"I can't do this\")").count() >= 1,
           "put back and published again: 'You said you can't do this' is gone and the appointment stands")
@@ -1259,10 +1282,12 @@ with sync_playwright() as p:
     save(page)
     page.wait_for_selector(".toast")
     check("You were down for" in page.locator(".toast").inner_text() and "has been told" not in page.locator(".toast").inner_text(), "the umpire is told their change affects a game they were given")
+    to_appts(page)
     check(page.locator(f".appt[data-date='{info['date']}']").count() == 0, "that day leaves My appointments straight away")
     reload(page)
     page.wait_for_timeout(800)
     check(page.locator(f".appt[data-date='{info['date']}']").count() == 0, "and stays off after a reload, until the officer publishes again")
+    to_avail(page)
     mail = page.evaluate("() => Object.values(JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.mail || {})")
     check(len(mail) >= 1 and mail[-1]["to"] == "admin@demo.test" and info["name"] in mail[-1]["message"]["subject"], f"an email to the officer is queued ({len(mail)})")
     check(label.split(", ")[1] in mail[-1]["message"]["text"], "the email lists the date and game")
@@ -1331,7 +1356,7 @@ with sync_playwright() as p:
     print("Nothing new reaches umpires until the officer publishes")
     new_email = page.evaluate("(pid) => Object.values(JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.umpires).find(u => u.pid === pid).email", pick)
     sign_out(page)
-    sign_in(page, new_email, open_form=False)
+    sign_in(page, new_email, open_form=False, stay=True)
     page.wait_for_timeout(500)
     check(page.locator(f".appt[data-date='{info['date']}']").count() == 0, "the umpire just put in does not see the game yet")
     sign_out(page)
@@ -1341,7 +1366,7 @@ with sync_playwright() as p:
     page.click(".publish button:has-text('Re-publish')")
     page.wait_for_selector(".publish button:disabled")
     sign_out(page)
-    sign_in(page, new_email, open_form=False)
+    sign_in(page, new_email, open_form=False, stay=True)
     page.wait_for_selector(".appt")
     check(page.locator(f".appt[data-date='{info['date']}']").count() >= 1, "after Re-publish they see it")
 
@@ -1512,7 +1537,7 @@ with sync_playwright() as p:
     page.click(".publish button:has-text('Publish')")
     page.wait_for_selector(".publish button:disabled")
     sign_out(page)
-    sign_in(page, "umpire4@demo.test")
+    sign_in(page, "umpire4@demo.test", stay=True)
     page.wait_for_selector(".appt")
     pu_fixture = game_text.split(" ", 1)[1]
     prow = page.locator(".appt-game").filter(has_text=pu_fixture).first.locator(".appt").first
@@ -1544,8 +1569,10 @@ with sync_playwright() as p:
     page.reload()
     page.wait_for_selector(".who, #login-email")
     if page.locator(".who").count(): sign_out(page)
-    sign_in(page, "umpire4@demo.test")
+    sign_in(page, "umpire4@demo.test", stay=True, open_form=False)
+    page.wait_for_selector(".appts-page")
     check(page.locator(".appt-game").filter(has_text=pu_fixture).count() == 0, "the game they gave back is no longer listed under My appointments")
+    to_avail(page); unfold(page)
     page.locator(".player-card .comp-head").click()
     page.wait_for_selector(".chooser-pick select[aria-label=Round]")
     rsel = page.locator(".chooser-pick select[aria-label=Round]")
@@ -1730,7 +1757,9 @@ with sync_playwright() as p:
     page.wait_for_selector(".pending-card")
     page.evaluate("""() => { const k = 'pdca-umpires-demo-v2', db = JSON.parse(localStorage.getItem(k)); const u = db.orgs.pdca.umpires['umpire2@demo.test'];
         u.approved = true; u.active = true; localStorage.setItem(k, JSON.stringify(db)); }""")     # the officer approves them
-    page.reload()
+    page.reload(); page.wait_for_selector(".who")
+    check(page.locator(".appts-page").count() == 1, "once approved they land on My Appointments")
+    to_avail(page)
     page.wait_for_selector(".comp-section")
     check(page.locator(".tile:visible").count() == 0, "a first-time umpire sees the compact card, not the opened form")
     unfold(page)
@@ -1748,7 +1777,7 @@ with sync_playwright() as p:
     print("Mobile layout")
     m = ctx.new_page()
     m.set_viewport_size({"width": 390, "height": 800})
-    goto(m, BASE)
+    goto(m, BASE + "my")
     m.wait_for_selector(".comp-section")
     m.locator(".comp-section:not(.player-card) .comp-head").first.click()
     m.wait_for_selector(".tile")
@@ -1788,6 +1817,8 @@ with sync_playwright() as p:
     fp.click(".join-form button:has-text('Request to join')")
     fp.wait_for_selector(".pending-card")
     fp.click("button:has-text('Load sample data')")
+    fp.wait_for_selector(".appts-page, .comp-section")
+    if fp.locator(".appts-page").count(): goto(fp, BASE + "my")              # a member now: they land on My Appointments
     fp.wait_for_selector(".comp-section")
     summ = fp.inner_text("main")
     check(fp.locator(".tile:visible").count() == 0 and all(c in summ for c in ["Senior", "Junior", "T20"]) and "available" in summ and "Submitted" in summ,
@@ -1927,10 +1958,29 @@ with sync_playwright() as p:
           "availability and upcoming games are left to their home page")
     page.click("a:has-text('Edit my details')")
     page.wait_for_selector("form input")
-    page.locator("label:has-text('Accreditation Provider') input").fill("Cricket NSW")
+    page.locator("label:has-text('Accreditation Provider') select").select_option("Cricket NSW")      # a drop-down (with Other… to type)
     page.click("form button:has-text('Save')")
     page.wait_for_selector(".member-profile")
     check("Cricket NSW" in page.inner_text(".member-profile"), "they fill in their accreditation provider themselves; it shows on their profile")
+    # Another provider: "Other…" opens a box to type it. A name of only spaces is not accepted.
+    page.click("a:has-text('Edit my details')"); page.wait_for_selector("form input")
+    prov = page.locator("label:has-text('Accreditation Provider')")
+    check(prov.locator("select option").all_inner_texts()[1:4] == ["Cricket NSW", "Cricket Australia", "NSW Cricket Umpires & Scorers Association"]
+          and prov.locator("input").is_hidden(), "the provider is a drop-down of the usual ones")
+    prov.locator("select").select_option("__other")
+    check(prov.locator("input").is_visible(), "Other… opens a box to type another")
+    prov.locator("input").fill("Hills Umpires Guild")
+    first_name = page.locator("form label:has-text('First Name') input")
+    was_first = first_name.input_value()
+    first_name.fill("   ")
+    page.click("form button:has-text('Save')"); page.wait_for_timeout(400)
+    check(page.locator(".member-profile").count() == 0 and not first_name.evaluate("e => e.checkValidity()"), "a first name of only spaces is not accepted")
+    first_name.fill(was_first)
+    page.click("form button:has-text('Save')"); page.wait_for_selector(".member-profile")
+    check("Hills Umpires Guild" in page.inner_text(".member-profile"), "a typed provider is saved and shown")
+    page.click("a:has-text('Edit my details')"); page.wait_for_selector("form input")
+    check(prov.locator("select").input_value() == "__other" and prov.locator("input").input_value() == "Hills Umpires Guild", "and it opens as Other… with what they typed")
+    prov.locator("select").select_option("Cricket NSW"); page.click("form button:has-text('Save')"); page.wait_for_selector(".member-profile")
     sign_out(page)
     sign_in(page, "admin@demo.test")
     goto(page, BASE + "admin/members")
@@ -2157,8 +2207,10 @@ with sync_playwright() as p:
     cur.locator(".comp-section:has(h2:has-text('Junior')) .comp-head").click()
     check(cur.locator(".comp-section:has(h2:has-text('Junior')) .tile:visible").count() > 0, "the new group opens with its own Save")
     # The second association is a copy of the first, so the same games are theirs there too: one list, each labelled.
+    to_appts(page)
+    page.wait_for_selector("li.appt-game[data-org=second]")
     here_n = page.locator("li.appt-game[data-org=pdca]").count(); there_n = page.locator("li.appt-game[data-org=second]").count()
-    check(there_n >= 1 and page.locator("h2:has-text('My Appointments')").is_visible() and page.locator(".appt-list-all.multi-org").count() == 1
+    check(there_n >= 1 and page.locator(".appts-page h1:has-text('My Appointments')").is_visible() and page.locator(".appt-list-all.multi-org").count() == 1
           and page.locator("li.appt-game[data-org=second] .appt-org").first.inner_text() == "Second Association",
           f"games from the other association are in the same My Appointments list, each saying whose it is ({here_n} + {there_n})")
     dates = [d for d in page.locator("li.appt-game").evaluate_all("els => els.map(e => e.dataset.sort)")]
@@ -2172,6 +2224,8 @@ with sync_playwright() as p:
       const a = Object.values(x.availability).find(a => a.email === 'umpire4@demo.test'); return a && Object.entries(a.days).filter(([k, v]) => k.endsWith(':' + d) && v === 'no').length; }""", day)
     check(said >= 1 and page.locator("li.appt-game[data-org=second]").count() == 0,
           "I can't do this works for the other association's game too: off the list, and Not available that day there")
+    to_avail(page); page.wait_for_selector(".other-org")
+    cur.locator(".comp-section:has(h2:has-text('Junior')) .comp-head").click()                 # back to My Availability, Junior open as before
     # Tapping a group of another association opens it right there: no switching, no reload, and it saves on its own.
     page.evaluate("() => { window.__stillHere = 1; }")
     sec = other.locator(".comp-section:has(h2:has-text('Junior'))")
@@ -2278,7 +2332,7 @@ with sync_playwright() as p:
     check(other.count() == 1 and other.locator(".org-row:has-text('Hills') a:has-text('Join')").count() == 1, "My availability offers the associations they have not joined")
     other.locator(".org-row:has-text('Hills') a:has-text('Join')").click()
     page.wait_for_selector(".join-form")
-    got = [page.locator(".join-form input").nth(0).input_value(), page.locator(".join-form input").nth(1).input_value(), page.locator(".join-form input[data-field=accreditationProvider]").input_value()]
+    got = [page.locator(".join-form input").nth(0).input_value(), page.locator(".join-form input").nth(1).input_value(), page.locator(".join-form [data-field=accreditationProvider]").evaluate("e => e.value")]
     check(got == ["D", "Everton", "Cricket NSW"] and "filled in what we already have" not in page.inner_text(".join-form"), f"details already on their profile are filled in, with no notice about it ({got})")
     page.fill(".join-form input[data-field=phone]", "0400 777 888")
     check(page.locator(".join-form input[data-field=address]").count() == 0 and page.locator(".join-form input[data-field=dob][required]").count() == 1,
@@ -2395,7 +2449,7 @@ with sync_playwright() as p:
     page.locator("form.narrow input[type=tel]").fill("0400 123 456")
     page.locator("form.narrow input[type=date]").fill("1991-02-03")
     page.locator("form.narrow label:has-text('Umpire Accreditation Number') input").fill("A-77")
-    page.locator("form.narrow label:has-text('Accreditation Provider') input").fill("Cricket NSW")
+    page.locator("form.narrow label:has-text('Accreditation Provider') select").select_option("Cricket NSW")
     page.click("form.narrow button[type=submit]")
     page.wait_for_selector(".member-profile .kv")
     txt = page.inner_text(".member-profile")

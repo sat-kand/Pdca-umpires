@@ -76,3 +76,26 @@ export function navigate(path, { replace = false } = {}) {
   if (location.pathname + location.search !== path) history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { inApp: true }, '', path);
   window.dispatchEvent(new Event('route'));
 }
+
+// A name must have something in it: a space alone is not a name. Spread onto first and last name fields.
+export const NAME_RULE = { pattern: '.*\\S.*', title: 'Please enter a name (a space alone is not a name)' };
+
+// Accreditation provider: a drop-down of the usual ones, with "Other…" to type any other. (A typed list of
+// suggestions does not show in an installed app on some phones, so this is a real drop-down.) The returned element
+// has a .value like an input, so forms read and set it the same way.
+export const PROVIDERS = ['Cricket NSW', 'Cricket Australia', 'NSW Cricket Umpires & Scorers Association'];
+export function providerInput(value = '', attrs = {}) {
+  const { required, ...rest } = attrs;
+  const other = h('input', { type: 'text', placeholder: 'Type the provider', 'aria-label': 'Other accreditation provider', autocomplete: 'off' });
+  const sel = h('select', { 'aria-label': 'Accreditation provider', required: !!required },
+    h('option', { value: '' }, required ? 'Choose…' : 'None'), PROVIDERS.map(p => h('option', { value: p }, p)), h('option', { value: '__other' }, 'Other…'));
+  const wrap = h('div', { class: 'provider-pick', ...rest }, sel, other);
+  const sync = () => { other.hidden = sel.value !== '__other'; other.required = !!required && sel.value === '__other'; };
+  Object.defineProperty(wrap, 'value', {
+    get: () => (sel.value === '__other' ? other.value : sel.value),
+    set: v => { v = (v || '').trim(); if (!v || PROVIDERS.includes(v)) { sel.value = v; other.value = ''; } else { sel.value = '__other'; other.value = v; } sync(); },
+  });
+  sel.addEventListener('change', () => { sync(); if (!other.hidden) other.focus(); });
+  wrap.value = value;
+  return wrap;
+}

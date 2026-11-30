@@ -16,7 +16,7 @@ writeFileSync('dist/sw.js', readFileSync('sw.js', 'utf8').replace('__BUILD__', b
 const env = appEnv(), look = ENV_LOOK[env];
 if (look) {
   const m = JSON.parse(readFileSync('manifest.webmanifest', 'utf8'));
-  Object.assign(m, { name: look.name, short_name: look.short, theme_color: look.color });
+  Object.assign(m, { name: look.name, short_name: look.short });      // the bar colour stays the app's own green: the icon and header label say which copy it is
   m.icons = [
     { src: `/img/env/icon-192-${env}.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
     { src: `/img/env/app-512-${env}.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
@@ -28,7 +28,6 @@ if (look) {
     .replace('<title>Third Umpire</title>', `<title>${look.name}</title>`)
     .replace('href="/img/favicon.svg"', `href="/img/env/favicon-${env}.svg"`)
     .replace('href="/img/icon-180.png"', `href="/img/env/icon-180-${env}.png"`)
-    .replace('<meta name="theme-color" content="#0b6b3a">', `<meta name="theme-color" content="${look.color}">`)
     .replace('content="Third Umpire">', `content="${look.short}">`));
 }
 console.log(`build: site copied to dist/ (environment: ${env || 'not set'})`);

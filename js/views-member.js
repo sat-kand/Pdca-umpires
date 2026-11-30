@@ -4,7 +4,7 @@
 // except one card: memberships with other associations. That card shows only the membership itself
 // (association, type, active or not, since when), never another association's availability or games.
 
-import { h, toast, setChildren, busy, todayLocal } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal } from './ui.js';
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, isActiveUmpire, joinSettings } from './logic.js';
 import { feeFor, money, membershipTypes } from './views-org.js';
 import { myAssociationsList } from './views-join.js';
@@ -342,9 +342,9 @@ export async function viewPersonProfile(ctx) {
             h('a', { class: 'btn primary', href: '/associations' }, 'Join an Association')]));
       return;
     }
-    const first = h('input', { required: true, value: n.firstName, autocomplete: 'given-name' });
-    const last = h('input', { required: true, value: n.lastName, autocomplete: 'family-name' });
-    const inputs = FIELDS.map(([k, label, type]) => [k, label, h('input', { type, value: p[k] || '', placeholder: 'Optional', ...(k === 'accreditationProvider' ? { list: 'acc-providers' } : {}) })]);
+    const first = h('input', { required: true, ...NAME_RULE, value: n.firstName, autocomplete: 'given-name' });
+    const last = h('input', { required: true, ...NAME_RULE, value: n.lastName, autocomplete: 'family-name' });
+    const inputs = FIELDS.map(([k, label, type]) => [k, label, (k === 'accreditationProvider' ? providerInput(p[k] || '') : h('input', { type, value: p[k] || '', placeholder: 'Optional' }))]);
     const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
     setChildren(root, h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
       e.preventDefault();
@@ -357,7 +357,6 @@ export async function viewPersonProfile(ctx) {
     h('h1', {}, 'My Details'),
     h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
     inputs.map(([, label, el]) => h('label', {}, label, el)),
-    h('datalist', { id: 'acc-providers' }, ['Cricket NSW', 'Cricket Australia', 'NSW Cricket Umpires & Scorers Association'].map(v => h('option', { value: v }))),
     h('p', {}, btn, ' ', h('button', { class: 'btn', type: 'button', onclick: () => { editing = false; draw(); } }, 'Cancel'))));
   };
   draw();

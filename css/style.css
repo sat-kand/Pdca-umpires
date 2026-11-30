@@ -689,7 +689,7 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
 .install-card .install-points { list-style: none; padding: 0; margin: .9rem 0; display: grid; gap: .45rem; font-size: .9rem; }
 .install-card .install-points li { display: flex; align-items: center; gap: .55rem; }
 .install-card .install-points svg { color: var(--green); flex: none; }
-.install-card .install-go { width: 100%; min-height: 3rem; font-size: 1rem; border-radius: 999px; }
+.install-card .install-go { width: 100%; margin-top: 1rem; min-height: 3rem; font-size: 1rem; border-radius: 999px; }
 @media (min-width: 641px) {
   .install-card { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 1.5rem; }
   .install-card .install-head { grid-column: 1; } .install-card .install-points { grid-column: 1; margin: .7rem 0 0; display: flex; flex-wrap: wrap; gap: .35rem 1.1rem; font-size: .85rem; }
@@ -873,3 +873,7 @@ html.app .settings-link { gap: .85rem; min-height: 3.6rem; padding: .6rem .9rem;
 html.app .settings-link:active { background: #eef2ef; }
 html.app .settings-link .settings-text strong { font-weight: 500; font-size: 1rem; }
 html.app .settings-chev { color: #b3bcb7; font-size: 1.4rem; }
+/* Accreditation provider: a drop-down, with a box to type another below it when "Other…" is chosen. */
+.provider-pick { display: flex; flex-direction: column; gap: .4rem; }
+.provider-pick select, .provider-pick input { width: 100%; }
+.provider-pick input[hidden] { display: none; }

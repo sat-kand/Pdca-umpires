@@ -1,6 +1,6 @@
 // Screens for the appointments officer.
 
-import { h, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, copyText, mapsLink, todayLocal, navigate } from './ui.js';
 import {
   fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
@@ -1147,8 +1147,8 @@ export async function viewUmpires(ctx) {
   function addMemberModal() {
     const fields = joinFieldsFor(store.org);
     const inp = (attrs) => h('input', { autocomplete: 'off', ...attrs });
-    const first = inp({ required: true }), last = inp({ required: true }), email = inp({ type: 'email', required: true });
-    const extra = fields.map(f => ({ f, el: !f.custom ? inp({ type: f.type, list: f.list, 'data-field': f.key, placeholder: f.type === 'date' ? '' : 'Optional' })
+    const first = inp({ required: true, ...NAME_RULE }), last = inp({ required: true, ...NAME_RULE }), email = inp({ type: 'email', required: true });
+    const extra = fields.map(f => ({ f, el: !f.custom ? (f.list ? providerInput('', { 'data-field': f.key }) : inp({ type: f.type, 'data-field': f.key, placeholder: f.type === 'date' ? '' : 'Optional' }))
       : f.type === 'text' ? inp({ 'data-field': f.key, placeholder: 'Optional' })
       : h('select', { 'data-field': f.key }, h('option', { value: '' }, '—'), (f.type === 'yesno' ? ['Yes', 'No'] : f.options).map(o => h('option', { value: o }, o))) }));
     const type = types.length ? h('select', {}, h('option', { value: '' }, '—'), types.map(t => h('option', { value: t.name }, t.name))) : null;
@@ -1180,7 +1180,6 @@ export async function viewUmpires(ctx) {
       h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
       h('label', {}, 'Email', email),
       extra.map(({ f, el }) => h('label', {}, f.label, el)),
-      fields.some(f => f.list) && h('datalist', { id: 'acc-providers' }, ['Cricket NSW', 'Cricket Australia', 'NSW Cricket Umpires & Scorers Association'].map(v => h('option', { value: v }))),
       type && h('label', {}, 'Membership Type', type),
       h('p', { class: 'muted small' }, 'They can sign in with this email to see their games, give their availability and fill in the rest of their details.'),
       h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', onclick: close }, 'Cancel'), btn));
@@ -1237,10 +1236,11 @@ export async function viewUmpires(ctx) {
   const draw = () => {
     if (colPop) { colPop.remove(); colPop = null; }
     const n = fn => members.filter(fn).length;
-    const mshipOpts = MSHIPS.map(k => [k, `${MEMBERSHIP_LABEL[k]} (${n(u => membershipOf(u) === k)})`]).filter(([k, l]) => ui.mship.includes(k) || !/\(0\)$/.test(l));
+    // Choices without counts; a membership nobody has is left out (unless it is ticked).
+    const mshipOpts = MSHIPS.filter(k => ui.mship.includes(k) || n(u => membershipOf(u) === k) > 0).map(k => [k, MEMBERSHIP_LABEL[k]]);
     const typeNames = [...new Set([...types.map(t => t.name), ...members.map(u => u.membership).filter(Boolean)])];
-    const typeOpts = [...typeNames.map(t => [t, `${t} (${n(u => u.membership === t)})`]), ...(typeNames.length ? [['__none', `No Type (${n(u => !u.membership)})`]] : [])];
-    const umpOpts = [['active', `Active Umpires (${n(u => statusOf(u) === 'active')})`], ['inactive', `Inactive Umpires (${n(u => statusOf(u) === 'inactive')})`]];
+    const typeOpts = [...typeNames.map(t => [t, t]), ...(typeNames.length ? [['__none', 'No Type']] : [])];
+    const umpOpts = [['active', 'Active Umpires'], ['inactive', 'Inactive Umpires']];
     ui.mship = ui.mship.filter(v => mshipOpts.some(o => o[0] === v));
     ui.mtype = ui.mtype.filter(v => typeOpts.some(o => o[0] === v));
     const q = ui.q.trim().toLowerCase();

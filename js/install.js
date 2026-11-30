@@ -15,7 +15,9 @@ const HIDE_KEY = 'tu-install-hidden-until';
 
 export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 export const isIOS = () => /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-export const canInstall = () => !isInstalled() && (!!deferred || isIOS());
+// Phones and tablets only: on a computer the website is the way to use it.
+export const isMobileDevice = () => isIOS() || /android|mobile/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && matchMedia('(max-width: 1100px)').matches);
+export const canInstall = () => !isInstalled() && isMobileDevice() && (!!deferred || isIOS());
 
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; changed(); });   // our own button instead of the browser's bar
 window.addEventListener('appinstalled', () => { deferred = null; changed(); });
@@ -69,11 +71,10 @@ export function installMenuItem() {
   return btn;
 }
 
-const tick = () => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor" opacity=".14"/><path d="M6 10.3l2.6 2.5L14 7.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>'; return t.content.firstChild; };
 const cross = () => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>'; return t.content.firstChild; };
 
-// What umpires see in a browser. On a phone it slides up from the bottom like an app-store listing (icon, name,
-// what you get, one big Install button); on a larger screen it sits at the top of the page as a card.
+// What umpires see in a phone's browser: it slides up from the bottom like an app-store listing (icon, name,
+// one big Install button).
 // The cross ("Not now") hides it for a month.
 export function installBanner() {
   const hidden = () => { try { return Number(localStorage.getItem(HIDE_KEY) || 0) > Date.now(); } catch { return false; } };
@@ -85,10 +86,6 @@ export function installBanner() {
       h('div', { class: 'install-title' }, h('strong', {}, NAME),
         h('span', { class: 'install-sub' }, ENV ? `${ENV} copy for testing · free` : 'Free · no app store needed')),
       h('button', { type: 'button', class: 'install-close', 'aria-label': 'Not now', title: 'Not now', onclick: dismiss }, cross())),
-    h('ul', { class: 'install-points' },
-      h('li', {}, tick(), 'Opens from your home screen, like any app'),
-      h('li', {}, tick(), 'Your appointments, even without signal'),
-      h('li', {}, tick(), 'Quicker to open than the website')),
     h('button', { type: 'button', class: 'btn primary install-go', onclick: () => install() }, label()));
   let seen = false;
   const sync = () => {

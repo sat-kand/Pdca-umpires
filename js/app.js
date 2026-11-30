@@ -6,10 +6,10 @@ import { CONFIG, DEMO_ORG } from './config.js';
 import { h, setChildren, spinner, toast, navigate, routePath } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
-import { viewLogin, viewProfile, viewMy } from './views-umpire.js';
+import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
-import { membershipOf } from './logic.js';
+import { membershipOf, joinSettings } from './logic.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
 
 const S = { store: null, user: null, org: null, isAdmin: false, umpire: null };
@@ -111,8 +111,11 @@ if ('serviceWorker' in navigator) {
 for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, warm, { passive: true });
 const ctx = { get store() { return S.store; }, S, go, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader() };
 
+const canBeAppointed = () => !!(S.umpire && (membershipOf(S.umpire) === 'member' || (membershipOf(S.umpire) === 'applied' && S.org && !joinSettings(S.org).membershipRequired)));
 const ROUTES = [
-  [/^\/$/, () => viewMy(ctx)],
+  // Umpires land on My Appointments; someone not (yet) able to be appointed lands on My Availability (their requests, joining).
+  [/^\/$/, () => (canBeAppointed() ? viewAppointments(ctx) : viewMy(ctx))],
+  [/^\/appointments$/, () => viewAppointments(ctx)],
   [/^\/my$/, () => viewMy(ctx)],
   [/^\/profile$/, () => (S.umpire ? viewMyProfile(ctx) : viewProfile(ctx))],
   [/^\/profile\/edit$/, () => viewProfile(ctx)],
@@ -152,6 +155,8 @@ function drawHeader() {
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),
       h('a', { class: 'brand', href: '/' }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName,
         ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
+      // Umpires: their appointments and their availability, two pages.
+      !S.isAdmin && S.umpire && h('nav', { class: 'nav' }, link(canBeAppointed() ? '/' : '/appointments', 'My Appointments'), link('/my', 'My Availability')),
       S.isAdmin && h('nav', { class: 'nav' }, link('/admin', 'Allocate'), link('/admin/availability', 'Availability'),
         // Members, Settings and the association picker sit together, out of the way of the weekly work.
         h('details', { class: 'menu' }, h('summary', { class: 'nav-link' }, 'My Organisation', S.pending > 0 && h('span', { class: 'badge', 'aria-label': `${S.pending} waiting to join` }, S.pending)),
@@ -166,7 +171,7 @@ function drawHeader() {
             h('summary', { class: 'who-name', 'aria-label': 'Account menu' }, h('span', { class: 'avatar' }, initials), h('span', { class: 'who-label' }, name)),
             h('div', { class: 'menu-items' },
               h('div', { class: 'menu-head' }, h('strong', {}, name), name !== S.user.email && h('span', { class: 'muted small' }, S.user.email)),
-              link('/profile', 'My Profile'), S.isAdmin && link('/my', 'My Availability'), // what they are in is on their profile; what they can join is on My availability
+              link('/profile', 'My Profile'), S.isAdmin && link('/appointments', 'My Appointments'), S.isAdmin && link('/my', 'My Availability'), // what they are in is on their profile; what they can join is on My availability
               ...(S.isAdmin || !(S.officerIn || []).length ? [] : switchItems()),   // only officers switch; everyone else sees all their associations on My availability
               installMenuItem(),
               h('hr'),

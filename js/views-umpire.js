@@ -2,7 +2,7 @@
 
 import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
-import { h, toast, busy, todayLocal, mapsLink, setChildren } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed } from './player-umpire.js';
 import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, allocFor, publishedAllocFor, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, groupNeedsUmpires, needsUmpires, membershipOf, joinSettings } from './logic.js';
@@ -115,13 +115,13 @@ export async function viewProfile(ctx) {
   const { store, S, go, refreshUser } = ctx;
   const existing = S.umpire;
   const was = nameParts(existing || {});
-  const first = h('input', { required: true, value: was.firstName, autocomplete: 'given-name' });
-  const last = h('input', { required: true, value: was.lastName, autocomplete: 'family-name' });
+  const first = h('input', { required: true, ...NAME_RULE, value: was.firstName, autocomplete: 'given-name' });
+  const last = h('input', { required: true, ...NAME_RULE, value: was.lastName, autocomplete: 'family-name' });
   const dob = h('input', { type: 'date', value: existing?.dob || '' });
   const address = h('input', { value: existing?.address || '', placeholder: 'Optional', autocomplete: 'street-address' });
   const phone = h('input', { type: 'tel', value: existing?.phone || '', placeholder: 'Optional', autocomplete: 'tel' });
   const accreditation = h('input', { value: existing?.accreditation || '', placeholder: 'Optional' });
-  const provider = h('input', { value: existing?.accreditationProvider || '', placeholder: 'For example, Cricket NSW', list: 'acc-providers' });
+  const provider = providerInput(existing?.accreditationProvider || '');
   // Signing up asks only for what is needed (a name); the rest is added later from the profile.
   const btn = h('button', { class: 'btn primary', type: 'submit' }, existing ? 'Save' : 'Apply');
   return h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
@@ -142,7 +142,6 @@ export async function viewProfile(ctx) {
   h('label', {}, 'Address', address),
   h('label', {}, 'Mobile', phone),
   h('div', { class: 'two-up' }, h('label', {}, 'Umpire Accreditation Number', accreditation), h('label', {}, 'Accreditation Provider', provider)),
-  h('datalist', { id: 'acc-providers' }, ['Cricket NSW', 'Cricket Australia', 'NSW Cricket Umpires & Scorers Association'].map(v => h('option', { value: v }))),
   h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your association.')],
   h('p', {}, btn, ' ', existing && h('a', { class: 'btn', href: '/profile' }, 'Cancel')));
 }
@@ -166,6 +165,7 @@ function apptHost() {
       const here = ctxOrgId();
       list.classList.toggle('multi-org', orgs.size > 1 || [...orgs].some(o => o !== here));   // say whose game it is when it is not only this association's
       head.hidden = list.hidden = !all.length;
+      if (host.after) host.after(all.length);
     },
     // Where it goes when the page has no list of its own yet: above "My Availability".
     place(root) {
@@ -176,7 +176,7 @@ function apptHost() {
   return host;
 }
 const apptOrgLine = name => h('div', { class: 'appt-org' }, name || '');
-export async function viewMy(ctx) {
+export async function viewMy(ctx, mode = 'availability') {
   const { store, S } = ctx;
   ctxOrgId = () => (store.org && store.org.id) || '';
   const u = S.umpire;
@@ -186,7 +186,8 @@ export async function viewMy(ctx) {
       joinSettings(store.org).open
         ? [h('p', { class: 'muted' }, 'To give your own availability here, join the association first, the same as any umpire.'), joinBtn(store.org)]
         : h('p', { class: 'muted' }, 'Umpires are not joining this association through Third Umpire right now, so there is no availability to give.')));
-    await placeOtherOrgs(ctx, page, page.lastChild, S.user.email, store.org && store.org.id, apptHost());
+    if (mode === 'appointments') return appointmentsPage(ctx, apptHost());
+    await placeOtherOrgs(ctx, page, page.lastChild, S.user.email, store.org && store.org.id, null);
     return page;
   }
   const [season, rounds] = await Promise.all([store.getSeason(), store.listRounds()]);
@@ -197,16 +198,18 @@ export async function viewMy(ctx) {
   if (status === 'suspended' || status === 'rejected') {
     root.append(h('section', { class: 'card' }, h('h2', {}, (store.org && store.org.name) || 'Membership'),
       h('p', {}, status === 'suspended' ? 'Your membership is suspended at the moment. Contact the association if that is not right.' : 'Your application was not approved. Contact the association if you have questions.')));
+    if (mode === 'appointments') return appointmentsPage(ctx, apptHost());
     const here = root.lastChild;
-    await placeOtherOrgs(ctx, root, here, u.email, undefined, apptHost());
+    await placeOtherOrgs(ctx, root, here, u.email, undefined, null);
     return root;
   }
   // Asked to join and not approved yet: nothing to answer until an officer approves, unless the association
   // says membership is not needed to umpire (then the form is open straight away).
   if (status === 'applied' && joinSettings(store.org).membershipRequired) {
+    if (mode === 'appointments') return appointmentsPage(ctx, apptHost());
     const card = pendingCard(ctx, u);
     root.append(availTitle(), card);
-    await placeOtherOrgs(ctx, root, card, u.email, undefined, apptHost());
+    await placeOtherOrgs(ctx, root, card, u.email, undefined, null);
     return root;
   }
   // ---- what the umpire has already answered (needed by the appointments below as well)
@@ -346,7 +349,6 @@ export async function viewMy(ctx) {
   let apptCard = null;
   const gaveBack = ({ g, d, r }) => { const x = declined.find(y => y.gameId === g.id && y.date === d.date); return !!x && !((r.publishedAt || '') > x.at); };
   for (let i = mine.length - 1; i >= 0; i--) if (gaveBack(mine[i])) mine.splice(i, 1);
-  root.append(host.head, host.list);                   // shown only while there is at least one game, from any association
   apptCard = { remove() { host.main = []; host.render(); } };
   drawAppointments();
 
@@ -437,6 +439,9 @@ export async function viewMy(ctx) {
   }
 
 
+  // My Appointments shows only the appointments (everything above is set up, so "I can't do this" works the same).
+  if (mode === 'appointments') return appointmentsPage(ctx, host);
+
   // ---- availability: one card for each group, answered and saved on its own
   const comps = season ? upcomingDates(season.calendar, today).filter(c => groupNeedsUmpires(c.comp) && groupOpen(c.comp)) : [];   // not groups that need no umpires, or that the officer has not opened
   const compsOffered = comps.map(c => c.comp);
@@ -447,7 +452,7 @@ export async function viewMy(ctx) {
       h('div', { class: 'avail-head' }, h('h2', {}, orgName)),
       h('p', { class: 'muted' }, 'No dates to answer yet.'));
     root.append(availTitle(), card);
-    await placeOtherOrgs(ctx, root, card, u.email, undefined, host);
+    await placeOtherOrgs(ctx, root, card, u.email, undefined, null);
     return root;
   }
   const paintChip = (c, changed, has, fresh = false) => {
@@ -620,7 +625,7 @@ export async function viewMy(ctx) {
     h('div', { class: 'avail-head head-status' }, h('h2', {}, orgName), standingChip({ officer: !!(ctx.S && ctx.S.isAdmin), u: ctx.S && ctx.S.umpire }, store.org)),
     groupCards.length ? h('ul', { class: 'plain group-list' }, groupCards.map(g => g.el), playerCard) : h('p', { class: 'muted' }, COMPS.some(c => c.closed) ? 'No availabilities are open yet. Your association will open them when the dates are ready.' : 'No dates to answer yet.'));
   root.append(availTitle(), mineCard);
-  await placeOtherOrgs(ctx, root, mineCard, u.email, undefined, host);
+  await placeOtherOrgs(ctx, root, mineCard, u.email, undefined, null);
   return root;
 }
 
@@ -645,7 +650,7 @@ async function placeOtherOrgs(ctx, root, current, email, skipId, host = apptHost
   const here = ctx.store.org && ctx.store.org.id;
   const warn = e => { console.warn('other associations', e); return null; };
   const [cards, joinCard] = await Promise.all([otherOrgCards(ctx, email, todayLocal(), host).catch(e => warn(e) || []), otherAssociationsCard(ctx, skipId).catch(warn)]);
-  if (host.extra.length) { host.place(root); host.render(); }
+  if (host && host.extra.length) { host.place(root); host.render(); }
   for (const { orgId, el } of cards) {
     if (order.indexOf(orgId) > -1 && order.indexOf(orgId) < order.indexOf(here)) current.before(el); else root.append(el);
   }
@@ -816,8 +821,9 @@ async function addOrgAppointments({ host, sv, org, groups, umpire, today, season
           const declined = [...declinedNow().filter(x => !(x.gameId === g.id && x.date === d.date)), { roundId: r.id, gameId: g.id, comp: k, date: d.date, at: new Date().toISOString() }];
           try {
             const last = getLast() || {};
+            const picks = (last.picks || []).map(p => (p.gameId === g.id ? { ...p, dates: (p.dates || []).filter(x => x !== d.date) } : p)).filter(p => (p.dates || []).length);   // a game they chose as a player umpire is given back too
             const rec = { ...last, declined, seasonId: season.id, email: umpire.email, name: umpire.name, days: next,
-              modes: { ...(last.modes || {}), regular: true }, picks: last.picks || [], updatedAt: new Date().toISOString() };
+              modes: { ...(last.modes || {}), regular: true, player: picks.length > 0 }, picks, updatedAt: new Date().toISOString() };
             await sv.saveAvailability(rec);
             setLast(rec); setSaved(next);
             await recordWithdrawal(sv, { umpire, before, after: next, also: [{ comp: k, date: d.date }] });
@@ -830,4 +836,22 @@ async function addOrgAppointments({ host, sv, org, groups, umpire, today, season
       })));
     host.extra.push(li);
   }
+}
+
+// My Appointments: every published game they are appointed to, in every association they are in, soonest first.
+// The page umpires land on. It is built by the same code as My Availability (so "I can't do this" works the same:
+// they are marked Not available that day and the officer is told), showing only the appointments.
+export const viewAppointments = ctx => viewMy(ctx, 'appointments');
+
+async function appointmentsPage(ctx, host) {
+  const { store, S } = ctx;
+  ctxOrgId = () => (store.org && store.org.id) || '';
+  const empty = h('section', { class: 'card appts-empty' },
+    h('h2', {}, 'No Appointments Yet'),
+    h('p', { class: 'muted' }, 'When your association publishes a round with you in it, your games show here, with the ground and the time.'),
+    h('a', { class: 'btn primary', href: '/my' }, 'Give My Availability'));
+  host.after = n => { empty.hidden = n > 0; };
+  try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
+  host.render();
+  return h('div', { class: 'narrow-page appts-page' }, installBanner(), h('h1', {}, 'My Appointments'), host.list, empty);
 }
