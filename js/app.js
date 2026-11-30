@@ -9,7 +9,7 @@ import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
-import { membershipOf, joinSettings } from './logic.js';
+import { membershipOf } from './logic.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
 
 const S = { store: null, user: null, org: null, isAdmin: false, umpire: null };
@@ -24,7 +24,7 @@ let renderId = 0;
 const go = path => navigate(path);
 
 async function loadUser(user) {
-  S.user = user; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0;
+  S.user = user; S.landing = undefined; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0;
   await S.store.useOrg(null);
   if (!user) return;
   try {
@@ -111,10 +111,34 @@ if ('serviceWorker' in navigator) {
 for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, warm, { passive: true });
 const ctx = { get store() { return S.store; }, S, go, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader() };
 
-const canBeAppointed = () => !!(S.umpire && (membershipOf(S.umpire) === 'member' || (membershipOf(S.umpire) === 'applied' && S.org && !joinSettings(S.org).membershipRequired)));
+// Worked out once per sign-in (and again after they save availability for the first time).
+async function landsOnAppointments() {
+  if (S.landing !== undefined) return S.landing;
+  const email = S.user && S.user.email;
+  const answered = a => !!(a && (Object.values(a.days || {}).some(Boolean) || (a.picks || []).length));
+  const places = [];
+  if (S.umpire && S.org && membershipOf(S.umpire) === 'member') places.push(S.store);
+  try {
+    for (const st of (S.store.listStandings ? await S.store.listStandings(email) : []))
+      if (st.u && membershipOf(st.u) === 'member' && (!S.org || st.orgId !== S.org.id) && S.store.memberView) places.push(S.store.memberView(st.orgId));
+  } catch (e) { console.warn('landing', e); }
+  let yes = false;
+  for (const v of places) {
+    try { const season = await v.getSeason(); if (season && answered(await v.getAvailability(season.id, email))) { yes = true; break; } } catch (e) { console.warn('landing', e); }
+  }
+  // Only remember a yes: a no can change as soon as they submit their availability.
+  if (yes) S.landing = true;
+  return yes;
+}
 const ROUTES = [
-  // Umpires land on My Appointments; someone not (yet) able to be appointed lands on My Availability (their requests, joining).
-  [/^\/$/, () => (canBeAppointed() ? viewAppointments(ctx) : viewMy(ctx))],
+  // Where they land: My Appointments once they are an approved member somewhere and have submitted availability
+  // at least once; until then My Availability (joining, waiting for approval, or their first availability to give).
+  [/^\/$/, async () => {
+    const appts = await landsOnAppointments();
+    history.replaceState(history.state, '', appts ? '/appointments' : '/my');     // the address says which page it is
+    drawHeader();                                                                 // so the menu and tabs mark the right page
+    return appts ? viewAppointments(ctx) : viewMy(ctx);
+  }],
   [/^\/appointments$/, () => viewAppointments(ctx)],
   [/^\/my$/, () => viewMy(ctx)],
   [/^\/profile$/, () => (S.umpire ? viewMyProfile(ctx) : viewProfile(ctx))],
@@ -156,7 +180,7 @@ function drawHeader() {
       h('a', { class: 'brand', href: '/' }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName,
         ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
       // Umpires: their appointments and their availability, two pages.
-      !S.isAdmin && S.umpire && h('nav', { class: 'nav' }, link(canBeAppointed() ? '/' : '/appointments', 'My Appointments'), link('/my', 'My Availability')),
+      !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'), link('/my', 'My Availability')),
       S.isAdmin && h('nav', { class: 'nav' }, link('/admin', 'Allocate'), link('/admin/availability', 'Availability'),
         // Members, Settings and the association picker sit together, out of the way of the weekly work.
         h('details', { class: 'menu' }, h('summary', { class: 'nav-link' }, 'My Organisation', S.pending > 0 && h('span', { class: 'badge', 'aria-label': `${S.pending} waiting to join` }, S.pending)),

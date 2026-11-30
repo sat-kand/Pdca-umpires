@@ -109,7 +109,8 @@ export async function viewJoin(ctx, orgId) {
     toast(set.membershipRequired ? `Request sent to ${org.name}` : `You have joined ${org.name}`, 'ok');
     // Already in an association: stay put. My Availability shows every association they are in, the new one included.
     if (S.org) { await ctx.refreshUser(); ctx.go('/my'); return; }
-    await ctx.chooseOrg(orgId);                      // their first: lands on its page (waiting for approval, or straight to availability)
+    await ctx.chooseOrg(orgId);                      // their first association
+    ctx.go('/my');                                   // where they see it: waiting for approval, or availability to give straight away
   }) },
   h('h1', {}, `Join ${org.name}`),
   h('p', { class: 'muted' }, set.membershipRequired

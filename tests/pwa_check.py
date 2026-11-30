@@ -21,6 +21,7 @@ def sign_in(page, email):
 def join(page, email):
     """A new umpire asks to join; their page (availability) is where the install card shows."""
     sign_in(page, email)
+    page.goto(BASE + "my"); page.wait_for_selector(".org-row")            # they land on My Appointments; joining is on My Availability
     page.click(".org-row a:has-text('Join')"); page.wait_for_selector(".join-form")
     page.locator(".join-form input").nth(0).fill("Robin"); page.locator(".join-form input").nth(1).fill("Example")
     page.fill(".join-form input[data-field=phone]", "0400 000 000")
@@ -166,8 +167,11 @@ with sync_playwright() as p:
     page.wait_for_selector("#login-email"); page.fill("#login-email", "umpire1@demo.test"); page.click("button:has-text('Sign in')")
     page.wait_for_selector(".tabbar")
     utabs = [x.strip() for x in page.locator(".tabbar .tab-label").all_inner_texts()]
-    check(utabs == ["Appointments", "Availability", "Profile"] and page.locator(".tabbar .tab.on .tab-label").inner_text() == "Appointments" and page.locator(".appts-page").count() == 1,
-          f"an umpire gets Appointments, Availability and Profile, and lands on Appointments ({utabs})")
+    answered = page.evaluate("""() => { const o = JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca;
+      return Object.values(o.availability || {}).some(a => a.email === 'umpire1@demo.test' && Object.values(a.days || {}).some(Boolean)); }""")
+    landed = page.locator(".tabbar .tab.on .tab-label").inner_text()
+    check(utabs == ["Appointments", "Availability", "Profile"] and landed == ("Appointments" if answered else "Availability"),
+          f"an umpire gets Appointments, Availability and Profile; lands on Appointments only once they have submitted availability ({utabs}, landed on {landed}, submitted: {answered})")
     page.tap(".tabbar a[href='/my']"); page.wait_for_selector(".avail-card")
     check(page.locator(".tabbar .tab.on .tab-label").inner_text() == "Availability" and page.locator(".appt-game").count() == 0, "Availability is its own tab")
     page.screenshot(path="/tmp/mobile/app-umpire-availability.png")

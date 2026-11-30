@@ -111,6 +111,8 @@ def main():
         page.wait_for_selector("#login-email")
         shot("01-sign-in")
         page.fill("#login-email", "applicant@demo.test"); page.click("button:has-text('Sign in')")
+        shot("01a-appointments-none-yet", ".appts-page")                     # everyone lands on My Appointments
+        goto(page, BASE + "my")
         shot("01b-associations-to-join", ".org-list")
         page.click(".org-row a:has-text('Join')")
         shot("01c-join-form", ".join-form")

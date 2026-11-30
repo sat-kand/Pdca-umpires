@@ -83,8 +83,8 @@ export function tabBar({ path, isAdmin, pending }) {
       tab('/admin/availability', 'Availability', ICONS.availability, on(/^\/admin\/availability$/)),
       tab('/admin/members', 'Members', ICONS.members, on(/^\/admin\/(members|umpires|member\/)/), pending),
       tab('/more', 'More', ICONS.more, on(/^\/(more|admin\/settings|admin\/past|my|profile|appointments)(\/|$)/))]
-    : [tab('/', 'Appointments', ICONS.allocate, on(/^\/(appointments)?$/)),
-      tab('/my', 'Availability', ICONS.availability, on(/^\/my$/)),
+    : [tab('/appointments', 'Appointments', ICONS.allocate, on(/^\/appointments$/)),
+      tab('/my', 'Availability', ICONS.availability, on(/^\/(my)?$/)),
       tab('/profile', 'Profile', ICONS.profile, on(/^\/profile/))];
   return h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'Main' }, ...tabs);
 }

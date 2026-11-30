@@ -529,8 +529,8 @@ with sync_playwright() as p:
     sign_out(page)
     sign_in(page, "umpire1@demo.test", open_form=False, stay=True)
     page.wait_for_selector(".appts-page li.appt-game")
-    check(page.evaluate("location.pathname") == "/" and page.locator(".appts-page h1").inner_text() == "My Appointments",
-          "an umpire lands on My Appointments")
+    check(page.evaluate("location.pathname") == "/appointments" and page.locator(".appts-page h1").inner_text() == "My Appointments",
+          "an approved member who has submitted availability lands on My Appointments")
     check(page.locator("li.appt-game a[href*='maps']").count() >= 1 and page.locator(".comp-section").count() == 0,
           "it lists their published games (with a map link), and no availability")
     n_appts = page.locator("li.appt-game").count()
@@ -1758,7 +1758,8 @@ with sync_playwright() as p:
     page.evaluate("""() => { const k = 'pdca-umpires-demo-v2', db = JSON.parse(localStorage.getItem(k)); const u = db.orgs.pdca.umpires['umpire2@demo.test'];
         u.approved = true; u.active = true; localStorage.setItem(k, JSON.stringify(db)); }""")     # the officer approves them
     page.reload(); page.wait_for_selector(".who")
-    check(page.locator(".appts-page").count() == 1, "once approved they land on My Appointments")
+    check(page.locator(".appts-page").count() == 0 and page.evaluate("location.pathname") == "/my",
+          "approved, but no availability submitted yet: they land on My Availability")
     to_avail(page)
     page.wait_for_selector(".comp-section")
     check(page.locator(".tile:visible").count() == 0, "a first-time umpire sees the compact card, not the opened form")

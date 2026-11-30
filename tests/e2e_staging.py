@@ -141,7 +141,8 @@ def run_umpire(browser):
         sign_in(page, "umpire")
         page.wait_for_selector(".appts-page, .avail-card, .pending-card", timeout=60000)     # wait for the page itself, not a fixed time
         page.wait_for_timeout(1000)
-        check(page.locator(".appts-page h1:has-text('My Appointments')").count() == 1, "an umpire lands on My Appointments")
+        landed = page.evaluate("location.pathname")
+        check(landed in ("/appointments", "/my"), f"an umpire lands on My Appointments (approved and submitted) or My Availability ({landed})")
         go(page, "my")
         page.wait_for_selector(".avail-card, .pending-card", timeout=60000)
         page.wait_for_timeout(1000)

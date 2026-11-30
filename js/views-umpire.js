@@ -846,10 +846,17 @@ export const viewAppointments = ctx => viewMy(ctx, 'appointments');
 async function appointmentsPage(ctx, host) {
   const { store, S } = ctx;
   ctxOrgId = () => (store.org && store.org.id) || '';
+  // No games: say why, and what to do. Not in an association yet (or only waiting or not approved): join one first.
+  let inOne = !!(S.umpire && membershipOf(S.umpire) === 'member');
+  if (!inOne && store.listStandings) {
+    try { inOne = (await store.listStandings(S.user.email)).some(st => st.u && membershipOf(st.u) === 'member'); } catch { /* keep the first answer */ }
+  }
   const empty = h('section', { class: 'card appts-empty' },
     h('h2', {}, 'No Appointments Yet'),
-    h('p', { class: 'muted' }, 'When your association publishes a round with you in it, your games show here, with the ground and the time.'),
-    h('a', { class: 'btn primary', href: '/my' }, 'Give Availability'));
+    inOne ? [h('p', { class: 'muted' }, 'When your association publishes a round with you in it, your games show here, with the ground and the time.'),
+      h('a', { class: 'btn primary', href: '/my' }, 'Give Availability')]
+      : [h('p', { class: 'muted' }, 'You are not a member of an association yet. Once one approves you, the games they give you show here.'),
+        h('a', { class: 'btn primary', href: '/my' }, 'See Associations')]);
   host.after = n => { empty.hidden = n > 0; };
   try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
   host.render();
