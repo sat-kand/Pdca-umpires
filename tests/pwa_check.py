@@ -188,6 +188,9 @@ with sync_playwright() as p:
     page.tap(".brand"); page.wait_for_timeout(300)
     check(page.evaluate("location.pathname") == "/admin/members", "tapping the logo in the app does not go to the home page")
     check(page.evaluate("document.body.getBoundingClientRect().height > innerHeight"), "even a short page fills the screen, so the tab bar sits the same on every page")
+    anim = page.evaluate("""() => { const m = document.querySelector('main'); m.classList.add('enter', 'busy'); const c = m.firstElementChild;
+      const r = [getComputedStyle(c).animationName, getComputedStyle(c).opacity]; m.classList.remove('enter', 'busy'); return r; }""")
+    check(anim == ["none", "1"], f"switching pages in the app is immediate: no fade, no dimming ({anim})")
     # A message is a small box, never the full height of the screen (iPhone Safari stretched it).
     page.evaluate("import('/js/ui.js').then(m => m.toast('Saved'))"); page.wait_for_selector("#toasts .toast")
     box = page.locator("#toasts").bounding_box()

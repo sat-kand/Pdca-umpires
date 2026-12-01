@@ -821,8 +821,9 @@ html.app .card { border-radius: 14px; }
 html.app input:not([type=checkbox]):not([type=radio]), html.app select, html.app textarea { font-size: 16px; }
 
 /* Pages: inner pages slide in from the right, tabs cross-fade. */
-html.app main.enter > * { animation: app-fade .2s ease-out; }
-html.app main.enter.deeper > * { animation: app-push .26s cubic-bezier(.2,.8,.2,1); }
+/* Installed app: pages change at once, like a native app; no fade in or out, no dimming while the next page loads. */
+html.app main.enter > *, html.app main.enter.deeper > * { animation: none; }
+html.app main.busy > * { opacity: 1; transition: none; }
 @keyframes app-fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes app-push { from { opacity: 0; } to { opacity: 1; } }     /* no sideways slide: it widened the page for a moment and made the tab bar jump */
 html.app, html.app body { overflow-x: clip; }
