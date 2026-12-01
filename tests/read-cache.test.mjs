@@ -43,16 +43,12 @@ test('games are kept too, so a board opens from memory', async () => {
   assert.equal(calls.filter(c => c === 'listGames').length, 1);
 });
 
-test('an old copy is answered at once, and read again behind the scenes for next time', async () => {
+test('a copy in memory is never read again on its own (only a save, pull to refresh or reopening the app empty it)', async () => {
   let n = 0;
-  const s = withReadCache({ async getSeason() { n++; return { n }; } }, () => '', -1);
-  assert.deepEqual(await s.getSeason(), { n: 1 });
-  assert.deepEqual(await s.getSeason(), { n: 1 }, 'the copy in memory, straight away');
-  for (let t = 0; t < 100 && n < 2; t++) await new Promise(r => setTimeout(r, 2));
-  assert.equal(n, 2, 'and the network was asked again');
-  await new Promise(r => setTimeout(r, 2));
-  const next = await s.getSeason();
-  assert.ok(next.n >= 2, 'the next read has the new copy');
+  const s = withReadCache({ async getSeason() { n++; return { n }; } });
+  await s.getSeason(); await s.getSeason();
+  await new Promise(r => setTimeout(r, 10));
+  assert.equal(n, 1);
 });
 
 test("one member, or one umpire's availability, comes from the whole list already in memory", async () => {
@@ -131,4 +127,70 @@ test('a check for other people\'s changes reads the database, and keeps what it 
   assert.deepEqual(await s.fromNetwork(() => s.getSeason()), { n: 2 });
   assert.deepEqual(await s.getSeason(), { n: 2 }, 'and the memory now has it');
   assert.equal(n, 2);
+});
+
+const guarded = () => {
+  const db = { avail: { email: 'u@x', seasonId: 's', days: { 'senior:2026-12-06': 'yes', 'senior:2026-12-13': 'yes' } } };
+  const writes = [];
+  const s = withReadCache({
+    async getAvailability() { return structuredClone(db.avail); },
+    async listAvailability() { return [structuredClone(db.avail)]; },
+    async saveAvailability(a) { writes.push(structuredClone(a)); db.avail = structuredClone(a); },
+  });
+  return { s, db, writes };
+};
+
+test('saving availability: their change to another round is kept with mine, without asking', async () => {
+  const { s, db, writes } = guarded();
+  const shown = (await s.listAvailability('s'))[0];
+  db.avail.days['senior:2026-12-13'] = 'no';                         // the umpire changed Round 2 meanwhile
+  let asked = 0; s.onConflict = async () => { asked++; return true; };
+  const r = await s.saveAvailability({ ...shown, days: { ...shown.days, 'senior:2026-12-06': 'no' } });
+  assert.equal(asked, 0);
+  assert.deepEqual(writes[0].days, { 'senior:2026-12-06': 'no', 'senior:2026-12-13': 'no' });
+  assert.equal(r.theirs, true, 'the screen is told there was another change to show');
+});
+
+test('saving availability: the same day changed by both asks first; Reload saves nothing', async () => {
+  const { s, db, writes } = guarded();
+  db.avail.days = { 'senior:2026-12-13': 'yes' };                      // Round 1 not answered yet
+  const shown = (await s.listAvailability('s'))[0];
+  db.avail.days['senior:2026-12-06'] = 'no';
+  let lines = null; s.onConflict = async x => { lines = x.lines; return false; };
+  await assert.rejects(s.saveAvailability({ ...shown, days: { ...shown.days, 'senior:2026-12-06': 'yes', 'senior:2026-12-13': 'no' } }), e => e.quiet && e.reload);
+  assert.equal(writes.length, 0);
+  assert.match(lines[0], /they now say Not Available; you chose Available/);
+});
+
+test('saving availability: Save Anyway keeps mine on the clash, and theirs elsewhere', async () => {
+  const { s, db, writes } = guarded();
+  db.avail.days = { 'senior:2026-12-13': 'yes' };                      // Round 1 not answered yet
+  const shown = (await s.listAvailability('s'))[0];
+  db.avail.days['senior:2026-12-06'] = 'no';
+  s.onConflict = async () => true;
+  await s.saveAvailability({ ...shown, days: { ...shown.days, 'senior:2026-12-06': 'yes', 'senior:2026-12-13': 'no' } });
+  assert.deepEqual(writes[0].days, { 'senior:2026-12-06': 'yes', 'senior:2026-12-13': 'no' });
+});
+
+test('allocating: someone made unavailable or put on another game meanwhile is flagged', async () => {
+  const db = {
+    games: [{ id: 'g1', grade: 'A1', home: { name: 'Hawks' }, away: { name: 'Owls' }, alloc: { '2026-12-06': [null] } },
+            { id: 'g2', grade: 'A2', home: { name: 'Kites' }, away: { name: 'Doves' }, alloc: { '2026-12-06': [null] } }],
+    avail: { email: 'ava@x', days: { 'senior:2026-12-06': 'yes' } },
+  };
+  const s = withReadCache({
+    async listGames() { return structuredClone(db.games); },
+    async listUmpires() { return [{ pid: 7, email: 'ava@x', name: 'Ava Stone' }]; },
+    async listAvailability() { return [structuredClone(db.avail)]; },
+    async getAvailability() { return structuredClone(db.avail); },
+    async saveGame(rid, g) { db.saved = g; },
+  });
+  const [g1] = await s.listGames('r'); await s.listUmpires(); await s.listAvailability('s');
+  db.games[1].alloc['2026-12-06'] = [{ p: 7, n: 'Ava Stone' }];
+  db.avail.days['senior:2026-12-06'] = 'no';
+  let lines = []; s.onConflict = async x => { lines = x.lines; return true; };
+  await s.saveGame('r', { ...g1, alloc: { '2026-12-06': [{ p: 7, n: 'Ava Stone' }] } });
+  assert.equal(lines.length, 2, lines.join(' | '));
+  assert.match(lines.join(' '), /Ava Stone has just been put on A2: Kites v Doves/);
+  assert.match(lines.join(' '), /not available on that day/);
 });

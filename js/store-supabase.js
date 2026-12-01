@@ -3,6 +3,7 @@
 // nothing here relies on the browser being honest.
 // Loaded lazily from a CDN so demo mode needs no network at all.
 
+import { merge3 } from './merge.js';
 import { SUPABASE_SDK } from './config.js';
 import { fixtureList } from './rounds.js';
 import {
@@ -357,39 +358,48 @@ const FROM_LIST = {
   getUmpire: { list: 'listUmpires', args: () => [], pick: (all, [email]) => all.find(u => u.email === email) || null },
   getAvailability: { list: 'listAvailability', args: ([seasonId]) => [seasonId], pick: (all, [, email]) => all.find(a => a.email === email) || null },
 };
-export function withReadCache(store, who = () => '', ttl = 20000) {
-  // Every read is answered from memory when it can be, at once; if that copy is older than `ttl` it is read again
-  // behind the scenes for next time. Only a save empties the memory (so a person always sees their own change).
+export function withReadCache(store, who = () => '') {
+  // Every read is answered from memory once it has been read: nothing is read again behind the scenes. The memory is
+  // emptied by a save (so a person always sees their own change), by pull to refresh and by opening the app again.
+  // Saves of availability, member details and allocations first read the latest copy and merge it field by field
+  // (see merge.js); when someone else changed the same thing, the person is asked (store.onConflict).
   const cache = new Map();
+  const bases = new Map();                     // the last copy of each record read from the database: what the screen was drawn from
   store.dataVersion = 0;                       // goes up whenever something is saved: a page kept from before it is out of date
   const fresh = v => v instanceof Map ? new Map([...v].map(([k, x]) => [k, fresh(x)])) : Array.isArray(v) ? v.map(x => (x && typeof x === 'object' && !Array.isArray(x) ? { ...x } : x)) : v && typeof v === 'object' ? { ...v } : v;
-  const keyOf = (name, args) => `${who()}|${store.org ? store.org.id : ''}|${name}|${JSON.stringify(args)}`;
+  const org = () => (store.org ? store.org.id : '');
+  const keyOf = (name, args) => `${who()}|${org()}|${name}|${JSON.stringify(args)}`;
+  const bkey = (...k) => [org(), ...k].join('|');
+  const keep = (k, v) => bases.set(k, structuredClone(v));
+  const remember = (name, args, v) => {
+    try {
+      if (name === 'listUmpires' && Array.isArray(v)) v.forEach(u => u && keep(bkey('u', u.email), u));
+      if ((name === 'getUmpire' || name === 'getUmpireByPid') && v) keep(bkey('u', v.email), v);
+      if (name === 'listAvailability' && Array.isArray(v)) v.forEach(a => a && keep(bkey('a', args[0], a.email), a));
+      if (name === 'getAvailability') keep(bkey('a', args[0], args[1]), v || { seasonId: args[0], email: args[1], days: {} });
+      if (name === 'listGames' && Array.isArray(v)) v.forEach(g => g && keep(bkey('g', args[0], g.id), g));
+      if (name === 'gamesByRound' && v instanceof Map) v.forEach((gs, rid) => (gs || []).forEach(g => g && keep(bkey('g', rid, g.id), g)));
+    } catch { /* a copy that cannot be kept is simply not checked */ }
+  };
   const raw = {};
   let netFirst = 0;
   const load = (name, args, key) => {
     const hit = { at: Date.now(), p: Promise.resolve(raw[name].apply(store, args)) };
-    hit.p.then(v => { hit.value = v; hit.has = true; }, () => { if (cache.get(key) === hit) cache.delete(key); });
+    hit.p.then(v => { hit.value = v; hit.has = true; remember(name, args, v); }, () => { if (cache.get(key) === hit) cache.delete(key); });
     cache.set(key, hit);
     return hit;
   };
+  const writes = {};
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || ['onAuth', 'saveMembershipLink', 'setDiskFirst'].includes(name)) continue;       // saveMembershipLink writes nothing here
+    if (typeof fn !== 'function' || ['onAuth', 'saveMembershipLink', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView'].includes(name)) continue;       // saveMembershipLink writes nothing here; memberView only hands back a reader
     if (CACHED.includes(name)) {
       raw[name] = fn;
       store[name] = (...args) => {
         const key = keyOf(name, args);
         let hit = cache.get(key);
         if (netFirst > 0 && !(hit && !hit.has)) return load(name, args, key).p.then(fresh);      // checking for changes: the network, and keep what it says
-        if (hit && hit.has) {
-          if (Date.now() - hit.at > ttl && !hit.again) {                     // old: read again for next time, answer now
-            hit.again = true;
-            const ver = store.dataVersion;
-            Promise.resolve(raw[name].apply(store, args)).then(v => { if (cache.get(key) === hit && store.dataVersion === ver) { hit.value = v; hit.at = Date.now(); } })
-              .catch(() => {}).finally(() => { hit.again = false; });
-          }
-          return Promise.resolve(fresh(hit.value));
-        }
+        if (hit && hit.has) return Promise.resolve(fresh(hit.value));
         const from = FROM_LIST[name];
         if (!hit && from) {
           const list = cache.get(keyOf(from.list, from.args(args)));
@@ -401,17 +411,135 @@ export function withReadCache(store, who = () => '', ttl = 20000) {
     } else if (!/^(get|list)/.test(name)) {
       // Anything else may change data: empty the memory before and after. A helper that answers straight away
       // (memberView hands back another association's reader) must keep doing so, not turn into a promise.
-      store[name] = (...args) => {
+      writes[name] = store[name] = (...args) => {
         cache.clear(); store.dataVersion++;
         const r = fn.apply(store, args);
         return r && typeof r.then === 'function' ? r.finally(() => { cache.clear(); store.dataVersion++; }) : r;
       };
     }
   }
-  store.refreshData = () => { cache.clear(); store.dataVersion++; };      // pull to refresh: read everything again
+
+  // ----- saving over someone else's change -----
+  const nameOfPid = pid => { for (const [k, u] of bases) if (k.startsWith(org() + '|u|') && String(u.pid) === String(pid)) return u.name || [u.firstName, u.lastName].filter(Boolean).join(' '); return 'Someone'; };
+  const emailOfPid = pid => { for (const [k, u] of bases) if (k.startsWith(org() + '|u|') && String(u.pid) === String(pid)) return u.email; return ''; };
+  const people = (alloc, date) => new Set(((alloc || {})[date] || []).filter(a => a && a.p).map(a => String(a.p)));
+  const gameName = g => [g.grade, g.home && g.away && `${g.home.name} v ${g.away.name}`].filter(Boolean).join(': ');
+  const GUARDED = {
+    saveAvailability: {
+      kind: 'availability',
+      base: ([a]) => bases.get(bkey('a', a.seasonId, a.email)),
+      latest: async ([a]) => (raw.getAvailability ? (await raw.getAvailability.call(store, a.seasonId, a.email)) : null) || { seasonId: a.seasonId, email: a.email, days: {} },
+      args: ([a], merged) => [merged],
+      key: ([a]) => bkey('a', a.seasonId, a.email),
+    },
+    saveUmpire: {
+      kind: 'member',
+      base: ([u]) => u && u.email && bases.get(bkey('u', u.email)),
+      latest: async ([u]) => (raw.getUmpire ? raw.getUmpire.call(store, u.email) : null),
+      args: ([u], merged) => [merged],
+      key: ([u]) => bkey('u', u.email),
+    },
+    saveGame: {
+      kind: 'game',
+      base: ([rid, g]) => g && bases.get(bkey('g', rid, g.id)),
+      latest: async ([rid, g]) => {
+        const all = raw.listGames ? await raw.listGames.call(store, rid) : [];
+        (all || []).forEach(x => x && keep(bkey('g', rid, x.id) + '|latest', x));
+        return (all || []).find(x => x.id === g.id) || null;
+      },
+      args: ([rid], merged) => [rid, merged],
+      key: ([rid, g]) => bkey('g', rid, g.id),
+      // Allocating someone new: are they still free that day, and still available?
+      extra: async ([rid, g], base, merged) => {
+        const out = [];
+        for (const [date] of Object.entries(merged.alloc || {})) {
+          const before = people(base.alloc, date);
+          for (const pid of people(merged.alloc, date)) {
+            if (before.has(pid)) continue;
+            const who = nameOfPid(pid);
+            for (const [k, other] of bases) {
+              if (!k.startsWith(bkey('g', rid, '')) || !k.endsWith('|latest') || other.id === g.id) continue;
+              const was = bases.get(k.slice(0, -'|latest'.length));
+              if (people(other.alloc, date).has(pid) && !(was && people(was.alloc, date).has(pid))) out.push(`${who} has just been put on ${gameName(other) || 'another game'} that day by someone else.`);
+            }
+            const email = emailOfPid(pid);
+            const ak = [...bases.keys()].find(k => k.startsWith(org() + '|a|') && k.endsWith('|' + email));
+            if (email && ak && raw.getAvailability) {
+              const season = ak.split('|')[2];
+              const now = await raw.getAvailability.call(store, season, email).catch(() => null);
+              const then = bases.get(ak);
+              const no = av => Object.entries((av && av.days) || {}).some(([d, v]) => d.endsWith(date) && v === 'no');
+              if (no(now) && !no(then)) out.push(`${who} has since said they are not available on that day.`);
+            }
+          }
+        }
+        return out;
+      },
+    },
+  };
+  for (const [name, gd] of Object.entries(GUARDED)) {
+    const write = writes[name];
+    if (!write) continue;
+    store[name] = async (...args) => {
+      const base = gd.base(args);
+      if (!base || store.mergeOff) return write(...args);           // nothing read before (a new record): saved as it is
+      const latest = await gd.latest(args).catch(() => null);
+      if (!latest) return write(...args);
+      const mine = name === 'saveGame' ? args[1] : args[0];
+      const { merged, conflicts, theirs } = merge3(base, mine, latest);
+      const lines = [...conflicts.map(c => describe(gd.kind, c, nameOfPid)), ...(gd.extra ? await gd.extra(args, base, merged) : [])];
+      const uniq = [...new Set(lines.filter(Boolean))];
+      if (uniq.length) {
+        const go = store.onConflict ? await store.onConflict({ kind: gd.kind, lines: uniq }) : true;
+        if (!go) {
+          cache.clear(); store.dataVersion++;
+          const e = new Error(''); e.name = ''; e.quiet = true; e.reload = true;
+          throw e;
+        }
+      }
+      await write(...gd.args(args, merged));
+      keep(gd.key(args), merged);
+      if (theirs.length && gd.kind !== 'game' && store.onMerged) setTimeout(() => store.onMerged({ kind: gd.kind }), 0);   // show their change too
+      return { merged, theirs: theirs.length > 0 };
+    };
+  }
+
+  // Another association's reader (an umpire's cards on My Availability): its availability saves are checked the same way.
+  if (typeof store.memberView === 'function') {
+    const makeView = store.memberView;
+    store.memberView = id => {
+      const v = makeView.call(store, id);
+      if (!v || typeof v.saveAvailability !== 'function') return v;
+      const seen = new Map();
+      const g = { ...v };
+      g.getAvailability = async (sid, email) => { const r = await v.getAvailability(sid, email); seen.set(sid + '|' + email, structuredClone(r || { seasonId: sid, email, days: {} })); return r; };
+      g.saveAvailability = async a => {
+        const k = a.seasonId + '|' + a.email, base = seen.get(k);
+        let toSave = a, theirs = false;
+        if (base && !store.mergeOff) {
+          const latest = (await v.getAvailability(a.seasonId, a.email).catch(() => null)) || { seasonId: a.seasonId, email: a.email, days: {} };
+          const m = merge3(base, a, latest);
+          const lines = [...new Set(m.conflicts.map(c => describe('availability', c, () => '')).filter(Boolean))];
+          if (lines.length && store.onConflict && !(await store.onConflict({ kind: 'availability', lines }))) {
+            cache.clear(); store.dataVersion++;
+            const e = new Error(''); e.name = ''; e.quiet = true; e.reload = true; throw e;
+          }
+          toSave = m.merged; theirs = m.theirs.length > 0;
+        }
+        await v.saveAvailability(toSave);
+        seen.set(k, structuredClone(toSave));
+        cache.clear(); store.dataVersion++;
+        if (theirs && store.onMerged) setTimeout(() => store.onMerged({ kind: 'availability' }), 0);
+        return { merged: toSave, theirs };
+      };
+      return g;
+    };
+  }
+  store.refreshData = () => { cache.clear(); bases.clear(); store.dataVersion++; };      // pull to refresh: read everything again
   store.clearMemory = () => cache.clear();
   // While a check for other people's changes runs, reads go to the network (and refresh the memory).
-  store.fromNetwork = async fn => { netFirst++; try { return await fn(); } finally { netFirst--; } };                                 // forget what was read, without counting as a change
+  store.fromNetwork = async fn => { netFirst++; try { return await fn(); } finally { netFirst--; } };
+  store.forgetBases = () => bases.clear();                                 // forget what was read, without counting as a change
   return store;
 }
 
@@ -437,4 +565,23 @@ export function makeDiskFetch({ cacheStore = (typeof caches !== 'undefined' ? ca
     return net(input, init);
   };
   return d;
+}
+
+// One line for each thing both changed, in words.
+function describe(kind, c, nameOfPid) {
+  const v = x => x === 'yes' ? 'Available' : x === 'no' ? 'Not Available' : x == null || x === '' ? 'blank' : String(x);
+  const day = d => { try { return new Date(d + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }); } catch { return d; } };
+  const parts = c.path.split('/').slice(1);
+  if (kind === 'availability' && parts[0] === 'days') {
+    const d = (/(\d{4}-\d{2}-\d{2})/.exec(parts[1]) || [])[1];
+    return `${d ? day(d) : parts[1]}: they now say ${v(c.theirs)}; you chose ${v(c.mine)}.`;
+  }
+  if (kind === 'game' && parts[0] === 'alloc') {
+    const [, date, i, field] = parts;
+    if (field && field !== 'p') return '';                                  // the name next to the person: same slot, said once
+    const slot = `${day(date)}, umpire ${Number(i) + 1}`;
+    return c.theirs == null ? `${slot}: someone else has emptied it.` : `${slot}: someone else has put ${field ? nameOfPid(c.theirs) : 'someone'} there.`;
+  }
+  const label = parts.join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, x => x.toUpperCase());
+  return `${label}: someone else changed it to ${v(c.theirs)}; you have ${v(c.mine)}.`;
 }

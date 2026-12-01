@@ -320,8 +320,8 @@ export async function viewBoard(ctx, rid) {
   async function writeGame(g, patch) {
     if (patch.alloc && DROPOUT.test(g.changeNote || '') && newPeople(g, patch.alloc)) patch = { ...patch, changeNote: '' };
     const next = { ...g, ...patch };
-    await store.saveGame(rid, next);
-    Object.assign(g, patch);
+    const res = await store.saveGame(rid, next);
+    Object.assign(g, patch, res && res.theirs ? res.merged : {});        // someone else's change to this game comes in too
     await persistStats();
   }
 
@@ -335,7 +335,11 @@ export async function viewBoard(ctx, rid) {
     Object.assign(g, patch);
     applyStats();                                  // the counts and the "changed since published" note follow at once too
     draw();
-    const save = (saveQueue.get(g) || Promise.resolve()).catch(() => {}).then(async () => { await store.saveGame(rid, { ...g }); await persistStats(); });
+    const save = (saveQueue.get(g) || Promise.resolve()).catch(() => {}).then(async () => {
+      const res = await store.saveGame(rid, { ...g });
+      if (res && res.theirs) { Object.assign(g, res.merged); applyStats(); draw(); }     // someone else's change to this game, shown with mine
+      await persistStats();
+    });
     saveQueue.set(g, save);
     return save.catch(e => { Object.assign(g, prev); throw e; });
   }

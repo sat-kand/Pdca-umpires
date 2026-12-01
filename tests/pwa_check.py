@@ -185,19 +185,22 @@ with sync_playwright() as p:
     check(page.evaluate("location.pathname").startswith("/admin/round/") and page.locator("main.busy").count() == 0 and page.locator("main .loading").count() == 0,
           "an Allocate board left open comes straight back when you return to the tab (no dimmed screen)")
     page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")
-    # Coming back to the app: nothing redraws; if another admin changed the data the person is offered a Refresh.
+    # Coming back to the app (an officer): nothing is redrawn or read again; another person's change is only met when saving.
     page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector("table.members")
     page.evaluate("document.querySelector('table.members').__same = 'same'")
-    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); page.wait_for_timeout(700)
-    check(page.evaluate("document.querySelector('table.members').__same") == "same" and page.locator(".refresh-bar").count() == 0,
-          "coming back to the app with nothing new leaves the page exactly as it was")
     page.evaluate("""() => { const k = 'pdca-umpires-demo-v2'; const d = JSON.parse(localStorage.getItem(k)); const o = d.orgs.pdca;
       const u = Object.values(o.umpires)[0]; u.name = 'Changed Elsewhere'; u.firstName = 'Changed'; u.lastName = 'Elsewhere'; localStorage.setItem(k, JSON.stringify(d)); }""")
-    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); page.wait_for_selector(".refresh-bar", timeout=4000)
-    check(page.evaluate("document.querySelector('table.members').__same") == "same" and "Changed" not in page.inner_text("main"),
-          "if the data changed elsewhere the page stays as it is and a Refresh is offered")
-    page.tap(".refresh-go"); page.wait_for_selector("table.members:has-text('Changed')")
-    check(page.locator(".refresh-bar").count() == 0, "tapping Refresh brings in the change")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange'))"); page.wait_for_timeout(700)
+    check(page.evaluate("document.querySelector('table.members').__same") == "same" and page.locator(".refresh-bar").count() == 0 and "Changed" not in page.inner_text("main"),
+          "an officer coming back to the app: the page is left exactly as it was, nothing read again")
+    page.evaluate("() => { window.__ans = window.__pdca.S.store.onConflict({ lines: ['Sat 6 Dec: they now say Not Available; you chose Available.'] }); }")
+    page.wait_for_selector(".ask-sheet")
+    sheet = page.inner_text(".ask-sheet")
+    check("Changed by Someone Else" in sheet and "they now say Not Available" in sheet and page.locator(".ask-ok").inner_text() == "Save Anyway" and page.locator(".ask-cancel").inner_text() == "Reload",
+          "saving over someone else's change asks first: what they changed, Save Anyway or Reload")
+    page.tap(".ask-cancel"); page.wait_for_selector(".ask-back", state="detached")
+    page.wait_for_selector("table.members:has-text('Changed')", timeout=5000)
+    check("Changed" in page.inner_text("table.members"), "Reload reads the database again and shows their change")
     check(page.locator(".brand").count() == 1, "the logo is there")
     page.tap(".brand"); page.wait_for_timeout(300)
     check(page.evaluate("location.pathname") == "/admin/members", "tapping the logo in the app does not go to the home page")
@@ -254,6 +257,18 @@ with sync_playwright() as p:
     page.wait_for_selector(".avail-card")
     check(page.locator(".tabbar .tab.on .tab-label").inner_text() == "Availability" and page.locator(".appt-game").count() == 0, "Availability is its own tab")
     page.screenshot(path="/tmp/mobile/app-umpire-availability.png")
+    # Back after 15 minutes or more: an umpire's Availability is brought up to date by itself.
+    before = page.inner_text("main")
+    page.evaluate("""() => { const k = 'pdca-umpires-demo-v2'; const d = JSON.parse(localStorage.getItem(k));
+      for (const o of Object.values(d.orgs)) for (const [id, a] of Object.entries(o.availability || {})) if (a.email === 'umpire1@demo.test') delete o.availability[id];
+      for (const o of Object.values(d.orgs)) { o.availability = o.availability || {}; o.availability['x-new'] = { seasonId: o.season && o.season.id, email: 'umpire1@demo.test', name: 'Umpire One', days: {} }; }
+      localStorage.setItem(k, JSON.stringify(d)); }""")
+    page.evaluate("() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }")
+    page.evaluate("() => { const real = Date.now; Date.now = () => real() + 16 * 60000; Object.defineProperty(document, 'hidden', { value: false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }")
+    page.wait_for_timeout(1200)
+    after = page.inner_text("main")
+    check(after != before and page.locator(".refresh-bar").count() == 0, "an umpire back after 15 minutes: Availability updates by itself, with no Refresh to tap")
+    page.evaluate("() => { delete document.hidden; }")
     on = page.locator(".tabbar .tab.on")
     check(on.evaluate("e => getComputedStyle(e).backgroundColor") not in ("rgba(0, 0, 0, 0)", "transparent"), "the chosen tab is highlighted as a whole, icon and name")
     check(page.locator("#top .who").is_hidden(), "no account button in the top bar: Profile is a tab")

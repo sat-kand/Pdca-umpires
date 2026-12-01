@@ -29,6 +29,7 @@ export function setChildren(parent, ...kids) {
 }
 
 export function toast(msg, kind = 'ok') {
+  if (!msg) return;                                     // an error already handled (Reload after a clash): nothing to say
   let box = document.getElementById('toasts');
   if (!box) { box = h('div', { id: 'toasts', 'aria-live': 'polite' }); document.body.append(box); }
   const t = h('div', { class: 'toast ' + kind }, msg);
@@ -109,7 +110,7 @@ export function providerInput(value = '', attrs = {}) {
 
 // A confirmation. In the website: the browser's own. In the installed app: a sheet from the bottom, like a native one
 // (iPhone action sheet, Android dialog): the question, a clear action button (red when it removes something) and Cancel.
-export function ask(message, { ok = 'OK', danger = false, title = '' } = {}) {
+export function ask(message, { ok = 'OK', cancel = 'Cancel', danger = false, title = '' } = {}) {
   if (!document.documentElement.classList.contains('app')) return Promise.resolve(window.confirm(message));
   return new Promise(resolve => {
     const prev = document.activeElement;
@@ -121,7 +122,7 @@ export function ask(message, { ok = 'OK', danger = false, title = '' } = {}) {
       h('div', { class: 'ask-sheet', role: 'alertdialog', 'aria-modal': 'true', 'aria-label': title || first },
         h('div', { class: 'ask-text' }, title ? h('strong', {}, title) : null, h('p', {}, first), ...rest.map(t => h('p', { class: 'muted' }, t))),
         okBtn,
-        h('button', { type: 'button', class: 'ask-btn ask-cancel', onclick: () => done(false) }, 'Cancel')));
+        h('button', { type: 'button', class: 'ask-btn ask-cancel', onclick: () => done(false) }, cancel)));
     document.body.append(back);
     document.addEventListener('keydown', onKey);
     requestAnimationFrame(() => { back.classList.add('in'); okBtn.focus({ preventScroll: true }); });

@@ -284,7 +284,7 @@ const PAGE_KEEP = /^\/(?:admin(?:\/(?:members|availability|past|member\/[^/]+|ro
 const pages = new Map();
 async function render(quiet) {
   if (!S.store) return;
-  const bg = quiet === 'bg' || quiet === 'launch';   // checking for changes behind the scenes: nothing on screen is touched
+  const bg = quiet === 'bg' || quiet === 'launch' || quiet === 'auto';   // built behind the scenes: nothing on screen is touched until it is ready
   if (!bg) typed = false;
   const id = bg ? renderId : ++renderId;
   if (!bg) removeRefreshBar();
@@ -317,7 +317,7 @@ async function render(quiet) {
     if (wasFresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
     afterRender(main, header); restoreScroll(path);
-    if (!ownChange && Date.now() - kept.at < 20000) return;           // just built: nothing to refresh
+    if (!ownChange) return;                           // shown as it was; it is checked against the database only when something is saved
     background = true;
   }
   // The page on screen stays until the next one is ready (dimmed if that takes a moment); only an empty screen gets the ring.
@@ -367,7 +367,7 @@ async function render(quiet) {
       // Their own save, or the app just opened and they have not touched it yet: brought up to date quietly in place.
       // Otherwise someone else changed it while they were looking: offered, never forced.
       const a = document.activeElement;
-      const quietly = (ownChange || (quiet === 'launch' && !touchedSince(launchAt))) && !typed && !document.querySelector('dialog[open], .ask-back')
+      const quietly = (ownChange || quiet === 'auto' || (quiet === 'launch' && !touchedSince(launchAt))) && !typed && !document.querySelector('dialog[open], .ask-back')
         && !(a && main.contains(a) && a.matches('input, textarea, select'));
       if (quietly) { const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y); }
       else offerRefresh(path, view);
@@ -407,6 +407,28 @@ function restoreScroll(path) {
   setTimeout(again, 100);
 }
 
+// An umpire back in the app after a while: their Appointments and Availability read again and updated in place.
+async function umpireCatchUp() {
+  if (S.store.clearMemory) S.store.clearMemory();
+  const who = S.user && S.org ? `${S.user.email}|${S.org.id}|` : '';
+  for (const p of ['/appointments', '/my', '/']) pages.delete(who + p);
+  const path = routePath();
+  if (/^\/(appointments|my)?$/.test(path)) await render('auto');
+  prewarmTabs();
+}
+
+// Saving over someone else's change (see withReadCache in store-supabase.js).
+function askConflict({ lines }) {
+  const msg = ['Someone else changed this after you opened it.', ...lines,
+    isAppMode() ? 'Save yours anyway, or reload to see theirs?' : 'OK saves yours anyway. Cancel reloads the page to show theirs.'].join('\n\n');
+  return ask(msg, { ok: 'Save Anyway', cancel: 'Reload', title: 'Changed by Someone Else' }).then(go => {
+    if (!go) setTimeout(() => { pages.clear(); if (S.store.refreshData) S.store.refreshData(); render(true); }, 0);
+    return go;
+  });
+}
+// Saved, and someone else's other changes came in with it: the page is drawn again to show both.
+function showMerged() { if (S.user && !typed) { pages.clear(); render(true); } }
+
 // The launch screen of the installed app: the logo on green, like a native app's, until its pages are ready.
 let launching = false, launchCap = 0;
 function startLaunch() {
@@ -433,6 +455,8 @@ async function boot() {
     } else S.store = createDemoStore();
     // Installed app: the logo stays up until everything is ready (see onAuth below).
     if (isAppMode()) startLaunch();
+    S.store.onConflict = askConflict;
+    S.store.onMerged = showMerged;
     await S.store.init();
   } catch (e) {
     console.error(e);
@@ -457,7 +481,17 @@ async function boot() {
   main.addEventListener('input', e => { if (e.target.matches('textarea, input:not([type=checkbox]):not([type=radio]), input[type=file]')) typed = true; }, true);
   main.addEventListener('change', e => { if (e.target.matches('input[type=file]')) typed = true; }, true);
   const busyHere = () => typed || !!document.querySelector('dialog[open]');
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && S.user && S.org && !busyHere()) render(LIVE.test(routePath()) && !isAppMode() ? true : 'bg'); });
+  // Website: the officer's live pages are redrawn on coming back, as before.
+  // Installed app: nothing is read again on its own (a save checks the latest first). The one exception: an umpire
+  // coming back after 15 minutes or more gets their Appointments and Availability brought up to date by themselves,
+  // so a new or changed appointment shows.
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (!S.user || !S.org || busyHere()) return;
+    if (!isAppMode()) { if (LIVE.test(routePath())) render(true); return; }
+    if (!S.isAdmin && hiddenAt && Date.now() - hiddenAt >= 15 * 60000) umpireCatchUp();
+  });
   try { await S.store.completeLink(async () => prompt('To finish signing in, please type the email address the link was sent to:')); }
   catch (e) { if (e && e.signInLink) S.linkProblem = e.message; else toast('Sign-in problem: ' + (e.message || e), 'err'); }
   // If starting takes far too long (a network that never answers, say), say so instead of showing "Starting..." for ever.
