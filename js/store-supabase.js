@@ -175,9 +175,13 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     async signInGoogle() { fail(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } })); },
     async signOut() {
-      // If the server cannot be reached the library keeps the session; always end it in this browser.
-      let r; try { r = await sb.auth.signOut(); } catch (e) { r = { error: e }; }
-      if (r && r.error) { try { await sb.auth.signOut({ scope: 'local' }); } catch { /* nothing more to clear */ } }
+      // Ending the session must work even when the auth library cannot reach the server. A phone just woken from sleep often
+      // cannot: the library then fails to refresh its old token, refuses to sign out, and leaves the session stored, so the
+      // app starts again still signed in. So: ask the server (not for ever), then remove what is stored here whatever happened.
+      const within = (p, ms) => Promise.race([p, new Promise(r => setTimeout(() => r({ error: new Error('timed out') }), ms))]);
+      let r; try { r = await within(sb.auth.signOut(), 5000); } catch (e) { r = { error: e }; }
+      if (r && r.error) { try { await within(sb.auth.signOut({ scope: 'local' }), 1500); } catch { /* removed below */ } }
+      try { Object.keys(localStorage).filter(k => /^sb-.+-auth-token(-code-verifier)?$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* no storage */ }
       me = '';
     },
     async isPlatformAdmin(email) { return !!(await one(sb.from('platform_admins').select('email').eq('email', email))); },
