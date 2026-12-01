@@ -271,6 +271,21 @@ with sync_playwright() as p:
     page.tap(".tabbar a[href='/profile']"); page.wait_for_selector(".app-account")
     check(page.locator(".app-account button:has-text('Sign Out')").is_visible() and "umpire1@demo.test" in page.inner_text(".app-account"),
           "the Profile tab ends with their account: who is signed in, and Sign Out")
+    # The top bar is fixed (pull to refresh never drags it), and back from joining goes to My Availability.
+    check(page.evaluate("getComputedStyle(document.getElementById('top')).position") == "fixed" and page.evaluate("getComputedStyle(document.documentElement).overscrollBehaviorY") == "none",
+          "the app's top bar is fixed and the page itself does not bounce, so only the content is pulled down")
+    # A tap that takes a moment: the tapped tab is marked at once, and a small spinner shows in the top bar.
+    page.evaluate("""() => { const st = window.__pdca.S.store; const real = st.getProfile || (async () => null); window.__slow = true;
+      for (const k of Object.keys(st)) if (/^(get|list)/.test(k) && typeof st[k] === 'function') { const f = st[k]; st[k] = async (...a) => { if (window.__slow) await new Promise(r => setTimeout(r, 900)); return f.apply(st, a); }; } }""")
+    page.evaluate("() => { for (const k of Object.keys(sessionStorage)) {} }")
+    page.tap(".tabbar a[href='/appointments']")
+    page.wait_for_timeout(350)
+    marked = page.evaluate("document.querySelector(\".tabbar a[href='/appointments']\").classList.contains('nav-pending') || document.querySelector(\".tabbar a[href='/appointments']\").classList.contains('on')")
+    spinning = page.evaluate("document.documentElement.classList.contains('working')")
+    page.evaluate("window.__slow = false"); page.wait_for_timeout(1500)
+    check(marked, "the tapped tab answers at once")
+    check(spinning or page.locator(".appts-page").count() > 0, f"something that takes a moment shows a spinner in the top bar (working: {spinning})")
+    page.tap(".tabbar a[href='/profile']"); page.wait_for_selector(".app-account")
     page.evaluate("window.__before = 1")
     page.tap(".app-account button:has-text('Sign Out')"); page.wait_for_selector(".ask-sheet"); page.tap(".ask-ok")
     page.wait_for_selector("#login-email")

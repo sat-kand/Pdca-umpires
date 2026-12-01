@@ -61,7 +61,8 @@ async function refreshPending(quiet) {
   if (!quiet) drawHeader();
 }
 // Switching association keeps the page they are on, showing that association's content instead.
-async function chooseOrg(id, opts = {}) {
+function chooseOrg(id, opts = {}) { document.documentElement.classList.add('working'); return busyWhile(() => switchOrg(id, opts)); }
+async function switchOrg(id, opts = {}) {
   localStorage.setItem(ORG_KEY, id);
   S.openGroup = opts.open || '';                        // a group to open on My availability
   if (S.user) await loadUser(S.user);
@@ -286,7 +287,20 @@ async function buildPage(path) {
 }
 const PAGE_KEEP = /^\/(?:admin(?:\/(?:members|availability|past|member\/[^/]+|round\/[^/]+(?:\/(?:availability|report))?))?|my|appointments|profile|more)$/;
 const pages = new Map();
-async function render(quiet) {
+// Something is loading: after a moment a small spinner shows in the app's top bar (and the page dims on the
+// website), and the tapped link or row stays marked, so a tap never goes unanswered.
+let working = 0;
+async function busyWhile(fn) {
+  working++;
+  const t = setTimeout(() => { if (working) document.documentElement.classList.add('working'); }, 120);
+  try { return await fn(); }
+  finally {
+    clearTimeout(t);
+    if (--working <= 0) { working = 0; document.documentElement.classList.remove('working'); document.querySelectorAll('.nav-pending').forEach(e => e.classList.remove('nav-pending')); }
+  }
+}
+function render(quiet) { return (quiet === 'bg' || quiet === 'launch' || quiet === 'auto') ? renderPage(quiet) : busyWhile(() => renderPage(quiet)); }
+async function renderPage(quiet) {
   if (!S.store || restarting) return;                  // the app is starting afresh: nothing more to draw here
   const bg = quiet === 'bg' || quiet === 'launch' || quiet === 'auto';   // built behind the scenes: nothing on screen is touched until it is ready
   if (!bg) typed = false;
@@ -454,6 +468,7 @@ function endLaunch() {
   const el = document.getElementById('launch');
   if (el) { el.classList.add('gone'); setTimeout(() => el.remove(), 250); }
 }
+document.addEventListener('touchstart', () => {}, { passive: true });    // lets iPhone show the pressed look on a tap
 async function boot() {
   // index.html already shows the loading ring: leave it, so nothing changes until the first page is ready.
   try {
@@ -479,7 +494,7 @@ async function boot() {
   document.addEventListener('click', e => {
     const a = e.target.closest && e.target.closest('a[href^="/"]');
     if (!a || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || (a.target && a.target !== '_self') || a.hasAttribute('download') || a.getAttribute('href').startsWith('//')) return;
-    e.preventDefault(); navigate(a.getAttribute('href'));
+    e.preventDefault(); if (a.getAttribute('href') !== location.pathname) a.classList.add('nav-pending'); navigate(a.getAttribute('href'));
   });
   // Coming back to the officer's pages (another tab, the phone unlocked): redraw, so choices and
   // pull-outs made meanwhile are applied to the board without a manual refresh.

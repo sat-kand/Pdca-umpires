@@ -942,3 +942,28 @@ html.app body { box-sizing: border-box; min-height: calc(100vh + 1px); }
 #launch .launch-ring { width: 22px; height: 22px; border: 2.5px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: tu-spin .8s linear infinite; margin-top: 1.5rem; }
 @media (prefers-reduced-motion: reduce) { #launch .launch-ring { animation-duration: 2s; } }
 html.app #top .brand { pointer-events: none; -webkit-user-select: none; user-select: none; }      /* the name in the app's top bar is a title, not a button */
+
+/* Installed app: the top bar never moves, pull to refresh included. It is fixed, and the page starts below it;
+   the whole-page bounce of iPhone is off (our own pull to refresh does the pulling). */
+html.app #top { position: fixed; left: 0; right: 0; top: 0; }
+html.app body { padding-top: var(--head-h, 3.5rem); }
+html.app, html.app body { overscroll-behavior: none; }
+
+/* A row of competitions (or any tabs) on a phone: one line that scrolls sideways, never wrapped. */
+@media (max-width: 640px) {
+  .tabs { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs > * { flex: none; white-space: nowrap; }
+}
+
+/* Every tap answers at once: a pressed look while the finger is down, and the tapped link or row stays marked
+   until its page is ready. */
+html.app :is(a, button, .list-row, .tap, [role=button]):active:not(:disabled) { opacity: .6; }
+html.app :is(.list-row, .member-link, tr.m-row, .comp-head):active { background-color: rgba(11, 107, 58, .08); }
+.nav-pending { opacity: .6; }
+html.app .tabbar .tab.nav-pending { opacity: 1; color: var(--green); background: #dcefe3; }
+html:not(.app).working main.busy > * { opacity: .55; transition: opacity .15s ease; }
+/* Loading: a small spinner at the right of the app's top bar. */
+html.app.working #top::after { content: ""; position: absolute; right: 1rem; bottom: 1rem; width: 18px; height: 18px; border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, .35); border-top-color: #fff; animation: tu-spin .7s linear infinite; }
+html:not(.app).working { cursor: progress; }

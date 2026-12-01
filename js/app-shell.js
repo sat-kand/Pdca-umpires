@@ -71,6 +71,7 @@ export function parentOf(path, isAdmin) {
   if (/^\/admin\/(settings|past)$/.test(path) || (['/my', '/profile', '/appointments'].includes(path) && isAdmin)) return '/more';
   if (/^\/admin\//.test(path)) return '/admin';
   if (path === '/profile/edit') return '/profile';
+  if (/^\/(join\/|associations$)/.test(path)) return '/my';            // joining is started from My Availability
   return '/';
 }
 
@@ -88,7 +89,7 @@ export function rememberTab(path, isAdmin) {
 export function tabBar({ path, isAdmin, pending, go }) {
   const tab = (href, label, icon, active, badge) => h('a', { href, class: 'tab' + (active ? ' on' : ''), 'aria-current': active ? 'page' : null,
       onclick: e => { e.preventDefault(); const on = e.currentTarget.classList.contains('on');     // read now: the bar is kept between pages
-        if (on && location.pathname === href) scrollTo({ top: 0, behavior: 'smooth' }); else go(on ? href : (lastIn.get(href) || href)); } },
+        if (on && location.pathname === href) scrollTo({ top: 0, behavior: 'smooth' }); else { e.currentTarget.classList.add('nav-pending'); go(on ? href : (lastIn.get(href) || href)); } } },
     h('span', { class: 'tab-icon' }, icon(), badge > 0 && h('span', { class: 'tab-badge', 'aria-label': `${badge} waiting` }, badge > 9 ? '9+' : badge)), h('span', { class: 'tab-label' }, label));
   const on = href => tabsFor(isAdmin).find(([h0]) => h0 === href)[1].test(path);
   const tabs = isAdmin
