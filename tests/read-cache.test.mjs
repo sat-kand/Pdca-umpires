@@ -37,10 +37,37 @@ test('each caller gets its own copy of the rows', async () => {
   assert.equal((await store.listUmpires())[0].name, 'A');
 });
 
-test('reads that are not on the list (games) are never kept', async () => {
+test('games are kept too, so a board opens from memory', async () => {
   const { store, calls } = make();
   await store.listGames('r1'); await store.listGames('r1');
-  assert.equal(calls.filter(c => c === 'listGames').length, 2);
+  assert.equal(calls.filter(c => c === 'listGames').length, 1);
+});
+
+test('an old copy is answered at once, and read again behind the scenes for next time', async () => {
+  let n = 0;
+  const s = withReadCache({ async getSeason() { n++; return { n }; } }, () => '', -1);
+  assert.deepEqual(await s.getSeason(), { n: 1 });
+  assert.deepEqual(await s.getSeason(), { n: 1 }, 'the copy in memory, straight away');
+  for (let t = 0; t < 100 && n < 2; t++) await new Promise(r => setTimeout(r, 2));
+  assert.equal(n, 2, 'and the network was asked again');
+  await new Promise(r => setTimeout(r, 2));
+  const next = await s.getSeason();
+  assert.ok(next.n >= 2, 'the next read has the new copy');
+});
+
+test("one member, or one umpire's availability, comes from the whole list already in memory", async () => {
+  const asked = [];
+  const s = withReadCache({
+    async listUmpires() { asked.push('all'); return [{ pid: 7, email: 'a@x', name: 'Ava' }]; },
+    async getUmpireByPid() { asked.push('one'); return null; },
+    async listAvailability() { asked.push('allA'); return [{ email: 'a@x', days: { d: 'yes' } }]; },
+    async getAvailability() { asked.push('oneA'); return null; },
+  });
+  await s.listUmpires(); await s.listAvailability('s1');
+  assert.equal((await s.getUmpireByPid('7')).name, 'Ava');
+  assert.deepEqual((await s.getAvailability('s1', 'a@x')).days, { d: 'yes' });
+  assert.equal(await s.getAvailability('s1', 'b@x'), null, 'not in the list: no availability');
+  assert.deepEqual(asked, ['all', 'allA']);
 });
 
 test('a failed read is not remembered', async () => {
@@ -95,4 +122,13 @@ test('the copy on the phone is used only for reads of the same shape', async () 
   assert.equal(await one.text(), '{"id":1}', 'a list saved for a one-row read: asks the network');
   const w = await d.fetch('https://x.supabase.co/rest/v1/orgs?id=eq.1', { method: 'POST' });
   assert.equal(await w.text(), '{"id":1}', 'writes always go to the network');
+});
+
+test('a check for other people\'s changes reads the database, and keeps what it found', async () => {
+  let n = 0;
+  const s = withReadCache({ async getSeason() { n++; return { n }; } });
+  await s.getSeason();
+  assert.deepEqual(await s.fromNetwork(() => s.getSeason()), { n: 2 });
+  assert.deepEqual(await s.getSeason(), { n: 2 }, 'and the memory now has it');
+  assert.equal(n, 2);
 });

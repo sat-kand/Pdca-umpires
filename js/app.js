@@ -248,24 +248,27 @@ const touchedSince = t => lastTouch > t;
 const TAB_HOMES = isAdmin => isAdmin ? ['/admin', '/admin/availability', '/admin/members', '/more'] : ['/appointments', '/my', '/profile'];
 let warming = null;
 function prewarmTabs() {
-  if (warming || diskFirst || !isAppMode() || !S.user || !S.org || typeof S.store.dataVersion !== 'number') return;
+  if (warming || !isAppMode() || !S.user || !S.org || typeof S.store.dataVersion !== 'number') return warming || Promise.resolve();
   const who = `${S.user.email}|${S.org.id}|`;
+  const ready = async path => {
+    if (path === main.dataset.path || pages.has(who + path) || !PAGE_KEEP.test(path)) return;
+    if (!S.user || !S.org || `${S.user.email}|${S.org.id}|` !== who) return;     // signed out or switched meanwhile
+    try {
+      let view = await buildPage(path);
+      if (!(view instanceof Node) || (view.matches && view.matches('.notice')) || pages.has(who + path)) return;
+      if (!S.isAdmin && path === '/profile') view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut }));
+      pages.set(who + path, { view, at: Date.now(), ver: S.store.dataVersion });
+    } catch (e) { console.warn('could not get', path, 'ready', e); }
+  };
   warming = (async () => {
-    for (const path of TAB_HOMES(S.isAdmin)) {
-      if (path === routePath() || pages.has(who + path) || !PAGE_KEEP.test(path)) continue;
-      await new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 800 }));
-      if (!S.user || !S.org || `${S.user.email}|${S.org.id}|` !== who) break;     // signed out or switched meanwhile
-      const ver = S.store.dataVersion;
-      try {
-        let view = await buildPage(path);
-        if (view instanceof Node && !(view.matches && view.matches('.notice')) && S.store.dataVersion === ver && !pages.has(who + path)) {
-          if (!S.isAdmin && path === '/profile') view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut }));
-          pages.set(who + path, { view, at: Date.now(), ver });
-        }
-      } catch (e) { console.warn('could not get', path, 'ready', e); }
-    }
+    for (const path of TAB_HOMES(S.isAdmin)) await ready(path);
+    // Officers: the boards of the next few rounds too (the Allocate tiles), so opening one is instant.
+    const home = pages.get(who + '/admin') || (main.dataset.path === '/admin' && { view: main });
+    const boards = home && home.view ? [...new Set([...home.view.querySelectorAll('a[href^="/admin/round/"]')].map(a => a.getAttribute('href')))].filter(x => /^\/admin\/round\/[^/]+$/.test(x)).slice(0, 4) : [];
+    for (const path of boards) await ready(path);
     document.documentElement.dataset.warm = '1';
   })().finally(() => { warming = null; });
+  return warming;
 }
 // The page for a path, built without showing it (the tabs made ready in advance).
 async function buildPage(path) {
@@ -320,7 +323,9 @@ async function render(quiet) {
   // The page on screen stays until the next one is ready (dimmed if that takes a moment); only an empty screen gets the ring.
   if (quiet !== true && !background) { if (main.querySelector('.loading') || !main.firstElementChild) setChildren(main, spinner()); else main.classList.add('busy'); }
   let view;
-  try {
+  // A check for changes (behind the scenes, or a live page redrawn) must see the database, not the copy in memory.
+  const viaNet = (bg || quiet === true) && !ownChange && S.store.fromNetwork ? S.store.fromNetwork : f => f();
+  try { await viaNet(async () => {
     if (!S.user) view = viewLogin(ctx);
     else if (joinId) view = await viewJoin(ctx, joinId);                 // the details that association asks for
     else if (!S.umpire && /^\/profile(\/edit)?$/.test(path)) view = await viewPersonProfile(ctx);     // not in an association yet: still their own details
@@ -339,12 +344,13 @@ async function render(quiet) {
       }
       if (!matched) view = h('p', { class: 'notice warn' }, 'Page not found. ', h('a', { href: '/' }, 'Go home'));
     }
-  } catch (e) {
+  }); } catch (e) {
     console.error(e);
     view = h('div', { class: 'notice err' }, h('strong', {}, 'Something went wrong. '), e.message || String(e),
       /permission|insufficient/i.test(String(e.message)) ? h('p', {}, 'This usually means this email is not allowed to see this page, or the database permissions have not been set up.') : null);
   }
   if (id !== renderId) return; // a newer navigation superseded this one
+  if (view === undefined) return;                     // it went somewhere else instead
   const fresh = main.dataset.path !== path;            // a new page fades in; redrawing the same page swaps in place
   main.classList.remove('busy');
   // Umpires in the installed app: Sign out at the foot of the Profile tab (the top bar has no account button for them).
@@ -374,7 +380,7 @@ async function render(quiet) {
   if (isAppMode() && S.user && !(view instanceof Node && view.matches && view.matches('.notice.warn'))) rememberTab(routePath(), S.isAdmin);
   afterRender(main, header);
   restoreScroll(path);
-  if (isAppMode()) setTimeout(prewarmTabs, 400);       // the other tabs, made ready while the person looks at this one
+  if (isAppMode() && !launching) setTimeout(prewarmTabs, 400);       // the other tabs, made ready while the person looks at this one
 }
 
 // Coming back to a page (Back, a back link, a menu link) returns to where it was left. Kept in memory
@@ -401,7 +407,23 @@ function restoreScroll(path) {
   setTimeout(again, 100);
 }
 
-let diskFirst = false;
+// The launch screen of the installed app: the logo on green, like a native app's, until its pages are ready.
+let launching = false, launchCap = 0;
+function startLaunch() {
+  if (launching || document.getElementById('launch')) return;
+  launching = true;
+  document.body.append(h('div', { id: 'launch', 'aria-hidden': 'true' },
+    h('img', { src: '/img/logo.svg', alt: '', width: 96, height: 96 }), h('div', { class: 'launch-name' }, CONFIG.appName || 'Third Umpire'),
+    h('span', { class: 'launch-ring' })));
+  launchCap = setTimeout(endLaunch, 12000);           // whatever happens, the app appears
+}
+function endLaunch() {
+  clearTimeout(launchCap);
+  if (!launching) return;
+  launching = false;
+  const el = document.getElementById('launch');
+  if (el) { el.classList.add('gone'); setTimeout(() => el.remove(), 250); }
+}
 async function boot() {
   // index.html already shows the loading ring: leave it, so nothing changes until the first page is ready.
   try {
@@ -409,11 +431,12 @@ async function boot() {
       const { createSupabaseStore } = await import('./store-supabase.js');
       S.store = await createSupabaseStore(CONFIG.supabase);
     } else S.store = createDemoStore();
-    // The installed app opens on what was read last time (kept on the phone), then catches up from the network.
-    if (S.store.setDiskFirst && isAppMode() && navigator.serviceWorker && navigator.serviceWorker.controller) { diskFirst = true; S.store.setDiskFirst(true); }
+    // Installed app: the logo stays up until everything is ready (see onAuth below).
+    if (isAppMode()) startLaunch();
     await S.store.init();
   } catch (e) {
     console.error(e);
+    endLaunch();
     setChildren(main, h('div', { class: 'notice err' }, h('strong', {}, 'Could not start. '), e.message || String(e)));
     return;
   }
@@ -455,14 +478,12 @@ async function boot() {
     if (mine !== loading) return;                     // a newer sign-in or sign-out has taken over
     started = true; clearTimeout(slow);
     await render();                                   // always draw a page, even if part of the account failed to load
-    if (S.store.setDiskFirst && diskFirst) {
-      // Drawn from the copy on the phone: now read it all again from the network and bring the page up to date.
-      diskFirst = false; S.store.setDiskFirst(false);
-      if (navigator.onLine && S.user) {
-        try { await loadUser(S.user); drawHeader(); } catch (e) { console.warn(e); }
-        await render('launch');
-      }
-      prewarmTabs();
+    if (launching) {
+      // Installed app: while the logo shows, every tab (and the next round boards) is built with the latest data,
+      // so once it goes everything opens at once. Never more than a few seconds: a slow network gets the app anyway.
+      await Promise.race([prewarmTabs(), new Promise(r => setTimeout(r, 6000))]);
+      endLaunch();
+      setTimeout(prewarmTabs, 400);                   // anything a save during the launch left out
     }
   });
 }

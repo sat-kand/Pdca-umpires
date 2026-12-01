@@ -349,24 +349,53 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 // and identical reads in flight at the same moment share one request. Any write, sign-in or association switch
 // empties it, so the person's own changes always show straight away; other people's changes appear within TTL.
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
-const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships'];
+const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
+  'listGames', 'gamesByRound', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists'];
+// A read answered from a list already in memory (one member, or one umpire's availability, from the whole list).
+const FROM_LIST = {
+  getUmpireByPid: { list: 'listUmpires', args: () => [], pick: (all, [pid]) => all.find(u => String(u.pid) === String(pid)) || null },
+  getUmpire: { list: 'listUmpires', args: () => [], pick: (all, [email]) => all.find(u => u.email === email) || null },
+  getAvailability: { list: 'listAvailability', args: ([seasonId]) => [seasonId], pick: (all, [, email]) => all.find(a => a.email === email) || null },
+};
 export function withReadCache(store, who = () => '', ttl = 20000) {
+  // Every read is answered from memory when it can be, at once; if that copy is older than `ttl` it is read again
+  // behind the scenes for next time. Only a save empties the memory (so a person always sees their own change).
   const cache = new Map();
   store.dataVersion = 0;                       // goes up whenever something is saved: a page kept from before it is out of date
   const fresh = v => v instanceof Map ? new Map([...v].map(([k, x]) => [k, fresh(x)])) : Array.isArray(v) ? v.map(x => (x && typeof x === 'object' && !Array.isArray(x) ? { ...x } : x)) : v && typeof v === 'object' ? { ...v } : v;
+  const keyOf = (name, args) => `${who()}|${store.org ? store.org.id : ''}|${name}|${JSON.stringify(args)}`;
+  const raw = {};
+  let netFirst = 0;
+  const load = (name, args, key) => {
+    const hit = { at: Date.now(), p: Promise.resolve(raw[name].apply(store, args)) };
+    hit.p.then(v => { hit.value = v; hit.has = true; }, () => { if (cache.get(key) === hit) cache.delete(key); });
+    cache.set(key, hit);
+    return hit;
+  };
   for (const name of Object.keys(store)) {
     const fn = store[name];
     if (typeof fn !== 'function' || ['onAuth', 'saveMembershipLink', 'setDiskFirst'].includes(name)) continue;       // saveMembershipLink writes nothing here
     if (CACHED.includes(name)) {
+      raw[name] = fn;
       store[name] = (...args) => {
-        const key = `${who()}|${store.org ? store.org.id : ''}|${name}|${JSON.stringify(args)}`;
+        const key = keyOf(name, args);
         let hit = cache.get(key);
-        if (!hit || Date.now() - hit.at > ttl) {
-          const p = Promise.resolve(fn.apply(store, args));
-          hit = { at: Date.now(), p };
-          cache.set(key, hit);
-          p.catch(() => { if (cache.get(key) === hit) cache.delete(key); });
+        if (netFirst > 0 && !(hit && !hit.has)) return load(name, args, key).p.then(fresh);      // checking for changes: the network, and keep what it says
+        if (hit && hit.has) {
+          if (Date.now() - hit.at > ttl && !hit.again) {                     // old: read again for next time, answer now
+            hit.again = true;
+            const ver = store.dataVersion;
+            Promise.resolve(raw[name].apply(store, args)).then(v => { if (cache.get(key) === hit && store.dataVersion === ver) { hit.value = v; hit.at = Date.now(); } })
+              .catch(() => {}).finally(() => { hit.again = false; });
+          }
+          return Promise.resolve(fresh(hit.value));
         }
+        const from = FROM_LIST[name];
+        if (!hit && from) {
+          const list = cache.get(keyOf(from.list, from.args(args)));
+          if (list && list.has && Array.isArray(list.value)) return Promise.resolve(fresh(from.pick(list.value, args)));
+        }
+        if (!hit) hit = load(name, args, key);
         return hit.p.then(fresh);
       };
     } else if (!/^(get|list)/.test(name)) {
@@ -380,7 +409,9 @@ export function withReadCache(store, who = () => '', ttl = 20000) {
     }
   }
   store.refreshData = () => { cache.clear(); store.dataVersion++; };      // pull to refresh: read everything again
-  store.clearMemory = () => cache.clear();                                 // forget what was read, without counting as a change
+  store.clearMemory = () => cache.clear();
+  // While a check for other people's changes runs, reads go to the network (and refresh the memory).
+  store.fromNetwork = async fn => { netFirst++; try { return await fn(); } finally { netFirst--; } };                                 // forget what was read, without counting as a change
   return store;
 }
 

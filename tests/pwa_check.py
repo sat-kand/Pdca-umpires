@@ -145,10 +145,20 @@ with sync_playwright() as p:
     page.mouse.wheel(0, 500); page.wait_for_timeout(400)
     check(page.locator("#top .app-title").inner_text() == "Allocate" and float(page.locator("#top .app-title").evaluate("e => getComputedStyle(e).opacity")) > .9,
           "scrolling the big title away puts it in the top bar")
-    page.wait_for_selector("html[data-warm]", state="attached", timeout=8000)
+    page.reload(); page.wait_for_selector("#launch", state="attached", timeout=3000)
+    check(page.locator("#launch img").count() == 1, "opening the app shows the logo while it gets everything ready")
+    page.wait_for_selector("#launch", state="detached", timeout=15000)
+    instant = {}
+    for href, sel in [("/admin/availability", ".season-grid, .avail-empty, main h1"), ("/more", ".more-page"), ("/admin/members", "table.members")]:
+        page.tap(f".tabbar a[href='{href}']")
+        instant[href] = page.locator(sel).count() > 0 and page.locator("main .loading").count() == 0
+    check(all(instant.values()), f"once the logo has gone, every tab opens at once with its content ({instant})")
+    page.tap(".tabbar a[href='/admin']")
+    first = page.evaluate("document.querySelector('.tile-round').closest('a').getAttribute('href')")
+    page.tap(".tile-round >> nth=0")
+    check(page.locator(".board, .alloc-board").count() > 0, f"a round board from the Allocate tiles opens at once too ({first})")
+    page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")       # tapped again: back to Allocate's home
     page.tap(".tabbar a[href='/admin/members']")
-    check(page.locator("table.members").count() == 1 and page.locator("main .loading").count() == 0,
-          "the other tabs are made ready while you look at the first: Members opens at once, on its first visit")
     page.wait_for_selector("table.members")
     check(page.locator(".tabbar .tab.on .tab-label").inner_text() == "Members" and page.locator(".app-back").count() == 0, "Members tab: highlighted, and no back arrow on a tab's own page")
     page.tap("table.members tbody tr >> nth=0"); page.wait_for_selector(".member-profile")
@@ -238,7 +248,7 @@ with sync_playwright() as p:
     landed = page.locator(".tabbar .tab.on .tab-label").inner_text()
     check(utabs == ["Appointments", "Availability", "Profile"] and landed == ("Appointments" if answered else "Availability"),
           f"an umpire gets Appointments, Availability and Profile; lands on Appointments only once they have submitted availability ({utabs}, landed on {landed}, submitted: {answered})")
-    page.wait_for_selector("html[data-warm]", state="attached", timeout=8000)
+    page.wait_for_selector("#launch", state="detached", timeout=15000)
     page.tap(".tabbar a[href='/my']")
     check(page.locator(".avail-card").count() > 0, "an umpire's Availability tab is ready before it is tapped")
     page.wait_for_selector(".avail-card")
