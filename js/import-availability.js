@@ -30,28 +30,35 @@ export function calendarFor(season, comp) {
   return { dates, rounds, entries: all };
 }
 
-// 'Round 1 - 20th & 27th Sep' -> the dates of that round, or the dates written in the heading.
+// 'Round 1 - 20th & 27th Sep' -> the dates written in the heading, when every one of them is in the season;
+// otherwise the dates of the round with that name. The dates written win, because a sheet's round numbers
+// need not be the fixture's (byes and grades shift them).
 export function datesForHeading(heading, { dates, rounds }) {
   const h = norm(heading);
   if (!h) return [];
   const r = /round\s*(\d+)/.exec(h);
-  if (r) {
-    const hit = rounds.find(x => norm(x.label) === `round ${r[1]}`);
-    if (hit) return hit.dates;
-  }
+  // The round's own number is not a day: 'Round 9: 16th Jan' is 16 Jan only, not 9 Jan as well.
+  const rest = h.replace(/round\s*\d+/g, ' ');
   // Day numbers and month names, in the order they are written: '25th Oct & 1st Nov' -> 25 Oct, 1 Nov.
-  const tokens = [...h.matchAll(/(\d{1,2})(?:st|nd|rd|th)?|([a-z]{3,})/g)]
+  const tokens = [...rest.matchAll(/(?<!\d)(\d{1,2})(?:st|nd|rd|th)?(?!\d)|([a-z]{3,})/g)]
     .map(m => (m[1] ? { day: Number(m[1]) } : { month: MONTHS.indexOf(m[2].slice(0, 3)) }))
     .filter(t => t.day ? t.day >= 1 && t.day <= 31 : t.month >= 0);
   const out = [];
+  let named = 0;
   tokens.forEach((t, i) => {
     if (!t.day) return;
     const after = tokens.slice(i).find(x => x.month >= 0) || [...tokens].reverse().find(x => x.month >= 0);
     if (!after) return;
+    named++;
     const hit = dates.find(d => Number(d.slice(8, 10)) === t.day && Number(d.slice(5, 7)) === after.month + 1);
     if (hit && !out.includes(hit)) out.push(hit);
   });
-  return out.sort();
+  if (out.length && out.length === named) return out.sort();
+  if (r) {
+    const hit = rounds.find(x => norm(x.label) === `round ${r[1]}`);
+    if (hit) return hit.dates;
+  }
+  return [];                                            // only some of its dates are in the season: chosen by hand
 }
 
 // 'Day 1, Day 2' / 'Day 2' / 'Not Available' / 'Yes' -> an answer for each date of that column.
@@ -100,33 +107,80 @@ export const roundId = e => e.label ? 'round:' + norm(e.label) : 'dates:' + e.da
 const FIELD_RE = [['email', /e-?mail/], ['firstName', /^(first|given)( ?name)?$|first name|given name/],
   ['lastName', /^(last|sur|family)( ?name)?$|last name|surname|family name/], ['name', /name|umpire|member/]];
 
+// Headings that are never who the umpire is, even in the first column (a Google Form's 'Timestamp').
+const NOT_WHO_RE = /^(timestamp|time ?stamp|date|time|submitted( at| on)?|submission date)$/;
+
+// The dates a column's choice stands for: a round of the calendar, or any set of the season's dates
+// ('dates:2026-09-19,2026-09-26'), so a column can be matched to its own dates when the calendar has no
+// rounds of that shape (a group mixing one-day and two-day games has a single entry holding every date).
+export function choiceDates(v, cal) {
+  if (!v) return null;
+  const e = cal.entries.find(x => roundId(x) === v);
+  if (e) return { label: e.label, dates: e.dates };
+  if (!v.startsWith('dates:')) return null;
+  const dates = v.slice(6).split(',').filter(Boolean);
+  return dates.length && dates.every(d => cal.dates.includes(d)) ? { label: '', dates: [...dates].sort() } : null;
+}
+const datesId = dates => 'dates:' + [...dates].sort().join(',');
+
+// What a column can be matched to, soonest first: each round of the calendar that is a round (an entry holding
+// every date of a mixed group is left out, as no one column answers for all of them), the dates written in each
+// heading, and each single date.
+export function roundOptions(cal, head = []) {
+  const opts = new Map();
+  const add = (id, label, dates) => { if (!opts.has(id)) opts.set(id, { id, label, dates }); };
+  for (const e of cal.entries) if (e.label || e.dates.length <= 2) add(roundId(e), e.label, e.dates);
+  for (const hd of head) {
+    const dates = datesForHeading(hd, cal);
+    if (!dates.length) continue;
+    const e = cal.entries.find(x => x.dates.join() === dates.join());
+    if (e) add(roundId(e), e.label, e.dates);
+    else add(datesId(dates), (/round\s*\d+/i.exec(hd) || [''])[0].replace(/\s+/g, ' ').replace(/^r/, 'R'), dates);
+  }
+  const rounds = [...opts.values()].sort((a, b) => a.dates[0].localeCompare(b.dates[0]) || a.dates.length - b.dates.length);
+  const single = cal.dates.filter(d => !rounds.some(o => o.dates.length === 1 && o.dates[0] === d))
+    .map(d => ({ id: datesId([d]), label: '', dates: [d] }));
+  return { rounds, single };
+}
+
 // The choice for each column: a field, a round id, or '' (not brought in). A saved choice for a heading wins,
-// then a field by its heading, then a round by its name or the dates written in it.
+// then a field by its heading, then the dates written in the heading (or its round name). When no heading says
+// who the umpire is, the first column that is not a timestamp is taken as the name.
 export function guessAvailColumns(head, cal, saved = {}) {
-  const ids = new Set(cal.entries.map(roundId));
   const choice = head.map(() => '');
+  const done = head.map(() => false);
   const taken = new Set();
   head.forEach((hd, i) => {
     const k = norm(hd);
     if (!k || !(k in saved)) return;
     const v = saved[k];
+    const own = datesForHeading(hd, cal);
     if (v === '') choice[i] = '';
-    else if (AVAIL_FIELDS.some(([f]) => f === v) && !taken.has(v)) { choice[i] = v; taken.add(v); }
-    else if (ids.has(v)) choice[i] = v;
+    else if (AVAIL_FIELDS.some(([f]) => f === v) && !taken.has(v) && !NOT_WHO_RE.test(k) && !own.length) { choice[i] = v; taken.add(v); }
+    // A saved round is used only when it is the heading's own dates (or the heading names none).
+    else if (choiceDates(v, cal) && (!own.length || choiceDates(v, cal).dates.join() === own.join())) choice[i] = v;
     else return;
-    choice[i + 'saved'] = true;
+    done[i] = true;
+  });
+  // Fields first, across every column, so 'Name' in the third column is the name even after a 'Timestamp'.
+  head.forEach((hd, i) => {
+    if (done[i]) return;
+    const n = norm(hd);
+    if (datesForHeading(hd, cal).length) return;
+    for (const [f, re] of FIELD_RE) if (!taken.has(f) && re.test(n)) { choice[i] = f; taken.add(f); done[i] = true; return; }
   });
   head.forEach((hd, i) => {
-    if (choice[i + 'saved']) return;
-    const n = norm(hd);
+    if (done[i]) return;
     const dates = datesForHeading(hd, cal);
-    if (dates.length) {
-      const hit = cal.entries.find(e => e.dates.join() === dates.join()) || cal.entries.find(e => dates.every(d => e.dates.includes(d)));
-      if (hit) { choice[i] = roundId(hit); return; }
-    }
-    for (const [f, re] of FIELD_RE) if (!taken.has(f) && re.test(n)) { choice[i] = f; taken.add(f); return; }
-    if (i === 0 && !taken.has('name') && !taken.has('firstName')) { choice[i] = 'name'; taken.add('name'); }
+    if (!dates.length) return;
+    const hit = cal.entries.find(e => e.dates.join() === dates.join());
+    choice[i] = hit ? roundId(hit) : datesId(dates);
+    done[i] = true;
   });
+  if (!['name', 'firstName', 'lastName', 'email'].some(f => taken.has(f))) {
+    const i = head.findIndex((hd, j) => !done[j] && norm(hd) && !NOT_WHO_RE.test(norm(hd)));
+    if (i >= 0) choice[i] = 'name';
+  }
   return head.map((_, i) => choice[i]);
 }
 
@@ -152,9 +206,9 @@ export function planAvailability({ rows, choice, answers = {}, comp, season, mem
   const head = rows[0].map(c => String(c == null ? '' : c).trim());
   const col = f => choice.indexOf(f);
   const [nameI, firstI, lastI, emailI] = ['name', 'firstName', 'lastName', 'email'].map(col);
-  const byId = new Map(cal.entries.map(e => [roundId(e), e]));
-  const used = head.map((heading, i) => byId.has(choice[i]) ? { i, heading, dates: byId.get(choice[i]).dates, label: byId.get(choice[i]).label } : null).filter(Boolean);
-  const columns = head.map((heading, i) => ({ i, heading, dates: byId.has(choice[i]) ? byId.get(choice[i]).dates : [] }));
+  const of_ = head.map((_, i) => choiceDates(choice[i], cal));
+  const used = head.map((heading, i) => of_[i] ? { i, heading, dates: of_[i].dates, label: of_[i].label } : null).filter(Boolean);
+  const columns = head.map((heading, i) => ({ i, heading, dates: of_[i] ? of_[i].dates : [] }));
   if (nameI < 0 && firstI < 0 && lastI < 0 && emailI < 0) return { error: 'Choose which column has the name or the email address.', columns, used, people: [] };
   if (!used.length) return { error: `Choose at least one column with answers for a ${comp ? 'round' : 'date'}.`, columns, used, people: [] };
 

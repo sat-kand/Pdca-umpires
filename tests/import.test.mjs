@@ -1,7 +1,7 @@
 import test from 'node:test';
 import './pdca-groups.mjs';
 import assert from 'node:assert/strict';
-import { parseTable, datesForHeading, answersFor, calendarFor, planImport, applyImport, guessAvailColumns, answerCode, answerKey, planAvailability, roundId } from '../js/import-availability.js';
+import { parseTable, datesForHeading, answersFor, calendarFor, planImport, applyImport, guessAvailColumns, answerCode, answerKey, planAvailability, roundId, roundOptions } from '../js/import-availability.js';
 
 const season = {
   id: 's1',
@@ -149,4 +149,36 @@ test('unchanged people are not written again', async () => {
   assert.equal(res.unchanged, 1);
   assert.equal(res.saved, 1);
   assert.equal(seen.at(-1), '3/3', 'progress is reported to the end');
+});
+
+// The PDCA senior Google Form: a Timestamp first, the Name third, and a group that mixes one-day and two-day
+// games, so the calendar holds one entry with every date and no round names.
+test('a Google Form sheet comes in by its own dates, with the Name column as the name', () => {
+  const mixed = { id: 's2', calendar: [{ comp: 'senior', dates: ['2026-09-19', '2026-09-26', '2026-10-10', '2026-10-17', '2026-11-21', '2027-01-09', '2027-01-16', '2027-02-06', '2027-02-13', '2027-02-20', '2027-02-27'] }] };
+  const c = calendarFor(mixed, 'senior');
+  const head = ['Timestamp', 'Email Address', 'Name', 'Contact no:', 'Umpiring type', 'Round 1 - 19th & 26th Sep', 'Round 2  - 10th  & 17th Oct',
+    'Round 5 : 21st Nov', 'Round 8: 9th Jan', 'Round 9: 16th Jan', 'Round 12: 6th & 13th Feb', 'Round 13: 20th & 27th Feb', 'Round 14: 6th Mar'];
+  const g = guessAvailColumns(head, c);
+  assert.deepEqual(g.slice(0, 5), ['', 'email', 'name', '', ''], 'Timestamp is not the name');
+  assert.deepEqual(g.slice(5), ['dates:2026-09-19,2026-09-26', 'dates:2026-10-10,2026-10-17', 'dates:2026-11-21', 'dates:2027-01-09',
+    'dates:2027-01-16', 'dates:2027-02-06,2027-02-13', 'dates:2027-02-20,2027-02-27', ''], 'each round is its own dates, not every date');
+  assert.deepEqual(datesForHeading('Round 13: 20th & 27th Feb', c), ['2027-02-20', '2027-02-27'], 'the 13 in "Round 13" is not 13 Feb');
+  const { rounds, single } = roundOptions(c, head);
+  assert.ok(!rounds.some(o => o.dates.length > 2), 'the entry holding every date is not offered');
+  assert.equal(rounds[0].label, 'Round 1');
+  assert.ok(single.every(o => o.dates.length === 1));
+
+  // A sheet saved with the old wrong choices comes in right.
+  const old = { timestamp: 'name', [answerKey(head[5])]: roundId(c.entries[0]) };
+  const g2 = guessAvailColumns(head, c, old);
+  assert.equal(g2[0], ''); assert.equal(g2[2], 'name'); assert.equal(g2[5], 'dates:2026-09-19,2026-09-26');
+
+  const rows = [head, ['2026-08-18', 'gerry@x.test', 'Gerry Smith', '0400', 'Regular', 'Day 2', 'Not Available', 'Yes', 'No', 'Yes', 'Day 1, Day 2', 'Day 1', 'Yes']];
+  const plan = planAvailability({ rows, choice: g, comp: 'senior', season: mixed, members, availability: [] });
+  assert.equal(plan.error, '');
+  assert.equal(plan.people[0].member.pid, 'p1');
+  assert.deepEqual(plan.people[0].days, {
+    'senior:2026-09-19': 'no', 'senior:2026-09-26': 'yes', 'senior:2026-10-10': 'no', 'senior:2026-10-17': 'no', 'senior:2026-11-21': 'yes',
+    'senior:2027-01-09': 'no', 'senior:2027-01-16': 'yes', 'senior:2027-02-06': 'yes', 'senior:2027-02-13': 'yes',
+    'senior:2027-02-20': 'yes', 'senior:2027-02-27': 'no' });
 });

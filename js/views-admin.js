@@ -14,7 +14,7 @@ const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.player
 import { membershipTypes, feeFor, money } from './views-org.js';
 import { membershipLink } from './views-member.js';
 const profileLink = (u, text) => h('a', { class: 'member-link', href: `/admin/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, text === undefined ? u.name : text);
-import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey, roundId, calendarFor, AVAIL_FIELDS, ANSWER_CHOICES } from './import-availability.js';
+import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey, calendarFor, choiceDates, roundOptions, AVAIL_FIELDS, ANSWER_CHOICES } from './import-availability.js';
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
@@ -857,15 +857,17 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
   const roundName = e => `${e.label ? e.label + ': ' : ''}${e.dates.map(fmtDay).join(' + ')}`;
 
   const drawMap = () => {
-    const entries = cal().entries;
+    const c = cal();
+    const { rounds, single } = roundOptions(c, head);
     const fieldSel = i => h('select', { class: 'in-sm', 'aria-label': `Field for ${head[i] || 'column ' + (i + 1)}`, onchange: e => { choice[i] = e.target.value; stale(); drawMap(); } },
       h('optgroup', { label: 'Who' }, AVAIL_FIELDS.map(([k, label]) => h('option', { value: k, selected: choice[i] === k }, label))),
-      h('optgroup', { label: `Answers for ${compLabel(comp())}` }, entries.map(e => h('option', { value: roundId(e), selected: choice[i] === roundId(e) }, roundName(e)))),
+      h('optgroup', { label: `Answers for ${compLabel(comp())}` }, rounds.map(o => h('option', { value: o.id, selected: choice[i] === o.id }, roundName(o)))),
+      single.length > 0 && h('optgroup', { label: 'One Date' }, single.map(o => h('option', { value: o.id, selected: choice[i] === o.id }, roundName(o)))),
       h('option', { value: '', selected: !choice[i] }, 'Not brought in'));
     const shown = head.map((hd, i) => i).filter(i => choice[i] || guesses[i]);
     const removed = head.map((hd, i) => i).filter(i => !choice[i] && head[i]);
     // The different answers in the round columns, each turned into what Third Umpire keeps.
-    const roundCols = head.map((hd, i) => i).filter(i => entries.some(e => roundId(e) === choice[i]));
+    const roundCols = head.map((hd, i) => i).filter(i => choiceDates(choice[i], c));
     const distinct = [...new Map(roundCols.flatMap(i => rows.slice(1).map(r => String(r[i] == null ? '' : r[i]).trim()))
       .filter(Boolean).map(v => [answerKey(v), v])).values()];
     let answerCard = null;
