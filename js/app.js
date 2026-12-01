@@ -135,7 +135,11 @@ async function landsOnAppointments() {
   if (yes) S.landing = true;
   return yes;
 }
-const appSignOut = async () => { if (!await ask('Sign out of Third Umpire?', { ok: 'Sign Out', danger: true })) return; clearOfflineData(); await S.store.signOut(); await loadUser(null); navigate('/'); };
+// Signing in or out starts the app afresh, as if it had been closed and opened again: nothing from the
+// previous person (pages, data in memory) carries over, and the launch screen loads everything for the new one.
+let restarting = false;
+function freshStart(to = location.pathname + location.search) { if (restarting) return; restarting = true; location.replace(to); }
+const appSignOut = async () => { if (!await ask('Sign out of Third Umpire?', { ok: 'Sign Out', danger: true })) return; clearOfflineData(); await S.store.signOut(); freshStart('/'); };
 const ROUTES = [
   // Where they land: My Appointments once they are an approved member somewhere and have submitted availability
   // at least once; until then My Availability (joining, waiting for approval, or their first availability to give).
@@ -178,7 +182,7 @@ function drawHeader() {
         const b = ev.currentTarget; b.disabled = true; b.textContent = 'Loading sample data…';
         try { const r = await seedDemo(S.store); toast(`Loaded sample umpires and made-up fixtures (${r.games} games)`, 'ok'); } finally { if (S.user) await loadUser(S.user); render(); }
       } }, 'Load sample data'), ' · ',
-      h('button', { class: 'link', type: 'button', onclick: async () => { if (await ask('Erase all demo data in this browser?', { ok: 'Erase', danger: true })) { localStorage.removeItem(ORG_KEY); S.store.demoReset(); navigate('/'); } } }, 'Reset')),
+      h('button', { class: 'link', type: 'button', onclick: async () => { if (await ask('Erase all demo data in this browser?', { ok: 'Erase', danger: true })) { localStorage.removeItem(ORG_KEY); S.store.demoReset(); freshStart('/'); } } }, 'Reset')),
     h('div', { class: 'bar' },
       // Installed app on a phone: a back arrow on inner pages, and the page title once it scrolls away (see app-shell.js).
       isAppMode() && S.user && !isTopPage(routePath(), S.isAdmin) && backButton(routePath(), go, S.isAdmin),
@@ -205,7 +209,7 @@ function drawHeader() {
               ...(S.isAdmin || !(S.officerIn || []).length ? [] : switchItems()),   // only officers switch; everyone else sees all their associations on My availability
               installMenuItem(),
               h('hr'),
-              h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { clearOfflineData(); await S.store.signOut(); await loadUser(null); navigate('/'); } }, 'Sign out'))));
+              h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { clearOfflineData(); await S.store.signOut(); freshStart('/'); } }, 'Sign out'))));
       })()),
     S.org && S.org.plan === 'suspended' && h('div', { class: 'demo-banner' }, 'This association has been set to read-only, so changes cannot be saved.'));
   header.classList.toggle('inner', !!S.user && !isTopPage(routePath(), S.isAdmin));
@@ -283,7 +287,7 @@ async function buildPage(path) {
 const PAGE_KEEP = /^\/(?:admin(?:\/(?:members|availability|past|member\/[^/]+|round\/[^/]+(?:\/(?:availability|report))?))?|my|appointments|profile|more)$/;
 const pages = new Map();
 async function render(quiet) {
-  if (!S.store) return;
+  if (!S.store || restarting) return;                  // the app is starting afresh: nothing more to draw here
   const bg = quiet === 'bg' || quiet === 'launch' || quiet === 'auto';   // built behind the scenes: nothing on screen is touched until it is ready
   if (!bg) typed = false;
   const id = bg ? renderId : ++renderId;
@@ -457,6 +461,7 @@ async function boot() {
       const { createSupabaseStore } = await import('./store-supabase.js');
       S.store = await createSupabaseStore(CONFIG.supabase);
     } else S.store = createDemoStore();
+    if (!S.store.playhq && typeof window.__tuTestPlayhq === 'function') S.store.playhq = window.__tuTestPlayhq;   // the browser tests' stand-in fixture service
     // Installed app: the logo stays up until everything is ready (see onAuth below).
     if (isAppMode()) startLaunch();
     S.store.onConflict = askConflict;
@@ -506,10 +511,14 @@ async function boot() {
       h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Try again'), ' ',
         h('button', { class: 'btn', type: 'button', onclick: async () => { clearOfflineData(); try { await S.store.signOut(); } catch { /* signed out locally anyway */ } location.replace('/'); } }, 'Sign out'))));
   }, 20000);
-  let loading = null;
+  let loading = null, authSeen = false, lastWho = null;
   S.store.onAuth(async user => {
     // The auth library re-announces the same person when the tab regains focus: reloading then would blank the association mid-draw.
     if (user && S.user && S.user.email === user.email && (S.org || S.isAdmin || S.umpire)) return;
+    // Someone signed in, or out, after the app had started: start afresh. (The same person announced again is not a change.)
+    const who = user ? user.email : null;
+    if (authSeen && who !== lastWho) { freshStart(user ? undefined : '/'); return; }
+    authSeen = true; lastWho = who;
     const mine = loading = (async () => { try { await loadUser(user); } catch (e) { console.error('loading the account failed', e); } })();
     await mine;
     if (mine !== loading) return;                     // a newer sign-in or sign-out has taken over

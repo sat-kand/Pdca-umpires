@@ -96,17 +96,19 @@ SHIM = """
 (() => {
   const base = 'https://grassrootsapiproxy.cricket.com.au';
   const get = async path => { const r = await fetch(base + path); if (!r.ok) throw new Error('Could not reach the fixture service. Try again in a minute.'); return r.json(); };
+  const playhq = async (action, p = {}) => {
+    if (action === 'seasons') return get('/seasons');
+    if (action === 'competitions') return get('/competition-seasons?seasonId=' + p.seasonId);
+    if (action === 'matches') return get('/scores/grades/' + p.gradeId + '/matches');
+    if (action === 'matchesMany') { const out = {}; for (const id of p.gradeIds) out[id] = await get('/scores/grades/' + id + '/matches'); return { grades: out }; }
+    throw new Error('Unknown request');
+  };
+  window.__tuTestPlayhq = playhq;                       // picked up by the app as it starts, before the first page
   const iv = setInterval(() => {
     const P = window.__pdca;
     if (!(P && P.S && P.S.store)) return;
     clearInterval(iv);
-    P.S.store.playhq = async (action, p = {}) => {
-      if (action === 'seasons') return get('/seasons');
-      if (action === 'competitions') return get('/competition-seasons?seasonId=' + p.seasonId);
-      if (action === 'matches') return get('/scores/grades/' + p.gradeId + '/matches');
-      if (action === 'matchesMany') { const out = {}; for (const id of p.gradeIds) out[id] = await get('/scores/grades/' + id + '/matches'); return { grades: out }; }
-      throw new Error('Unknown request');
-    };
+    P.S.store.playhq = playhq;
   }, 2);
 })();
 """
