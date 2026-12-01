@@ -30,12 +30,16 @@ export function setChildren(parent, ...kids) {
 
 export function toast(msg, kind = 'ok') {
   let box = document.getElementById('toasts');
-  if (!box) { box = h('div', { id: 'toasts', 'aria-live': 'polite', popover: 'manual' }); document.body.append(box); }
+  if (!box) { box = h('div', { id: 'toasts', 'aria-live': 'polite' }); document.body.append(box); }
   const t = h('div', { class: 'toast ' + kind }, msg);
   box.append(t);
   // In the top layer, so a message is never hidden behind an open window (like Add a Member); at the top of the screen then.
-  box.classList.toggle('over-modal', !!document.querySelector('dialog[open]'));
-  try { if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); } catch { /* an older browser: the fixed box is enough */ }
+  const overModal = !!document.querySelector('dialog[open]');
+  box.classList.toggle('over-modal', overModal);
+  if (overModal) {
+    // Only over an open window does it need the top layer; elsewhere a plain fixed box (Safari on iPhone stretched it to the full height).
+    try { if (!box.hasAttribute('popover')) box.setAttribute('popover', 'manual'); if (box.matches(':popover-open')) box.hidePopover(); box.showPopover(); } catch { /* an older browser: the fixed box is enough */ }
+  } else if (box.hasAttribute('popover')) { try { box.hidePopover(); } catch { /* not shown */ } box.removeAttribute('popover'); }
   setTimeout(() => { t.remove(); if (!box.children.length) try { box.hidePopover(); } catch { /* not shown */ } }, kind === 'err' ? 7000 : 3500);
 }
 

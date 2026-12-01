@@ -81,8 +81,12 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={"width": 390, "height": 844}, is_mobile=True, has_touch=True, device_scale_factor=2, user_agent=ios, service_workers="block")
     page = ctx.new_page()
     join(page, "robin2@demo.test")
-    check(page.wait_for_selector(".install-card .install-go", state="visible", timeout=4000) and page.locator(".install-card .install-go").inner_text() == "How to Install", "on iPhone the card offers How to Install")
+    check(page.wait_for_selector(".install-card .install-go", state="visible", timeout=4000) and page.locator(".install-card .install-go").inner_text() == "Install App", "on iPhone the card offers Install App too")
     page.click(".install-card .install-go")
+    page.wait_for_selector(".install-sheet", state="visible", timeout=4000)
+    check("Add Third Umpire App" in page.inner_text(".install-sheet"), "the steps are headed Add Third Umpire App")
+    check("viewport-fit=cover" in page.evaluate("document.querySelector('meta[name=viewport]').content"),
+          "the page fills the iPhone screen, so the green header goes under the status bar and the tab bar clears the home bar")
     check(page.locator(".install-sheet").is_visible() and "Add to Home Screen" in page.inner_text(".install-sheet"), "it shows the two steps: Share, then Add to Home Screen")
     page.screenshot(path="/tmp/mobile/pwa-ios-steps.png")
     page.click(".install-sheet button:has-text('Got it')")
@@ -183,6 +187,10 @@ with sync_playwright() as p:
     check(page.locator(".brand").count() == 1, "the logo is there")
     page.tap(".brand"); page.wait_for_timeout(300)
     check(page.evaluate("location.pathname") == "/admin/members", "tapping the logo in the app does not go to the home page")
+    # A message is a small box, never the full height of the screen (iPhone Safari stretched it).
+    page.evaluate("import('/js/ui.js').then(m => m.toast('Saved'))"); page.wait_for_selector("#toasts .toast")
+    box = page.locator("#toasts").bounding_box()
+    check(box and box["height"] < 120, f"a message is a small box at the bottom, not the full screen: {box}")
     # Pull to refresh: one spinner, from under the top bar, and the page refreshes in place (no reload).
     page.evaluate("window.__same = 1; window.scrollTo(0, 0)")
     page.evaluate("""() => { const t = (type, y) => { const tt = new Touch({ identifier: 1, target: document.body, clientX: 190, clientY: y });
