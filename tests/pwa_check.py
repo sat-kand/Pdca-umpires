@@ -158,6 +158,8 @@ with sync_playwright() as p:
     page.tap(".tile-round >> nth=0")
     check(page.locator(".board, .alloc-board").count() > 0, f"a round board from the Allocate tiles opens at once too ({first})")
     page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")       # tapped again: back to Allocate's home
+    check(page.locator(".nav-pending").count() == 0 and not page.evaluate("document.documentElement.classList.contains('working')"),
+          "back to Allocate from a board: shown at once, and nothing left looking busy")
     page.tap(".tabbar a[href='/admin/members']")
     page.wait_for_selector("table.members")
     check(page.locator(".tabbar .tab.on .tab-label").inner_text() == "Members" and page.locator(".app-back").count() == 0, "Members tab: highlighted, and no back arrow on a tab's own page")
@@ -281,10 +283,10 @@ with sync_playwright() as p:
     page.tap(".tabbar a[href='/appointments']")
     page.wait_for_timeout(350)
     marked = page.evaluate("document.querySelector(\".tabbar a[href='/appointments']\").classList.contains('nav-pending') || document.querySelector(\".tabbar a[href='/appointments']\").classList.contains('on')")
-    spinning = page.evaluate("document.documentElement.classList.contains('working') && getComputedStyle(document.getElementById('app-loading')).opacity !== '0' && document.querySelectorAll('#app-loading line').length === 12")
+    spinning = page.evaluate("getComputedStyle(document.querySelector('main').firstElementChild).opacity") == '1' and page.locator('#app-loading').count() == 0
     page.evaluate("window.__slow = false"); page.wait_for_timeout(1500)
     check(marked, "the tapped tab answers at once")
-    check(spinning or page.locator(".appts-page").count() > 0, f"something that takes a moment fades the screen and shows the native-style loading wheel (working: {spinning})")
+    check(spinning, "no loading fade or spinner: the screen stays as it is until the next page is ready")
     page.tap(".tabbar a[href='/profile']"); page.wait_for_selector(".app-account")
     page.evaluate("window.__before = 1")
     page.tap(".app-account button:has-text('Sign Out')"); page.wait_for_selector(".ask-sheet"); page.tap(".ask-ok")

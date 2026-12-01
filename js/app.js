@@ -290,6 +290,11 @@ const pages = new Map();
 // Something is loading: after a moment a small spinner shows in the app's top bar (and the page dims on the
 // website), and the tapped link or row stays marked, so a tap never goes unanswered.
 let working = 0;
+// The page is on screen: whatever else is still going on (a quiet refresh behind it), nothing looks busy.
+function shownNow() {
+  document.documentElement.classList.remove('working');
+  document.querySelectorAll('.nav-pending').forEach(e => e.classList.remove('nav-pending'));
+}
 async function busyWhile(fn) {
   working++;
   const t = setTimeout(() => { if (working) document.documentElement.classList.add('working'); }, 120);
@@ -336,7 +341,7 @@ async function renderPage(quiet) {
     // only time gone by → checked behind the scenes, and a Refresh offered if another person changed it.
     ownChange = kept.ver !== startVer;
     const wasFresh = main.dataset.path !== path;
-    setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path;
+    setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path; shownNow();
     if (wasFresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
     afterRender(main, header); restoreScroll(path);
@@ -399,6 +404,7 @@ async function renderPage(quiet) {
   }
   setChildren(main, view);
   main.dataset.path = path;
+  shownNow();
   if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
   if (isAppMode() && S.user && !(view instanceof Node && view.matches && view.matches('.notice.warn'))) rememberTab(routePath(), S.isAdmin);
   afterRender(main, header);
@@ -479,13 +485,6 @@ async function boot() {
     if (!S.store.playhq && typeof window.__tuTestPlayhq === 'function') S.store.playhq = window.__tuTestPlayhq;   // the browser tests' stand-in fixture service
     // Installed app: the logo stays up until everything is ready (see onAuth below).
     if (isAppMode()) startLaunch();
-    // The loading indicator of the installed app: a spoked wheel, like the phone's own (see .working in style.css).
-    if (!document.getElementById('app-loading')) {
-      const spokes = Array.from({ length: 12 }, (_, i) => `<line x1="17" y1="3" x2="17" y2="10" transform="rotate(${i * 30} 17 17)" stroke-opacity="${(0.15 + 0.85 * (i / 11)).toFixed(2)}"/>`).join('');
-      const el = document.createElement('div'); el.id = 'app-loading'; el.setAttribute('role', 'status'); el.setAttribute('aria-label', 'Loading');
-      el.innerHTML = `<svg viewBox="0 0 34 34" aria-hidden="true"><g stroke="currentColor" stroke-width="3" stroke-linecap="round">${spokes}</g></svg>`;
-      document.body.append(el);
-    }
     S.store.onConflict = askConflict;
     S.store.onMerged = showMerged;
     await S.store.init();
