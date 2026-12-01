@@ -239,11 +239,49 @@ function offerRefresh(path, view) {
 
 let typed = false;                                   // see busyHere in boot
 // Pages kept for coming back to: every page of the installed app except forms being filled in.
+// When the person last touched the screen or a key: a page they may be reading is not swapped under them.
+let lastTouch = 0, launchAt = Date.now();
+for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListener(ev, () => { lastTouch = Date.now(); }, { capture: true, passive: true });
+const touchedSince = t => lastTouch > t;
+
+// Every tab's first page is built quietly once the app is open, so tapping a tab shows it at once.
+const TAB_HOMES = isAdmin => isAdmin ? ['/admin', '/admin/availability', '/admin/members', '/more'] : ['/appointments', '/my', '/profile'];
+let warming = null;
+function prewarmTabs() {
+  if (warming || diskFirst || !isAppMode() || !S.user || !S.org || typeof S.store.dataVersion !== 'number') return;
+  const who = `${S.user.email}|${S.org.id}|`;
+  warming = (async () => {
+    for (const path of TAB_HOMES(S.isAdmin)) {
+      if (path === routePath() || pages.has(who + path) || !PAGE_KEEP.test(path)) continue;
+      await new Promise(r => (window.requestIdleCallback || setTimeout)(r, { timeout: 800 }));
+      if (!S.user || !S.org || `${S.user.email}|${S.org.id}|` !== who) break;     // signed out or switched meanwhile
+      const ver = S.store.dataVersion;
+      try {
+        let view = await buildPage(path);
+        if (view instanceof Node && !(view.matches && view.matches('.notice')) && S.store.dataVersion === ver && !pages.has(who + path)) {
+          if (!S.isAdmin && path === '/profile') view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut }));
+          pages.set(who + path, { view, at: Date.now(), ver });
+        }
+      } catch (e) { console.warn('could not get', path, 'ready', e); }
+    }
+    document.documentElement.dataset.warm = '1';
+  })().finally(() => { warming = null; });
+}
+// The page for a path, built without showing it (the tabs made ready in advance).
+async function buildPage(path) {
+  for (const [re, fn, adminOnly] of ROUTES) {
+    const m = re.exec(path);
+    if (!m) continue;
+    if (adminOnly && !S.isAdmin) return null;
+    return fn(...m.slice(1).map(x => (x == null ? x : decodeURIComponent(x))));
+  }
+  return null;
+}
 const PAGE_KEEP = /^\/(?:admin(?:\/(?:members|availability|past|member\/[^/]+|round\/[^/]+(?:\/(?:availability|report))?))?|my|appointments|profile|more)$/;
 const pages = new Map();
 async function render(quiet) {
   if (!S.store) return;
-  const bg = quiet === 'bg';                         // checking for changes behind the scenes: nothing on screen is touched
+  const bg = quiet === 'bg' || quiet === 'launch';   // checking for changes behind the scenes: nothing on screen is touched
   if (!bg) typed = false;
   const id = bg ? renderId : ++renderId;
   if (!bg) removeRefreshBar();
@@ -266,14 +304,17 @@ async function render(quiet) {
   const keepKey = isAppMode() && S.user && S.org && typeof S.store.dataVersion === 'number' && PAGE_KEEP.test(path) ? `${S.user.email}|${S.org.id}|${path}` : null;
   const startVer = S.store.dataVersion;
   const kept = keepKey && pages.get(keepKey);
-  let background = bg;
-  if (kept && !bg && Date.now() - kept.at < 10 * 60000 && kept.ver === startVer && quiet !== true) {
+  let background = bg, ownChange = false;
+  if (kept && !bg && quiet !== true) {
+    // Shown at once, however old. Then: something saved since (here) → rebuilt and swapped in quietly;
+    // only time gone by → checked behind the scenes, and a Refresh offered if another person changed it.
+    ownChange = kept.ver !== startVer;
     const wasFresh = main.dataset.path !== path;
     setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path;
     if (wasFresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
     afterRender(main, header); restoreScroll(path);
-    if (Date.now() - kept.at < 20000) return;           // just built: nothing to refresh
+    if (!ownChange && Date.now() - kept.at < 20000) return;           // just built: nothing to refresh
     background = true;
   }
   // The page on screen stays until the next one is ready (dimmed if that takes a moment); only an empty screen gets the ring.
@@ -316,7 +357,15 @@ async function render(quiet) {
     // The page on screen is never redrawn behind the person's back. If the data has really changed they are offered a
     // Refresh to tap when they are ready.
     const cur = main.firstElementChild;
-    if (view instanceof Node && !(view.matches && view.matches('.notice')) && main.dataset.path === path && cur && cur.outerHTML !== view.outerHTML) offerRefresh(path, view);
+    if (view instanceof Node && !(view.matches && view.matches('.notice')) && main.dataset.path === path && cur && cur.outerHTML !== view.outerHTML) {
+      // Their own save, or the app just opened and they have not touched it yet: brought up to date quietly in place.
+      // Otherwise someone else changed it while they were looking: offered, never forced.
+      const a = document.activeElement;
+      const quietly = (ownChange || (quiet === 'launch' && !touchedSince(launchAt))) && !typed && !document.querySelector('dialog[open], .ask-back')
+        && !(a && main.contains(a) && a.matches('input, textarea, select'));
+      if (quietly) { const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y); }
+      else offerRefresh(path, view);
+    }
     return;
   }
   setChildren(main, view);
@@ -325,6 +374,7 @@ async function render(quiet) {
   if (isAppMode() && S.user && !(view instanceof Node && view.matches && view.matches('.notice.warn'))) rememberTab(routePath(), S.isAdmin);
   afterRender(main, header);
   restoreScroll(path);
+  if (isAppMode()) setTimeout(prewarmTabs, 400);       // the other tabs, made ready while the person looks at this one
 }
 
 // Coming back to a page (Back, a back link, a menu link) returns to where it was left. Kept in memory
@@ -351,6 +401,7 @@ function restoreScroll(path) {
   setTimeout(again, 100);
 }
 
+let diskFirst = false;
 async function boot() {
   // index.html already shows the loading ring: leave it, so nothing changes until the first page is ready.
   try {
@@ -358,6 +409,8 @@ async function boot() {
       const { createSupabaseStore } = await import('./store-supabase.js');
       S.store = await createSupabaseStore(CONFIG.supabase);
     } else S.store = createDemoStore();
+    // The installed app opens on what was read last time (kept on the phone), then catches up from the network.
+    if (S.store.setDiskFirst && isAppMode() && navigator.serviceWorker && navigator.serviceWorker.controller) { diskFirst = true; S.store.setDiskFirst(true); }
     await S.store.init();
   } catch (e) {
     console.error(e);
@@ -401,7 +454,16 @@ async function boot() {
     await mine;
     if (mine !== loading) return;                     // a newer sign-in or sign-out has taken over
     started = true; clearTimeout(slow);
-    render();                                         // always draw a page, even if part of the account failed to load
+    await render();                                   // always draw a page, even if part of the account failed to load
+    if (S.store.setDiskFirst && diskFirst) {
+      // Drawn from the copy on the phone: now read it all again from the network and bring the page up to date.
+      diskFirst = false; S.store.setDiskFirst(false);
+      if (navigator.onLine && S.user) {
+        try { await loadUser(S.user); drawHeader(); } catch (e) { console.warn(e); }
+        await render('launch');
+      }
+      prewarmTabs();
+    }
   });
 }
 

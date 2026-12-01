@@ -145,7 +145,11 @@ with sync_playwright() as p:
     page.mouse.wheel(0, 500); page.wait_for_timeout(400)
     check(page.locator("#top .app-title").inner_text() == "Allocate" and float(page.locator("#top .app-title").evaluate("e => getComputedStyle(e).opacity")) > .9,
           "scrolling the big title away puts it in the top bar")
-    page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector("table.members")
+    page.wait_for_selector("html[data-warm]", state="attached", timeout=8000)
+    page.tap(".tabbar a[href='/admin/members']")
+    check(page.locator("table.members").count() == 1 and page.locator("main .loading").count() == 0,
+          "the other tabs are made ready while you look at the first: Members opens at once, on its first visit")
+    page.wait_for_selector("table.members")
     check(page.locator(".tabbar .tab.on .tab-label").inner_text() == "Members" and page.locator(".app-back").count() == 0, "Members tab: highlighted, and no back arrow on a tab's own page")
     page.tap("table.members tbody tr >> nth=0"); page.wait_for_selector(".member-profile")
     check(page.locator(".app-back").is_visible() and page.locator(".back-btn").is_hidden(), "a member's page has the back arrow (and not the website's Back button)")
@@ -234,7 +238,10 @@ with sync_playwright() as p:
     landed = page.locator(".tabbar .tab.on .tab-label").inner_text()
     check(utabs == ["Appointments", "Availability", "Profile"] and landed == ("Appointments" if answered else "Availability"),
           f"an umpire gets Appointments, Availability and Profile; lands on Appointments only once they have submitted availability ({utabs}, landed on {landed}, submitted: {answered})")
-    page.tap(".tabbar a[href='/my']"); page.wait_for_selector(".avail-card")
+    page.wait_for_selector("html[data-warm]", state="attached", timeout=8000)
+    page.tap(".tabbar a[href='/my']")
+    check(page.locator(".avail-card").count() > 0, "an umpire's Availability tab is ready before it is tapped")
+    page.wait_for_selector(".avail-card")
     check(page.locator(".tabbar .tab.on .tab-label").inner_text() == "Availability" and page.locator(".appt-game").count() == 0, "Availability is its own tab")
     page.screenshot(path="/tmp/mobile/app-umpire-availability.png")
     on = page.locator(".tabbar .tab.on")

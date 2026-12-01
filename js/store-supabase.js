@@ -23,7 +23,9 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   // A lock within this tab only is enough: it still stops two calls in this tab refreshing the session at once.
   let chain = Promise.resolve();
   const tabLock = (_name, _timeout, fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
-  const sb = createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock } });
+  const disk = makeDiskFetch();
+  const sb = createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
+    global: { fetch: disk.fetch } });
   let org = null;                                               // the association in use
   let me = '';
   const A = () => { if (!org) throw new Error('No association selected'); return org.id; };
@@ -337,6 +339,9 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return rows.map(rowToMembershipLine);
     },
   };
+  // Opening the installed app: reads come from the copy kept on the phone (what the service worker saved last time),
+  // so the first page is drawn at once; the app then reads everything again from the network.
+  store.setDiskFirst = on => { disk.on = !!on; if (!on && store.clearMemory) store.clearMemory(); };
   return withReadCache(store, () => me);
 }
 
@@ -351,7 +356,7 @@ export function withReadCache(store, who = () => '', ttl = 20000) {
   const fresh = v => v instanceof Map ? new Map([...v].map(([k, x]) => [k, fresh(x)])) : Array.isArray(v) ? v.map(x => (x && typeof x === 'object' && !Array.isArray(x) ? { ...x } : x)) : v && typeof v === 'object' ? { ...v } : v;
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || name === 'onAuth' || name === 'saveMembershipLink') continue;       // saveMembershipLink writes nothing here
+    if (typeof fn !== 'function' || ['onAuth', 'saveMembershipLink', 'setDiskFirst'].includes(name)) continue;       // saveMembershipLink writes nothing here
     if (CACHED.includes(name)) {
       store[name] = (...args) => {
         const key = `${who()}|${store.org ? store.org.id : ''}|${name}|${JSON.stringify(args)}`;
@@ -375,5 +380,30 @@ export function withReadCache(store, who = () => '', ttl = 20000) {
     }
   }
   store.refreshData = () => { cache.clear(); store.dataVersion++; };      // pull to refresh: read everything again
+  store.clearMemory = () => cache.clear();                                 // forget what was read, without counting as a change
   return store;
+}
+
+// A fetch that, while `on`, answers database reads from the copy the service worker saved last time (and still asks
+// the network, so that copy is brought up to date for next time). Writes, and reads with no saved copy, go to the
+// network as usual. A saved answer is only used when it is the same shape as the one asked for (one row or a list).
+export function makeDiskFetch({ cacheStore = (typeof caches !== 'undefined' ? caches : null), net = (...a) => fetch(...a), cacheName = 'tu-data-v1' } = {}) {
+  const d = { on: false };
+  d.fetch = async (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input.url;
+    const method = String(init.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
+    if (d.on && cacheStore && method === 'GET' && /\/rest\/v1\//.test(url)) {
+      try {
+        const hdrs = new Headers(init.headers || (typeof input === 'object' ? input.headers : undefined));
+        const wantOne = /vnd\.pgrst\.object/.test(hdrs.get('accept') || '');
+        const hit = await (await cacheStore.open(cacheName)).match(url, { ignoreVary: true });
+        if (hit && /vnd\.pgrst\.object/.test(hit.headers.get('content-type') || '') === wantOne) {
+          net(input, init).catch(() => {});                 // brings the saved copy up to date for next time
+          return hit;
+        }
+      } catch { /* no saved copy: ask the network */ }
+    }
+    return net(input, init);
+  };
+  return d;
 }
