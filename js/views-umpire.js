@@ -50,7 +50,12 @@ export function viewLogin(ctx) {
   // Step 2: the code from the email, typed in this same tab.
   const step2 = h('div', { class: 'code-step' });
   // While typing the code, Google is out of the way: the only button is the one that uses the code.
-  const googleBlock = h('div', { class: 'google-block' }, google ? [google, h('div', { class: 'or-line' }, h('span', {}, 'or sign in with your email'))] : null);
+  // Installed Android app: Google's own button replaces ours once it is ready, so signing in never leaves the app.
+  const googleSlot = h('div', { class: 'google-slot' });
+  const googleBlock = h('div', { class: 'google-block' }, google ? [google, googleSlot, h('div', { class: 'or-line' }, h('span', {}, 'or sign in with your email'))] : null);
+  if (google && store.inPageGoogle) {
+    store.inPageGoogle(googleSlot, e => setChildren(msg, h('p', { class: 'notice warn', role: 'alert' }, friendly(e)))).then(ok => { if (ok) google.hidden = true; });
+  }
   const showCode = () => {
     setChildren(msg);
     const code = h('input', { id: 'login-code', inputmode: 'numeric', autocomplete: 'one-time-code', pattern: '[0-9]*', maxlength: 10, required: true,

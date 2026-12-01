@@ -480,7 +480,7 @@ async function boot() {
   try {
     if (CONFIG.supabase && CONFIG.supabase.url) {
       const { createSupabaseStore } = await import('./store-supabase.js');
-      S.store = await createSupabaseStore(CONFIG.supabase);
+      S.store = await createSupabaseStore({ ...CONFIG.supabase, googleClientId: CONFIG.googleClientId });
     } else S.store = createDemoStore();
     if (!S.store.playhq && typeof window.__tuTestPlayhq === 'function') S.store.playhq = window.__tuTestPlayhq;   // the browser tests' stand-in fixture service
     // Installed app: the logo stays up until everything is ready (see onAuth below).

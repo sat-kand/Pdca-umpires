@@ -11,6 +11,7 @@ import {
   gameToItem, itemToGame, withdrawalToRow, rowToWithdrawal, rowToMembershipLine, rowToStanding,
 } from './supabase-map.js';
 import { newPid } from './logic.js';
+import { wantsInPageGoogle, mountGoogleButton } from './google-signin.js';
 
 const PAGE = 1000;                                              // PostgREST returns at most 1000 rows a call
 const fail = ({ error }) => { if (error) throw Object.assign(new Error(error.message), { code: error.code }); };
@@ -166,6 +167,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async signInPassword(email, password) {
       if (!/@thirdumpire\.test$/.test(email)) throw new Error('Password sign-in is only for the test accounts.');
       fail(await sb.auth.signInWithPassword({ email, password }));
+    },
+    // The installed Android app: Google's own button drawn into `slot`, signing in without leaving the app. False = not
+    // available here (another phone, the website, or it could not load): the usual Continue with Google button is used.
+    inPageGoogle(slot, onError) {
+      return wantsInPageGoogle(cfg) ? mountGoogleButton({ slot, clientId: cfg.googleClientId, signIn: a => sb.auth.signInWithIdToken(a), onError }) : Promise.resolve(false);
     },
     async signInGoogle() { fail(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + '/' } })); },
     async signOut() {
