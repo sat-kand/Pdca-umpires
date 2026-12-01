@@ -941,3 +941,4 @@ html.app body { box-sizing: border-box; min-height: calc(100vh + 1px); }
 #launch .launch-name { font-size: 1.4rem; font-weight: 700; letter-spacing: .01em; }
 #launch .launch-ring { width: 22px; height: 22px; border: 2.5px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: tu-spin .8s linear infinite; margin-top: 1.5rem; }
 @media (prefers-reduced-motion: reduce) { #launch .launch-ring { animation-duration: 2s; } }
+html.app #top .brand { pointer-events: none; -webkit-user-select: none; user-select: none; }      /* the name in the app's top bar is a title, not a button */

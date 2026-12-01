@@ -183,7 +183,7 @@ function drawHeader() {
       // Installed app on a phone: a back arrow on inner pages, and the page title once it scrolls away (see app-shell.js).
       isAppMode() && S.user && !isTopPage(routePath(), S.isAdmin) && backButton(routePath(), go, S.isAdmin),
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),
-      h('a', { class: 'brand', href: '/', onclick: e => { if (isAppMode()) { e.preventDefault(); scrollTo({ top: 0, behavior: 'smooth' }); } } }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName,
+      h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName,
         ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
       // Umpires: their appointments and their availability, two pages.
       !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'), link('/my', 'My Availability')),
@@ -301,6 +301,11 @@ async function render(quiet) {
     if (!own || own.u) { await chooseOrg(joinId); return; }       // an admin with no membership of their own still joins like anyone else
   }
   if (S.user && S.org && S.isAdmin && path === '/') { go('/admin'); return; }
+  // The page being left was on screen while anything was saved, so it already shows those saves: kept as current.
+  if (!bg && main.dataset.path && main.dataset.path !== path && S.user && S.org) {
+    const out = pages.get(`${S.user.email}|${S.org.id}|${main.dataset.path}`);
+    if (out && out.view === main.firstElementChild) out.ver = S.store.dataVersion;
+  }
   if (!bg) shownPath = null;
   // A member's page (and a person's own profile) is slow to build, so the last copy is shown at once when you come back
   // to it (another tab and back, say), then brought up to date behind the scenes. Nothing is kept once anything is saved.
@@ -370,7 +375,7 @@ async function render(quiet) {
       const quietly = (ownChange || quiet === 'auto' || (quiet === 'launch' && !touchedSince(launchAt))) && !typed && !document.querySelector('dialog[open], .ask-back')
         && !(a && main.contains(a) && a.matches('input, textarea, select'));
       if (quietly) { const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y); }
-      else offerRefresh(path, view);
+      // Busy on it (typing, a choice in focus): left alone; the fresh copy is kept for the next visit.
     }
     return;
   }
@@ -411,9 +416,8 @@ function restoreScroll(path) {
 async function umpireCatchUp() {
   if (S.store.clearMemory) S.store.clearMemory();
   const who = S.user && S.org ? `${S.user.email}|${S.org.id}|` : '';
-  for (const p of ['/appointments', '/my', '/']) pages.delete(who + p);
-  const path = routePath();
-  if (/^\/(appointments|my)?$/.test(path)) await render('auto');
+  pages.delete(who + '/appointments');
+  if (routePath() === '/appointments') await render('auto');
   prewarmTabs();
 }
 
@@ -476,20 +480,19 @@ async function boot() {
   // pull-outs made meanwhile are applied to the board without a manual refresh.
   // Only the pages that show live allocation data, and never over something half done: a chosen file, typed or
   // pasted text, a changed drop-down, an open dialog or an unsaved form would be lost.
-  const LIVE = /^\/admin(?:\/round\/[^/]+(?:\/[a-z-]+)?|\/availability)?\/?$/;
+
   // Something typed, pasted or chosen as a file since the page was drawn (drop-downs on the board save at once).
   main.addEventListener('input', e => { if (e.target.matches('textarea, input:not([type=checkbox]):not([type=radio]), input[type=file]')) typed = true; }, true);
   main.addEventListener('change', e => { if (e.target.matches('input[type=file]')) typed = true; }, true);
   const busyHere = () => typed || !!document.querySelector('dialog[open]');
-  // Website: the officer's live pages are redrawn on coming back, as before.
-  // Installed app: nothing is read again on its own (a save checks the latest first). The one exception: an umpire
-  // coming back after 15 minutes or more gets their Appointments and Availability brought up to date by themselves,
-  // so a new or changed appointment shows.
+  // Nothing is read again on its own, on the website or in the app (a save checks the latest first). The one
+  // exception: an umpire coming back to the app after 15 minutes or more gets My Appointments brought up to date by
+  // itself, so a new or changed appointment shows. (My Availability is theirs to change: never re-read.)
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { hiddenAt = Date.now(); return; }
     if (!S.user || !S.org || busyHere()) return;
-    if (!isAppMode()) { if (LIVE.test(routePath())) render(true); return; }
+    if (!isAppMode()) return;                          // the website too: nothing read again until something is saved
     if (!S.isAdmin && hiddenAt && Date.now() - hiddenAt >= 15 * 60000) umpireCatchUp();
   });
   try { await S.store.completeLink(async () => prompt('To finish signing in, please type the email address the link was sent to:')); }

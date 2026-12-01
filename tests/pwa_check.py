@@ -202,8 +202,8 @@ with sync_playwright() as p:
     page.wait_for_selector("table.members:has-text('Changed')", timeout=5000)
     check("Changed" in page.inner_text("table.members"), "Reload reads the database again and shows their change")
     check(page.locator(".brand").count() == 1, "the logo is there")
-    page.tap(".brand"); page.wait_for_timeout(300)
-    check(page.evaluate("location.pathname") == "/admin/members", "tapping the logo in the app does not go to the home page")
+    check(page.evaluate("document.querySelector('#top .brand').tagName") == "SPAN" and page.evaluate("getComputedStyle(document.querySelector('#top .brand')).pointerEvents") == "none", "the name in the app's top bar is not a link and does not react to a tap")
+
     check(page.evaluate("document.body.getBoundingClientRect().height > innerHeight"), "even a short page fills the screen, so the tab bar sits the same on every page")
     anim = page.evaluate("""() => { const m = document.querySelector('main'); m.classList.add('enter', 'busy'); const c = m.firstElementChild;
       const r = [getComputedStyle(c).animationName, getComputedStyle(c).opacity]; m.classList.remove('enter', 'busy'); return r; }""")
@@ -257,18 +257,14 @@ with sync_playwright() as p:
     page.wait_for_selector(".avail-card")
     check(page.locator(".tabbar .tab.on .tab-label").inner_text() == "Availability" and page.locator(".appt-game").count() == 0, "Availability is its own tab")
     page.screenshot(path="/tmp/mobile/app-umpire-availability.png")
-    # Back after 15 minutes or more: an umpire's Availability is brought up to date by itself.
-    before = page.inner_text("main")
-    page.evaluate("""() => { const k = 'pdca-umpires-demo-v2'; const d = JSON.parse(localStorage.getItem(k));
-      for (const o of Object.values(d.orgs)) for (const [id, a] of Object.entries(o.availability || {})) if (a.email === 'umpire1@demo.test') delete o.availability[id];
-      for (const o of Object.values(d.orgs)) { o.availability = o.availability || {}; o.availability['x-new'] = { seasonId: o.season && o.season.id, email: 'umpire1@demo.test', name: 'Umpire One', days: {} }; }
-      localStorage.setItem(k, JSON.stringify(d)); }""")
-    page.evaluate("() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }")
-    page.evaluate("() => { const real = Date.now; Date.now = () => real() + 16 * 60000; Object.defineProperty(document, 'hidden', { value: false, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }")
-    page.wait_for_timeout(1200)
-    after = page.inner_text("main")
-    check(after != before and page.locator(".refresh-bar").count() == 0, "an umpire back after 15 minutes: Availability updates by itself, with no Refresh to tap")
-    page.evaluate("() => { delete document.hidden; }")
+    # A save while My Availability is on screen (their own answers): leaving and coming back shows the same page, untouched.
+    page.evaluate("document.querySelector('main').firstElementChild.__mark = 1")
+    page.evaluate("() => { const k = 'pdca-umpires-demo-v2'; const d = JSON.parse(localStorage.getItem(k)); d.__saved = Date.now(); localStorage.setItem(k, JSON.stringify(d)); }")
+    page.evaluate("window.__pdca.S.store.dataVersion")
+    page.tap(".tabbar a[href='/profile']"); page.wait_for_selector(".app-account")
+    page.tap(".tabbar a[href='/my']"); page.wait_for_timeout(800)
+    check(page.evaluate("document.querySelector('main').firstElementChild.__mark") == 1 and page.locator(".refresh-bar").count() == 0,
+          "My Availability, after a save on it: coming back shows the same page, not read again, no Refresh bar")
     on = page.locator(".tabbar .tab.on")
     check(on.evaluate("e => getComputedStyle(e).backgroundColor") not in ("rgba(0, 0, 0, 0)", "transparent"), "the chosen tab is highlighted as a whole, icon and name")
     check(page.locator("#top .who").is_hidden(), "no account button in the top bar: Profile is a tab")
