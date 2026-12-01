@@ -187,6 +187,7 @@ with sync_playwright() as p:
     check(page.locator(".brand").count() == 1, "the logo is there")
     page.tap(".brand"); page.wait_for_timeout(300)
     check(page.evaluate("location.pathname") == "/admin/members", "tapping the logo in the app does not go to the home page")
+    check(page.evaluate("document.body.getBoundingClientRect().height > innerHeight"), "even a short page fills the screen, so the tab bar sits the same on every page")
     # A message is a small box, never the full height of the screen (iPhone Safari stretched it).
     page.evaluate("import('/js/ui.js').then(m => m.toast('Saved'))"); page.wait_for_selector("#toasts .toast")
     box = page.locator("#toasts").bounding_box()

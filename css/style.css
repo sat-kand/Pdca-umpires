@@ -927,3 +927,7 @@ details.value-map > summary::before { content: '▸'; color: var(--muted); }
 details.value-map[open] > summary::before { content: '▾'; }
 details.value-map[open] > summary { margin-bottom: .5rem; }
 .import-add { display: block; margin: .5rem 0; }
+
+/* iPhone, installed: on a page shorter than the screen, Safari puts the bottom bar higher, leaving a gap under it.
+   Every page is at least the full screen (a touch more), so short pages sit like long ones. */
+html.app body { box-sizing: border-box; min-height: calc(100vh + 1px); }
