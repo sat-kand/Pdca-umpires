@@ -33,3 +33,37 @@ test('a normal sign-out still just works', async () => {
   const store = await createSupabaseStore({ url: 'https://abcdefgh.supabase.co', anonKey: 'k' }, { createClient: fake(async () => { m.delete(KEY); return { error: null }; }) });
   await store.signOut(); assert.equal(m.has(KEY), false);
 });
+
+import { makeTimedFetch } from '../js/store-supabase.js';
+import { isNetworkError } from '../js/ui.js';
+const fast = { firstMs: 40, retryMs: 120, writeMs: 150, authMs: 60 };
+const hang = (_i, o) => new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(Object.assign(new Error('aborted'), { name: 'AbortError' }))));
+
+test('a read that gets no answer is tried once more, and the second try can succeed', async () => {
+  let n = 0;
+  const f = makeTimedFetch(async (i, o) => (++n === 1 ? hang(i, o) : 'ok'), fast);
+  assert.equal(await f('https://x.supabase.co/rest/v1/members'), 'ok');
+  assert.equal(n, 2);
+});
+
+test('a read that never answers fails with a message the app can show', async () => {
+  const f = makeTimedFetch(hang, fast);
+  await assert.rejects(f('https://x.supabase.co/rest/v1/members'), e => isNetworkError(e) && e.name === 'TimeoutError');
+});
+
+test('a save or a sign-in request is not repeated', async () => {
+  let n = 0;
+  const f = makeTimedFetch((i, o) => { n++; return hang(i, o); }, fast);
+  await assert.rejects(f('https://x.supabase.co/rest/v1/games', { method: 'POST' }), isNetworkError);
+  await assert.rejects(f('https://x.supabase.co/auth/v1/token?grant_type=refresh_token', { method: 'POST' }), isNetworkError);
+  assert.equal(n, 2);
+});
+
+test('a quick answer comes straight through, and a caller that cancels is not retried', async () => {
+  const f = makeTimedFetch(async () => 'fast', fast);
+  assert.equal(await f('https://x.supabase.co/rest/v1/members'), 'fast');
+  let n = 0; const ctl = new AbortController();
+  const g = makeTimedFetch((i, o) => { n++; return hang(i, o); }, fast);
+  const p = g('https://x.supabase.co/rest/v1/members', { signal: ctl.signal }); ctl.abort();
+  await assert.rejects(p); assert.equal(n, 1);
+});

@@ -1,6 +1,9 @@
 // Tiny DOM helpers. Everything is built with textContent, never innerHTML,
 // so team names or notes can never inject markup.
 
+// An error from not reaching the server (a request that got no answer, a dropped connection), as opposed to a real fault.
+export const isNetworkError = e => /did not answer|failed to fetch|load failed|networkerror|network request failed|fetch failed|aborterror|timeouterror/i.test(String((e && e.message) || e || ''));
+
 export function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
   let deferredValue;

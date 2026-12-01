@@ -3,7 +3,7 @@ import { applyOrg } from './org-setup.js';
 import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, rememberTab, viewMore, accountList } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
-import { h, setChildren, spinner, toast, navigate, routePath, ask } from './ui.js';
+import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkError } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
@@ -374,7 +374,9 @@ async function renderPage(quiet) {
     }
   }); } catch (e) {
     console.error(e);
-    view = h('div', { class: 'notice err' }, h('strong', {}, 'Something went wrong. '), e.message || String(e),
+    view = isNetworkError(e)
+      ? h('div', { class: 'notice err' }, h('strong', {}, 'Could not reach the server. '), 'Check your connection, then try again. ', h('button', { class: 'btn', type: 'button', onclick: () => render() }, 'Try again'))
+      : h('div', { class: 'notice err' }, h('strong', {}, 'Something went wrong. '), e.message || String(e),
       /permission|insufficient/i.test(String(e.message)) ? h('p', {}, 'This usually means this email is not allowed to see this page, or the database permissions have not been set up.') : null);
   }
   if (id !== renderId) return; // a newer navigation superseded this one

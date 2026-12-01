@@ -242,7 +242,7 @@ with sync_playwright() as p:
       class D extends R { constructor(...a) { a.length ? super(...a) : super(R.now() + off); } static now() { return R.now() + off; } }
       window.Date = D; })();''')
     page = ctx.new_page()
-    page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" and "ERR_" not in m.text and "Failed to fetch" not in m.text else None)
+    page.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" and "ERR_" not in m.text and "Failed to fetch" not in m.text and "The server did not answer in time" not in m.text else None)
     page.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
     page.on("dialog", lambda d: d.accept())
     page.route("https://grassrootsapiproxy.cricket.com.au/**", fulfill_api)
@@ -2623,6 +2623,21 @@ with sync_playwright() as p:
     page.click("button:has-text('Use a different email')")
     check(page.locator("#login-email").count() == 1 and page.locator("#login-code").count() == 0, "Use a different email goes back to the address")
     page.evaluate("() => localStorage.removeItem('demo-codes')")
+
+    print("\nA server that does not answer (a phone just woken from sleep)")
+    sign_in(page, "admin@demo.test", open_form=False)
+    page.evaluate("""() => {
+      const st = window.__pdca.S.store; window.__real = st.listUmpires; window.__fail = true;
+      st.listUmpires = async (...a) => { if (window.__fail) throw Object.assign(new Error('The server did not answer in time'), { name: 'TimeoutError' }); return window.__real.apply(st, a); };
+      window.__pdca.go('/admin/members');
+    }""")
+    page.wait_for_selector("main .notice.err")
+    check("Could not reach the server" in page.inner_text("main .notice.err") and page.locator("main .notice.err button:has-text('Try again')").count() == 1,
+          "a page that cannot load says so and offers Try again, not a spinner for ever")
+    page.evaluate("() => { window.__fail = false; }")
+    page.click("main .notice.err button:has-text('Try again')")
+    page.wait_for_selector("main .notice.err", state="detached")
+    check(page.locator("main .loading").count() == 0, "Try again loads the page once the server answers")
 
     browser.close()
 

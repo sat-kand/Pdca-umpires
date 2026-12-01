@@ -25,7 +25,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   // A lock within this tab only is enough: it still stops two calls in this tab refreshing the session at once.
   let chain = Promise.resolve();
   const tabLock = (_name, _timeout, fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
-  const disk = makeDiskFetch();
+  const disk = makeDiskFetch({ net: makeTimedFetch() });
   const sb = createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
     global: { fetch: disk.fetch } });
   let org = null;                                               // the association in use
@@ -575,6 +575,31 @@ export function makeDiskFetch({ cacheStore = (typeof caches !== 'undefined' ? ca
     return net(input, init);
   };
   return d;
+}
+
+// A phone that has been asleep keeps connections that no longer work: a request on one waits for ever, and the page waits
+// with it. So every request has a time limit. A read that gets no answer is tried once more on a fresh connection; a save
+// or a sign-in request is not repeated (it may have got through), it just fails with a message the app can show.
+export function makeTimedFetch(base = (...a) => fetch(...a), { firstMs = 10000, retryMs = 25000, writeMs = 60000, authMs = 10000 } = {}) {
+  const once = (input, init, ms) => new Promise((resolve, reject) => {
+    const ctl = new AbortController();
+    const caller = init && init.signal;
+    let timedOut = false;
+    const onCaller = () => ctl.abort();
+    const done = () => { clearTimeout(timer); if (caller) caller.removeEventListener('abort', onCaller); };
+    const timer = setTimeout(() => { timedOut = true; ctl.abort(); }, ms);
+    if (caller) { if (caller.aborted) ctl.abort(); else caller.addEventListener('abort', onCaller, { once: true }); }
+    base(input, { ...init, signal: ctl.signal }).then(
+      r => { done(); resolve(r); },
+      e => { done(); reject(timedOut ? Object.assign(new Error('The server did not answer in time'), { name: 'TimeoutError' }) : e); });
+  });
+  return (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input.url;
+    const method = String(init.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
+    if (/\/auth\/v1\//.test(url)) return once(input, init, authMs);
+    if (method !== 'GET' && method !== 'HEAD') return once(input, init, writeMs);
+    return once(input, init, firstMs).catch(e => { if (init.signal && init.signal.aborted) throw e; return once(input, init, retryMs); });
+  };
 }
 
 // One line for each thing both changed, in words.
