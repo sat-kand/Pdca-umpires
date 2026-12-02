@@ -285,12 +285,34 @@ export async function viewBoard(ctx, rid) {
     g.puGame = false;
     await store.saveGame(rid, g);
   }
+  // Picking umpires is kept on this device until the officer presses Save Draft or Publish: nothing goes to the cloud (and nothing is
+  // checked against other people's changes) before then. What is kept is only the board's own fields of each game, plus the game as it
+  // was first read, so that Save Draft can tell what someone else changed in the meantime.
+  const DRAFT_KEY = 'tu-draft-v1|' + rid;
+  const drafts = (() => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d && d.games && d.bases) return d; } catch { /* none */ } return { games: {}, bases: {} }; })();
+  const persistDraft = () => { try { if (Object.keys(drafts.games).length) localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts)); else localStorage.removeItem(DRAFT_KEY); } catch { /* storage full or blocked: the changes still stand on this screen */ } };
+  const mineOf = g => ({ alloc: structuredClone(g.alloc || {}), slots: g.slots, changeNote: g.changeNote || '' });
+  const unsaved = () => Object.keys(drafts.games).length;
+  // The saved games with this device's unsaved changes laid over them.
+  const overlay = list => {
+    for (const id of Object.keys(drafts.games)) {
+      const g = list.find(x => x.id === id);
+      if (!g) { delete drafts.games[id]; delete drafts.bases[id]; continue; }                // the game is gone: nothing to keep
+      Object.assign(g, structuredClone(drafts.games[id]));
+      if (store.setGameBase) store.setGameBase(rid, drafts.bases[id]);                     // changes by others are told apart from this copy
+    }
+    persistDraft();
+    return list;
+  };
+  overlay(games);
+  const hadDrafts = unsaved() > 0;
   const otherStats = rounds.filter(r => r.id !== rid && r.season && round.season && r.season.id === round.season.id).map(r => r.stats);
   const wrap = h('div');
 
   // Every change to the allocation is stamped, so the board can say whether what umpires can see is current.
   const applyStats = () => { const patch = { ...summarise(B.games), changedAt: new Date().toISOString() }; Object.assign(B.round, patch); return patch; };
   const persistStats = async () => { const patch = applyStats(); await store.saveRound({ id: rid, ...patch }); };
+  if (hadDrafts) applyStats();                   // unsaved changes already count towards "changed since published"
   // Only the grades the officer picked are listed; the rest of the competition stays out of the way.
   const visible = () => B.games.filter(isPicked);
   // Redrawing keeps the screen where it was: whatever the officer was working on (the box they just used, else the first one in
@@ -317,31 +339,47 @@ export async function viewBoard(ctx, rid) {
     const had = new Set(((g.alloc || {})[date] || []).filter(Boolean).map(a => a.p));     // someone new on that day
     return (arr || []).some(a => a && !had.has(a.p));
   });
+  // A change is made here at once and kept on this device; the cloud hears about it at Save Draft or Publish.
+  function touch(g, before) {
+    if (!drafts.bases[g.id]) drafts.bases[g.id] = before;
+    drafts.games[g.id] = mineOf(g);
+    persistDraft();
+  }
   async function writeGame(g, patch) {
     if (patch.alloc && DROPOUT.test(g.changeNote || '') && newPeople(g, patch.alloc)) patch = { ...patch, changeNote: '' };
-    const next = { ...g, ...patch };
-    const res = await store.saveGame(rid, next);
-    Object.assign(g, patch, res && res.theirs ? res.merged : {});        // someone else's change to this game comes in too
-    await persistStats();
+    const before = structuredClone(g);
+    Object.assign(g, patch);
+    touch(g, before);
+    applyStats();
   }
-
-  // Picking an umpire changes the screen at once (the orange box turns white straight away) and saves in the background.
-  // Saves for one game go one after another, so quick picks can't overtake each other; if a save fails, the change is
-  // taken back and the error is shown. Returns the promise for the save, after the screen has already changed.
-  const saveQueue = new WeakMap();
   function writeGameFast(g, patch) {
     if (patch.alloc && DROPOUT.test(g.changeNote || '') && newPeople(g, patch.alloc)) patch = { ...patch, changeNote: '' };
-    const prev = Object.fromEntries(Object.keys(patch).map(k => [k, g[k]]));
+    const before = structuredClone(g);
     Object.assign(g, patch);
+    touch(g, before);
     applyStats();                                  // the counts and the "changed since published" note follow at once too
     draw();
-    const save = (saveQueue.get(g) || Promise.resolve()).catch(() => {}).then(async () => {
-      const res = await store.saveGame(rid, { ...g });
-      if (res && res.theirs) { Object.assign(g, res.merged); applyStats(); draw(); }     // someone else's change to this game, shown with mine
-      await persistStats();
-    });
-    saveQueue.set(g, save);
-    return save.catch(e => { Object.assign(g, prev); throw e; });
+    return Promise.resolve();
+  }
+  // Save Draft: send this device's changes to the cloud, checking each game against what others have saved since it was read.
+  // Only a field both people changed asks anything. Returns how many games were saved.
+  async function saveDraft() {
+    let n = 0;
+    for (const id of Object.keys(drafts.games)) {
+      const g = B.games.find(x => x.id === id);
+      if (!g) { delete drafts.games[id]; delete drafts.bases[id]; persistDraft(); continue; }
+      let res;
+      try { res = await store.saveGame(rid, { ...g }); }
+      catch (e) {
+        if (e && e.reload) { delete drafts.games[id]; delete drafts.bases[id]; persistDraft(); }     // they chose the other person's version
+        throw e;
+      }
+      if (res && res.theirs) Object.assign(g, res.merged);
+      delete drafts.games[id]; delete drafts.bases[id]; persistDraft();
+      n++;
+    }
+    if (n) await persistStats();
+    return n;
   }
 
   async function setAlloc(g, date, i, entry) {
@@ -418,17 +456,14 @@ export async function viewBoard(ctx, rid) {
         // Putting a player umpire back in the game they chose marks them as the player umpire again.
         const put = (dt) => { const arr = (alloc[dt] ||= []); while (arr.length <= i) arr.push(null); arr[i] = claimOf(u.pid, dt, compKeyOf(g)) === g.id ? { p: u.pid, n: u.name, pu: true } : { p: u.pid, n: u.name }; };
         put(date);
-        let extra = 0;
         const cleanPick = !assignmentWarnings({ game: g, date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy: busyMap, claimOf }).length;
         if (cleanPick && g.days.length > 1 && date === g.days[0].date) {
           for (const d of g.days.slice(1)) {
             if (allocFor(g, d.date)[i]) continue;
-            if (!assignmentWarnings({ game: g, date: d.date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy: busyMap, claimOf }).length) { put(d.date); extra++; }
+            if (!assignmentWarnings({ game: g, date: d.date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy: busyMap, claimOf }).length) { put(d.date); }
           }
         }
-        const saving = writeGameFast(g, { alloc });
-        if (extra) toast(`${u.name} also set for ${extra === 1 ? 'Day 2' : 'the other days'} (change it below if needed)`, 'ok');
-        await saving;
+        await writeGameFast(g, { alloc });
       }) },
     h('option', { value: '' }, '— unallocated —'),
     GROUPS.map(([k, name]) => {
@@ -493,7 +528,7 @@ export async function viewBoard(ctx, rid) {
   async function doUpdateFixtures() {
     const res = await refreshRound(store, B.round, B.settings);
     if (!res) { toast('This sample round has no live fixture source.', 'warn'); return; }
-    B.games = res.all;
+    B.games = overlay(res.all);
     const fresh = await store.getRound(rid);
     Object.assign(B.round, fresh);
     draw();
@@ -510,10 +545,11 @@ export async function viewBoard(ctx, rid) {
     // Publishing is a button, not a tick box, so the state is always readable:
     // never published → Publish; published and current → Published <when>; changed since → Re-publish.
     const pub = publishState(B.round);
-    const publishBtn = h('button', { class: 'btn ' + (pub.key === 'live' ? '' : 'primary'), type: 'button', title: pub.label },
+    const publishBtn = h('button', { class: 'btn pub-main ' + (pub.key === 'live' ? '' : 'primary'), type: 'button', title: pub.label },
       pub.key === 'stale' ? 'Re-publish' : pub.key === 'live' ? pub.label : 'Publish');
     publishBtn.disabled = pub.key === 'live';
     publishBtn.onclick = guard(async () => {
+      await saveDraft();                         // this device's changes are checked against others' and saved first
       // Umpires see this copy until the next publish; the officer can keep working on the board meanwhile.
       const patch = { published: true, publishedAt: new Date().toISOString(), publishedAlloc: publishedSnapshot(B.games) };
       Object.assign(B.round, patch);
@@ -521,6 +557,20 @@ export async function viewBoard(ctx, rid) {
       const left = st.needed - st.filled;
       toast((pub.key === 'stale' ? 'Re-published: umpires can see the changes' : 'Published: umpires can see their allocations')
         + (left > 0 ? ` (${left} place${left === 1 ? '' : 's'} still empty)` : ''), 'ok');
+      draw();
+    });
+    const draftBtn = h('button', { class: 'btn', type: 'button', disabled: !unsaved(), title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, 'Save Draft');
+    draftBtn.onclick = busy(draftBtn, guard(async () => {
+      const n = await saveDraft();
+      toast(n ? 'Draft saved: other admins can see it. Umpires will not until you publish.' : 'Nothing to save', 'ok');
+      draw();
+    }));
+    const discardBtn = h('button', { class: 'link', type: 'button' }, 'Discard Changes');
+    discardBtn.onclick = guard(async () => {
+      if (!await ask('Throw away the changes made on this device since the last Save Draft?', { ok: 'Discard', danger: true })) return;
+      drafts.games = {}; drafts.bases = {}; persistDraft();
+      if (store.refreshData) store.refreshData();
+      B.games = await store.listGames(rid); B.round = await store.getRound(rid);
       draw();
     });
     const unpublishBtn = h('button', { class: 'link', type: 'button' }, 'Unpublish');
@@ -541,7 +591,7 @@ export async function viewBoard(ctx, rid) {
       return h('label', { class: 'toggle' }, cb, h('span', {}, h('strong', {}, label), h('small', { class: 'muted' }, hint)));
     };
 
-    const gradesBtn = h('button', { class: 'btn', type: 'button', onclick: () => openGradesModal({ store, round: B.round, chosenGames, onDone: async () => { B.games = await store.listGames(rid); B.settings = await store.getSettings(); B.round = await store.getRound(rid); draw(); } }) }, 'Select grades');
+    const gradesBtn = h('button', { class: 'btn', type: 'button', onclick: () => openGradesModal({ store, round: B.round, chosenGames, onDone: async () => { B.games = overlay(await store.listGames(rid)); B.settings = await store.getSettings(); B.round = await store.getRound(rid); draw(); } }) }, 'Select grades');
 
     const autoBtn = h('button', { class: 'btn', type: 'button' }, '✨ Suggest allocations');
     autoBtn.onclick = busy(autoBtn, guard(async () => {
@@ -561,30 +611,34 @@ export async function viewBoard(ctx, rid) {
       const ids = new Set(changes.map(c => c.gameId));
       const updated = [];
       for (const g of B.games) if (ids.has(g.id)) {
+        const before = structuredClone(g);
         const alloc = applyChanges(g, changes);
         if (DROPOUT.test(g.changeNote || '') && newPeople(g, alloc)) g.changeNote = '';
-        g.alloc = alloc; updated.push(g);
+        g.alloc = alloc; updated.push(g); touch(g, before);
       }
-      await store.saveGames(rid, updated);
-      await persistStats(); draw();
+      applyStats(); draw();
       toast(`Filled ${changes.length} slot(s). Please review before publishing.`);
     }));
     const updBtn = h('button', { class: 'btn', type: 'button' }, '↻ Update fixtures');
     updBtn.onclick = busy(updBtn, guard(doUpdateFixtures));
     const clearBtn = h('button', { class: 'btn danger', type: 'button' }, 'Clear all');
     clearBtn.onclick = guard(async () => {
-      const all = B.games.map(g => ({ ...g, alloc: {} }));
-      await store.saveGames(rid, all); all.forEach((x, i) => { B.games[i].alloc = {}; });
-      await persistStats(); draw();
+      for (const g of B.games) {
+        if (!Object.keys(g.alloc || {}).length) continue;
+        const before = structuredClone(g);
+        g.alloc = {}; touch(g, before);
+      }
+      applyStats(); draw();
     });
     return [
       h('div', { class: 'row-between' }, h('h1', {}, roundHeading(B.round)), h('span', { class: 'muted' }, fmtRange(B.round.dates))),
       tabs(rid, ''),
       h('div', { class: 'card toolbar' },
         h('div', { class: 'actions' }, gradesBtn, autoBtn, updBtn, clearBtn),
-        h('div', { class: 'publish' }, publishBtn, B.round.published && unpublishBtn)),
+        h('div', { class: 'publish' }, draftBtn, publishBtn, B.round.published && unpublishBtn, unsaved() > 0 && discardBtn)),
       h('div', { class: 'summary' },
         h('span', { class: 'chip ' + (st.needed && st.filled === st.needed ? 'ok' : 'warn') }, `${st.filled} of ${st.needed} slots filled`),
+        unsaved() > 0 && h('span', { class: 'chip warn', title: 'Kept on this device until you press Save Draft or Publish' }, `${unsaved()} game${unsaved() === 1 ? '' : 's'} not saved yet`),
         h('span', { class: 'chip ' + (warnings.length ? 'warn' : 'ok') }, warnings.length ? `${warnings.length} warning${warnings.length > 1 ? 's' : ''}` : 'No warnings'),
         noReply().length > 0 && h('span', { class: 'chip' }, `${noReply().length} umpires haven't replied`)),
       warnings.length > 0 && h('details', { class: 'card', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } }, h('summary', {}, 'Show Warnings'),

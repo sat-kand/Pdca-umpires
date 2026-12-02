@@ -560,6 +560,8 @@ export function withReadCache(store, who = () => '') {
   store.clearMemory = () => cache.clear();
   // While a check for other people's changes runs, reads go to the network (and refresh the memory).
   store.fromNetwork = async fn => { netFirst++; try { return await fn(); } finally { netFirst--; } };
+  // The copy of a game that changes by others are told apart from (a draft kept on this device remembers the one it started from).
+  store.setGameBase = (rid, g) => { if (g && g.id != null) keep(bkey('g', rid, g.id), g); };
   store.forgetBases = () => bases.clear();                                 // forget what was read, without counting as a change
   return store;
 }

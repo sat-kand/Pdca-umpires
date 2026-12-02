@@ -208,3 +208,28 @@ test('after Clear All (many games saved at once), assigning one game is not call
   await s.saveGame('r', { ...g1, alloc: { '2026-12-05': [{ p: 8, n: 'Bo Lee' }] } });  // then assigning someone
   assert.equal(asked, 0, 'no false "someone else emptied it" question');
 });
+
+test('a draft kept on the device is checked against what others saved since it was first read, and only where both changed', async () => {
+  const slot = '2026-12-05';
+  const db = { games: [{ id: 'g1', grade: 'A1', alloc: { [slot]: [{ p: 7, n: 'Ava Stone' }, null] } }] };
+  const s = withReadCache({
+    async listGames() { return structuredClone(db.games); },
+    async saveGame(rid, g) { db.games = [structuredClone(g)]; },
+  });
+  const base = structuredClone(db.games[0]);
+  // Someone else empties slot 1 and fills slot 2 while this device's draft is kept.
+  db.games[0].alloc[slot] = [null, { p: 9, n: 'Cy Moon' }];
+  await s.listGames('r');
+  s.setGameBase('r', base);
+  let lines = []; s.onConflict = async x => { lines = x.lines; return true; };
+  // Draft: slot 1 gets someone new (both changed it) and slot 2 is not touched.
+  await s.saveGame('r', { ...db.games[0], alloc: { [slot]: [{ p: 8, n: 'Bo Lee' }, { p: 9, n: 'Cy Moon' }] } });
+  assert.equal(lines.length, 1, lines.join(' | '));
+  assert.match(lines[0], /umpire 1/);
+  // A draft that touches only a field nobody else changed asks nothing.
+  const base2 = structuredClone(db.games[0]); db.games[0].grade = 'A1 Reserve';
+  await s.listGames('r'); s.setGameBase('r', base2);
+  let asked = 0; s.onConflict = async () => { asked++; return true; };
+  await s.saveGame('r', { ...base2, alloc: { [slot]: [{ p: 8, n: 'Bo Lee' }, { p: 10, n: 'Di Ray' }] } });
+  assert.equal(asked, 0);
+});
