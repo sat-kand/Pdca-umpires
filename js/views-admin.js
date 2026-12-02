@@ -518,7 +518,7 @@ export async function viewBoard(ctx, rid) {
 
   function gameRow(g, busyMap, loads) {
     const n = slotCount(g);
-    return h('tr', { class: (g.removed ? 'removed ' : '') + (gradeShort(g.grade).length > 5 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
+    return h('tr', { class: (g.removed ? 'removed ' : '') + (gradeShort(g.grade).length > 3 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
       h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
       h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
         (g.changeNote || seenNotes.get(g.id)) && h('div', { class: 'change' }, '✎ ', g.changeNote || seenNotes.get(g.id), ' ',
@@ -585,7 +585,7 @@ export async function viewBoard(ctx, rid) {
         + (left > 0 ? ` (${left} place${left === 1 ? '' : 's'} still empty)` : ''), 'ok');
       draw();
     }));
-    const draftBtn = h('button', { class: 'btn', type: 'button', disabled: !unsaved(), title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, 'Save Draft');
+    const draftBtn = h('button', { class: 'btn pub-main primary', type: 'button', title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, 'Save Draft');
     draftBtn.onclick = busy(draftBtn, guard(async () => {
       const n = await saveDraft();
       await reloadFromCloud();
@@ -632,7 +632,9 @@ export async function viewBoard(ctx, rid) {
       tabs(rid, ''),
       h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
-        h('div', { class: 'publish' }, draftBtn, publishBtn, B.round.published && unpublishBtn),
+        // Two steps, one button at a time: with changes only on this device it is Save Draft (other admins can then see them);
+        // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
+        h('div', { class: 'publish' }, unsaved() ? draftBtn : publishBtn, B.round.published && unpublishBtn),
         h('div', { class: 'summary fill' + (st.needed && st.filled === st.needed ? ' done' : '') },
           h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${pct}%` })),
           h('span', {}, h('strong', {}, String(st.filled)), ` of ${st.needed} slots filled`))),
