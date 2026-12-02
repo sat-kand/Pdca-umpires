@@ -180,7 +180,6 @@ dialog.modal h2 { margin: 0 0 .25rem; }
 .season-grid .sub { display: block; font-weight: 400; color: var(--muted); font-size: .7rem; }
 .season-grid .datebtn { background: none; border: 0; font: inherit; font-weight: 700; cursor: pointer; padding: .15rem .45rem; border-radius: 8px; color: inherit; }
 .season-grid .datebtn:hover, .season-grid th.on .datebtn { background: var(--green-l); }
-.season-grid tr.counts td { font-weight: 600; color: var(--muted); background: #f6f8f6; font-size: .85rem; }
 .season-grid td.av { padding: 2px; background: none; }
 .season-grid .avbtn { position: relative; width: 2.3rem; height: 2rem; border: 0; border-radius: 6px; font: inherit; font-weight: 700; cursor: pointer; background: #f1f3f1; color: inherit; }
 .season-grid td.av.ok .avbtn { background: var(--green-l); color: var(--green); }
@@ -663,6 +662,12 @@ table.members tr.m-row:hover td { background: #f4f8f5; }
 table.members a.member-link, table.members .m-name { color: var(--ink); font-weight: 600; text-decoration: none; }
 table.members tr.m-row:hover a.member-link, table.members tr.m-row:hover .m-name { color: var(--green); }
 table.members td.m-first { padding-right: .3rem; } table.members td.m-last { padding-left: .3rem; }
+/* The round's availability sheet: the same one-link row as the Members list, on the two name cells only (the answer cells keep their colours). */
+table.sheet tr.m-row { cursor: pointer; }
+table.sheet tr.m-row:hover td.m-first, table.sheet tr.m-row:hover td.m-last { background: #f4f8f5; }
+table.sheet a.member-link, table.sheet .m-name { color: var(--ink); font-weight: 600; text-decoration: none; }
+table.sheet tr.m-row:hover a.member-link, table.sheet tr.m-row:hover .m-name { color: var(--green); }
+table.sheet td.m-first { padding-right: .3rem; } table.sheet td.m-last { padding-left: .3rem; }
 table.members .m-go { width: 1.5rem; text-align: right; color: var(--muted, #5b6b63); font-size: 1.35rem; line-height: 1; }
 table.members tr.m-row:hover .m-go { color: var(--green); }
 /* Phones: one Sort and filter button opens a panel of choices. Laptops filter and sort on the headings instead. */
@@ -786,7 +791,7 @@ html.app .tabbar { transform: translateZ(0); will-change: transform; contain: la
 html.app .tabbar > .tab, html.app .tabbar > details { flex: 1; min-width: 0; }
 html.app .tabbar summary::after { content: none; }
 html.app .back-btn { display: none; }
-html.app table.members td.m-first { padding-right: 0; } html.app table.members td.m-last { padding-left: 0; }
+html.app table.members td.m-first, html.app table.sheet td.m-first { padding-right: 0; } html.app table.members td.m-last, html.app table.sheet td.m-last { padding-left: 0; }
 html.app .tabbar .tab { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem; height: var(--tab-h); color: #6b7770; text-decoration: none;
   font-size: .7rem; font-weight: 600; letter-spacing: .01em; list-style: none; cursor: pointer; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
 html.app .tabbar summary.tab::-webkit-details-marker { display: none; }

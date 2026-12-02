@@ -182,3 +182,24 @@ test('a Google Form sheet comes in by its own dates, with the Name column as the
     'senior:2027-01-09': 'no', 'senior:2027-01-16': 'yes', 'senior:2027-02-06': 'yes', 'senior:2027-02-13': 'yes',
     'senior:2027-02-20': 'yes', 'senior:2027-02-27': 'no' });
 });
+
+test('a person in the sheet more than once: only their last row is used', () => {
+  const season = { id: 's3', calendar: [{ comp: 'senior', dates: ['2026-09-19', '2026-09-26', '2026-10-10'] }] };
+  const c = calendarFor(season, 'senior');
+  const head = ['Timestamp', 'Email Address', 'Name', 'Round 1 - 19th & 26th Sep', 'Round 2: 10th Oct'];
+  const choice = guessAvailColumns(head, c);
+  const rows = [head,
+    ['2026-08-01', 'gerry@x.test', 'Gerry Smith', 'Day 1, Day 2', 'Yes'],              // first answer
+    ['2026-08-02', 'other@x.test', 'Someone Else', 'Day 1', 'No'],
+    ['2026-08-09', 'gerry@x.test', 'Gerry Smith', 'Not Available', 'No'],              // filled in again: this one counts
+    ['2026-08-10', 'gerry.alt@x.test', 'gerry smith', 'Day 2', 'Yes']];                // same person by name, newest of all
+  const plan = planAvailability({ rows, choice, comp: 'senior', season, members, availability: [] });
+  assert.equal(plan.error, '');
+  const g = plan.people.filter(p => p.member && p.member.pid === 'p1');
+  assert.equal(g.length, 1, 'one entry for Gerry');
+  assert.deepEqual(g[0].days, { 'senior:2026-09-19': 'no', 'senior:2026-09-26': 'yes', 'senior:2026-10-10': 'yes' }, 'the last row, not a mix of rows');
+  assert.equal(plan.people.length, 2);
+  assert.deepEqual(plan.repeated, ['Gerry Smith'], 'the repeat is reported by name');
+  // A sheet with nobody repeated reports nothing.
+  assert.deepEqual(planAvailability({ rows: rows.slice(0, 3), choice, comp: 'senior', season, members, availability: [] }).repeated, []);
+});

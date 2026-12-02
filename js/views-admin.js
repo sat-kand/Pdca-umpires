@@ -624,10 +624,8 @@ export async function viewAvailabilityOverview(ctx, rid) {
   const { pickOf } = claimsFrom(availList, umpires, puEnabled(store));
   const multi = new Set(cols.map(c => c.comp)).size > 1;
   const colName = c => (multi ? `${compLabel(c.comp)} · ` : '') + fmtDay(c.date);
-  const missing = active.filter(u => cols.every(c => availStatus(by, u, c.comp, c.date) === 'none' && !pickOf(u.pid, c.date, c.comp)));
   const ICON = { yes: ['✓', 'ok'], no: ['✗', 'no'], none: ['–', 'none'] };
   const counts = c => { const n = { yes: 0, no: 0, none: 0, pu: 0 }; active.forEach(u => { n[pickOf(u.pid, c.date, c.comp) ? 'pu' : availStatus(by, u, c.comp, c.date)]++; }); return n; };
-  const emails = missing.map(u => u.email);
   // Available every day of the round, then some days, then non-members who gave availability (they are not on the
   // Members list, but they are available: above everyone below), then player umpires (chose a game here), then
   // not available, then no answer; by last name within each, members before non-members.
@@ -648,8 +646,10 @@ export async function viewAvailabilityOverview(ctx, rid) {
   const shown = () => {
     if (sort.col === null) return ordered;
     const sign = sort.dir === 'desc' ? -1 : 1;
-    const c = sort.col === 'name' ? null : cols[sort.col];
-    return [...ordered].sort((a, b) => sign * (c ? cellRank(a, c) - cellRank(b, c) : compareMembers(a, b)) || place.get(a) - place.get(b));
+    const c = typeof sort.col === 'number' ? cols[sort.col] : null;
+    const first = (a, b) => nameParts(a).firstName.localeCompare(nameParts(b).firstName, undefined, { sensitivity: 'base' }) || compareMembers(a, b);
+    const by_ = c ? (a, b) => cellRank(a, c) - cellRank(b, c) : sort.col === 'first' ? first : compareMembers;
+    return [...ordered].sort((a, b) => sign * by_(a, b) || place.get(a) - place.get(b));
   };
   const sortHead = (key, label) => {
     const on = sort.col === key ? sort.dir : '';
@@ -658,7 +658,12 @@ export async function viewAvailabilityOverview(ctx, rid) {
         onclick: () => { sort.col === key ? (sort.dir === 'asc' ? sort.dir = 'desc' : sort.col = null) : (sort.col = key, sort.dir = 'asc'); drawTable(); const b = card.querySelector(`[data-sort="${key}"]`); if (b) b.focus({ preventScroll: true }); } },
         label, h('span', { class: 'sort-arrow', 'aria-hidden': 'true' }, on === 'asc' ? '\u25b2' : on === 'desc' ? '\u25bc' : '\u21c5')));
   };
-  const row = u => h('tr', { class: canUmpire(u) ? '' : 'nonmember' }, h('td', {}, profileLink(u), !canUmpire(u) && h('span', { class: 'chip warn tag' }, 'Non-member')),
+  // The first and last name are two cells but one link: the whole row opens the profile (one link, on the first name, read
+  // out as the full name) and the two names light up together, so there is no separate underline on each.
+  const row = u => h('tr', { class: 'm-row' + (canUmpire(u) ? '' : ' nonmember'), 'data-pid': u.pid,
+      onclick: e => { if (!e.target.closest('a, button, select, input')) { const a = e.currentTarget.querySelector('a.member-link'); if (a) a.click(); } } },
+    h('td', { class: 'm-first' }, h('a', { class: 'member-link', href: `/admin/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${u.name}, open profile` }, nameParts(u).firstName || u.name)),
+    h('td', { class: 'm-last' }, nameParts(u).lastName && h('span', { class: 'm-name' }, nameParts(u).lastName), !canUmpire(u) && h('span', { class: 'chip warn tag' }, 'Non-member')),
     cols.map(c => {
       const p = pickOf(u.pid, c.date, c.comp);
       if (p) return h('td', { class: 'av pu', title: `Chose ${gradeShort(p.grade)}: ${p.label}` },
@@ -666,8 +671,8 @@ export async function viewAvailabilityOverview(ctx, rid) {
       const [t, k] = ICON[availStatus(by, u, c.comp, c.date)]; return h('td', { class: 'av ' + k }, t); }),
     h('td', {}));
   const tableBox = h('div', { class: 'table-wrap' });
-  const drawTable = () => setChildren(tableBox, h('table', { class: 'board' },
-    h('thead', {}, h('tr', {}, sortHead('name', 'Umpire'), cols.map((c, i) => sortHead(i, colName(c))), h('th', {}, ''))),
+  const drawTable = () => setChildren(tableBox, h('table', { class: 'board sheet' },
+    h('thead', {}, h('tr', {}, sortHead('first', 'First Name'), sortHead('last', 'Last Name'), cols.map((c, i) => sortHead(i, colName(c))), h('th', {}, ''))),
     h('tbody', {}, shown().map(row))));
 
   const card = h('div', { class: 'card' },
@@ -677,12 +682,7 @@ export async function viewAvailabilityOverview(ctx, rid) {
   return h('div', {},
     h('div', { class: 'row-between' }, h('h1', {}, roundHeading(round)), h('span', { class: 'muted' }, fmtRange(round.dates))),
     tabs(rid, '/availability', isLocked(round)),
-    card,
-    h('div', { class: 'card' }, h('h2', {}, `Haven't replied (${missing.length})`),
-      missing.length ? [h('p', {}, missing.map(u => u.name).join(', ')),
-        h('button', { class: 'btn', type: 'button', onclick: async () => { { const ok = await copyText(emails.join(', ')); toast(ok ? 'Emails copied' : 'Could not copy', ok ? 'ok' : 'err'); }; } }, 'Copy their emails'), ' ',
-        h('a', { class: 'btn', href: `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent('Availability needed: ' + round.title)}&body=${encodeURIComponent('Please check your availability for ' + round.title + ' (' + fmtRange(round.dates) + ') and tap Save.\n\n' + location.origin + location.pathname)}` }, 'Open reminder email')]
-        : h('p', { class: 'muted' }, 'Everyone has replied.')));
+    card);
 }
 
 // ---------------------------------------------------------------------------
@@ -756,8 +756,7 @@ export async function viewSeasonAvailability(ctx) {
     const months = [];
     for (const d of dates) { const m = new Date(d + 'T00:00:00Z').toLocaleDateString('en-AU', { month: 'long', timeZone: 'UTC' }); if (months.length && months[months.length - 1][0] === m) months[months.length - 1][1]++; else months.push([m, 1]); }
     const dayHead = d => { const x = new Date(d + 'T00:00:00Z'); return [x.toLocaleDateString('en-AU', { weekday: 'short', timeZone: 'UTC' }), String(x.getUTCDate())]; };
-    const countCells = {}, tallyCells = {};
-    const count = d => mem.filter(u => st(u, d) === 'yes').length;        // only members can be appointed
+    const tallyCells = {};
     const tally = u => `${dates.filter(d => d >= today && st(u, d) === 'yes').length}/${dates.filter(d => d >= today).length}`;
 
     const cell = (u, d) => {
@@ -773,7 +772,6 @@ export async function viewSeasonAvailability(ctx) {
       btn.onclick = async () => {
         try { await setCell(u, d, NEXT[st(u, d)]); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); }
         paint();
-        if (countCells[d]) countCells[d].textContent = String(count(d));
         if (tallyCells[u.pid]) tallyCells[u.pid].textContent = tally(u);
       };
       paint();
@@ -802,13 +800,13 @@ export async function viewSeasonAvailability(ctx) {
               h('tr', { class: 'months' }, h('th', { class: 'stick' }, ''), months.map(([m, n]) => h('th', { colspan: n }, m))),
               h('tr', {}, h('th', { class: 'stick' }, 'Umpire'), dates.map(d => { const [w, n] = dayHead(d);
                 return h('th', { class: (d < today ? 'past ' : '') + (ui.on === d ? 'on' : '') }, h('button', { type: 'button', class: 'datebtn', title: 'Show only umpires available on ' + fmtDay(d), onclick: () => { ui.on = ui.on === d ? null : d; draw(); } }, h('span', { class: 'sub' }, w), h('span', {}, n))); })),
-              h('tr', { class: 'counts' }, h('td', { class: 'stick' }, 'Available'), dates.map(d => (countCells[d] = h('td', { class: d < today ? 'past' : '' }, String(count(d))))))),
+            ),
             h('tbody', {}, rows.map(u => h('tr', { class: canUmpire(u) ? '' : 'nonmember' },
               h('td', { class: 'stick' }, profileLink(u), ' ', (tallyCells[u.pid] = h('span', { class: 'muted tally' }, tally(u))),
                 !canUmpire(u) && h('span', { class: 'chip warn tag' }, STATUS_LABEL[memberStatus(u)])),
               dates.map(d => cell(u, d)))),
               !rows.length && h('tr', {}, h('td', { class: 'stick muted' }, 'Nobody matches'), dates.map(() => h('td', {})))))),
-        h('p', { class: 'muted small' }, 'The count under each date is members only \u2014 only an active member can be appointed. Click a cell to change it: \u2713 available \u2192 \u2717 not available \u2192 blank (no answer). A dot marks cells you set. Click a date to list only the umpires available that day.')),
+        h('p', { class: 'muted small' }, 'Click a cell to change it: \u2713 available \u2192 \u2717 not available \u2192 blank (no answer). A dot marks cells you set. Click a date to list only the umpires available that day.')),
     ];
   }
   draw();
@@ -966,6 +964,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
     setChildren(out,
       h('p', { class: 'import-counts' }, count(plan.added.length, 'new', 'is-new'), count(plan.updated.length, 'updated', 'is-upd'),
         count(plan.unchanged.length, 'no change', 'is-old'), plan.notMembers.length > 0 && count(plan.notMembers.length, 'not a member', 'is-warn')),
+      plan.repeated.length > 0 && h('p', { class: 'notice' }, `${plan.repeated.length} ${plan.repeated.length === 1 ? 'person is' : 'people are'} in the sheet more than once: the last row for each is used (${plan.repeated.slice(0, 3).join(', ')}${plan.repeated.length > 3 ? ', and more' : ''}).`),
       h('p', { class: 'muted small' }, `New: first answers for these dates. Updated: some answers change. ${compLabel(comp())} answers for dates not in the sheet, and other groups, are left alone.`),
       plan.notMembers.length > 0 && h('label', { class: 'inline import-add' }, addNew,
         ` Add the ${plan.notMembers.length} not on the Members list as non-members${nNoEmail ? ` (${nNoEmail} cannot be: no email address in the sheet)` : ''}`),

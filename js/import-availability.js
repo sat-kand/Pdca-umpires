@@ -217,7 +217,7 @@ export function planAvailability({ rows, choice, answers = {}, comp, season, mem
   const existing = new Map(availability.map(a => [norm(a.email), a]));
   const cell = (row, i) => i < 0 ? '' : String(row[i] == null ? '' : row[i]).trim();
 
-  const people = [];
+  const entries = [];
   for (const row of rows.slice(1)) {
     const name = cell(row, nameI) || [cell(row, firstI), cell(row, lastI)].filter(Boolean).join(' ');
     let email = cell(row, emailI);
@@ -241,14 +241,19 @@ export function planAvailability({ rows, choice, answers = {}, comp, season, mem
     const changed = keys.filter(k => before[k] !== days[k]);
     const status = !keys.length ? 'blank' : !member ? 'stranger'
       : keys.every(k => !before[k]) ? 'new' : changed.length ? 'updated' : 'existing';
-    people.push({ name: name.replace(EMAIL_RE, '').trim() || email, email: (email || (member && member.email) || '').toLowerCase(), member, days,
-      yes, no, unknown, status, changes: changed.length, had: !!had });
+    // One person can be in the sheet more than once (a form that was filled in again): the last row is their latest answer.
+    const who = member ? 'm:' + norm(member.email) : email ? 'e:' + norm(email) : 'n:' + norm(name);
+    entries.push({ who, person: { name: name.replace(EMAIL_RE, '').trim() || email, email: (email || (member && member.email) || '').toLowerCase(), member, days,
+      yes, no, unknown, status, changes: changed.length, had: !!had } });
   }
+  const lastOf = new Map(entries.map((e, i) => [e.who, i]));
+  const people = entries.filter((e, i) => lastOf.get(e.who) === i).map(e => e.person);
+  const repeated = [...new Set(entries.filter((e, i) => lastOf.get(e.who) !== i).map(e => e.person.name))];
   const of = st => people.filter(p => p.status === st);
   return {
     error: '', columns, used, dates: cal.dates,
     unmatchedColumns: columns.filter(c => !choice[c.i] && c.heading).map(c => c.heading),
-    people,
+    people, repeated,
     matched: people.filter(p => p.member).length,
     strangers: people.filter(p => !p.member),
     added: of('new'), updated: of('updated'), unchanged: of('existing'), notMembers: of('stranger'), blank: of('blank'),

@@ -660,10 +660,10 @@ with sync_playwright() as p:
         page.wait_for_selector("td.av")          # the availability grid itself, not the board still on screen
         heads = page.locator("table.board thead th").all_inner_texts()
         i = next(i for i, t in enumerate(heads) if date_part.lower() in t.lower())
-        cls = page.locator("tr:has-text('G Serrao')").first.locator("td").nth(i).get_attribute("class")
+        cls = page.locator("tr:has-text('Serrao')").first.locator("td").nth(i).get_attribute("class")
         return cls
     check("ok" in avail_cell("Senior", "senior"), "umpire 1 is available for the Senior game that day")
-    check(page.locator("text=Haven't replied (2)").count() == 1, "still two umpires with no reply")
+    check(page.locator("text=Haven't replied").count() == 0 and page.locator("text=Copy their emails").count() == 0, "the round's availability sheet has no Haven't replied section")
     page.click("a.tab:has-text('Back to Allocate')")
     page.wait_for_selector(".comp-tile")
     check(("no" if "on" in jun_before else "ok") in avail_cell("Junior", "junior"), "...and the Junior game that day keeps its own answer")
@@ -740,25 +740,38 @@ with sync_playwright() as p:
             const ok = c.filter(td => td.classList.contains('ok')).length, no = c.filter(td => td.classList.contains('no')).length;
             const nm = tr.classList.contains('nonmember');
             const r = c.some(td => td.classList.contains('pu')) ? 2 : nm && ok ? (ok === c.length ? 1.5 : 1.6) : ok === c.length ? 0 : ok ? 1 : no ? 3 : 4;
-            return [r, nm ? 1 : 0, tr.querySelector('a.member-link').innerText.trim().split(' ').slice(-1)[0].toLowerCase()]; })""")
+            return [r, nm ? 1 : 0, tr.querySelector('td.m-last').innerText.trim().split(' ')[0].toLowerCase()]; })""")
         check(ranks == sorted(ranks), "available members first, then non-members who are available, then player umpires, not available, no answer; by last name")
         pri = [i for i, r in enumerate(ranks) if r[1] == 1 and r[0] < 3]
         below = [i for i, r in enumerate(ranks) if r[0] >= 2]
         check(bool(pri) and bool(below) and max(pri) < min(below), f"a non-member who gave availability is above the player umpires, not available and no answer ({[r[:2] for r in ranks]})")
-        check(page.locator("tr.nonmember:has-text('Priya Nair') .chip:has-text('Non-member')").count() == 1, "an applicant who gave availability is listed as a Non-member")
+        check(page.locator("tr.nonmember:has-text('Priya'):has-text('Nair') .chip:has-text('Non-member')").count() == 1, "an applicant who gave availability is listed as a Non-member")
         # Every column can be sorted from its heading.
-        names = lambda: page.locator("table.board tbody tr a.member-link").all_inner_texts()
+        names = lambda: page.locator("table.board tbody tr").evaluate_all("l => l.map(tr => tr.querySelector('td.m-first').innerText.trim() + ' ' + tr.querySelector('td.m-last').innerText.trim())")
         last = lambda n: n.strip().split(' ')[-1].lower()
         default = names()
         check(page.locator("table.board thead .sort-btn").count() >= 2, "every column heading has a sort control")
-        page.click("table.board thead [data-sort='name']")
+        page.click("table.board thead [data-sort='last']")
         asc = [last(n) for n in names()]
-        check(asc == sorted(asc), "Umpire sorts by last name, A to Z")
-        page.click("table.board thead [data-sort='name']")
+        check(asc == sorted(asc), "Last Name sorts A to Z")
+        page.click("table.board thead [data-sort='last']")
         desc = [last(n) for n in names()]
         check(desc == sorted(desc, reverse=True), "a second click sorts Z to A")
-        page.click("table.board thead [data-sort='name']")
+        page.click("table.board thead [data-sort='last']")
         check(names() == default, "a third click goes back to the usual order")
+        page.click("table.board thead [data-sort='first']")
+        fs = page.locator("table.board tbody td.m-first").all_inner_texts()
+        check([f.lower() for f in fs] == sorted(f.lower() for f in fs), "First Name sorts A to Z")
+        page.click("table.board thead [data-sort='first']"); page.click("table.board thead [data-sort='first']")
+        # The first and last name are two cells but one link, like the Members list.
+        check(page.locator("table.board thead th:has-text('First Name')").count() == 1 and page.locator("table.board thead th:has-text('Last Name')").count() == 1 and page.locator("table.board thead th:has-text('Umpire')").count() == 0, "the name is split into First Name and Last Name columns")
+        check(all(r.locator("a.member-link").count() == 1 for r in page.locator("table.board tbody tr").all()), "each umpire has one link (not one for the first name and another for the last)")
+        deco = page.locator("table.board tbody tr").first.evaluate("tr => [...tr.querySelectorAll('a.member-link, .m-name')].map(e => getComputedStyle(e).textDecorationLine)")
+        check(all(d == 'none' for d in deco), "neither name is underlined")
+        page.locator("table.board tbody tr").first.locator("td.m-last").click()
+        page.wait_for_url("**/admin/member/**")
+        check("/admin/member/" in page.url, "clicking the last name opens the profile, as the first name does")
+        page.go_back(); page.wait_for_selector("table.board tbody td.av")
         page.click("table.board thead [data-sort='0']")
         cls = page.locator("table.board tbody tr td.av:nth-child(2)").evaluate_all("l => l.map(td => td.classList.contains('ok') ? 0 : td.classList.contains('pu') ? 1 : td.classList.contains('no') ? 2 : 3)")
         check(cls == sorted(cls), "a date column sorts available first, then player umpire, not available, no reply")
@@ -779,15 +792,14 @@ with sync_playwright() as p:
     n_dates = page.locator(".season-grid .datebtn").count()
     check(n_dates == 12 and page.locator(".season-grid th.past").count() == 0, "Senior: one column per upcoming date, nothing greyed out to scroll past")
     check(page.locator(".season-grid thead", has_text="Round").count() == 0, "no round columns: every competition is laid out by date")
-    check(page.locator(".season-grid tr.counts td").count() == n_dates + 1, "a count of available umpires sits under each date")
+    check(page.locator(".season-grid tr.counts").count() == 0 and "Available" not in page.locator(".season-grid thead").inner_text(), "no count of available umpires under the dates")
     row9 = page.locator(".season-grid tbody tr:has-text('H Murali')")
     check("0 of" not in row9.inner_text() and "0/12" in row9.inner_text(), "each umpire shows how many upcoming dates they are free (0/12 for one who has not answered)")
-    before = int(page.locator(".season-grid tr.counts td").nth(1).inner_text())
     c0 = row9.locator("td.av").first
     c0.locator("button").click()
     page.wait_for_function("() => document.querySelector(\".season-grid tbody tr:nth-child(10) td.av\").classList.contains('ok')")
     check("ok" in c0.get_attribute("class") and "edited" in c0.locator("button").get_attribute("class"), "officer clicks a blank cell: it becomes available and is marked as set by the officer")
-    check(int(page.locator(".season-grid tr.counts td").nth(1).inner_text()) == before + 1 and "1/12" in row9.inner_text(), "the date's count and the umpire's tally update")
+    check("1/12" in row9.inner_text(), "the umpire's tally updates")
     c0.locator("button").click()
     page.wait_for_timeout(300)
     check("no" in c0.get_attribute("class"), "a second click makes it not available")
@@ -1557,7 +1569,7 @@ with sync_playwright() as p:
           "putting them back brings the Player umpire tag back")
     page.click("a.tab:has-text('Availabilit')")
     page.wait_for_selector("table.board")
-    bc = page.locator("tr:has(td:has-text('B Chellapa'))")
+    bc = page.locator("tr:has(td:has-text('Chellapa'))")
     page.wait_for_selector("td.av.pu")
     check(bc.locator("td.av.pu .chip.pu").count() >= 1 and "player umpire" in page.inner_text(".summary"),
           "the round's Availability tab shows their choice, tagged Player umpire")
@@ -1591,7 +1603,7 @@ with sync_playwright() as p:
     check(page.locator(".chip.pu").count() == 0, "and their name comes off the board")
     page.click("a.tab:has-text('Availabilit')")
     page.wait_for_selector("table.board")
-    check(page.locator("tr:has(td:has-text('B Chellapa')) td.av.pu").count() == 0, "the Availability tab no longer shows them as a player umpire")
+    check(page.locator("tr:has(td:has-text('Chellapa')) td.av.pu").count() == 0, "the Availability tab no longer shows them as a player umpire")
     gave_round = page.evaluate("() => { const g = JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.games; return location.pathname.split(/[/?]/).find(x => x in g); }")
     # They choose a different game instead: it goes on the board (umpires see it once published).
     sign_out(page)
