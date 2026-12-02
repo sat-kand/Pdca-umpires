@@ -126,6 +126,30 @@ test('autoAllocate: only "yes", no double-booking, balances load, keeps two-day 
   assert.ok(![pid('1', D2), pid('2', D2)].some(x => x?.p === 'u3'));
 });
 
+test('autoAllocate: someone free on both days stays on one two-day game; days are only split when no two-day place is left', () => {
+  const games = [
+    mk('1', 'Senior A Grade', 'A', 'B', [D1, D2]),
+    mk('2', 'Senior B02', 'C', 'D', [D1, D2]),
+  ];
+  // Ann and Bob are free both days; Cat only day 1; Dan only day 2. Old greedy filling gave Cat/Dan one day each and split Ann/Bob.
+  const umpires = [U('u1', 'Ann'), U('u2', 'Bob'), U('u3', 'Cat'), U('u4', 'Dan')];
+  const a = avail({ u1: { [D1]: 'yes', [D2]: 'yes' }, u2: { [D1]: 'yes', [D2]: 'yes' }, u3: { [D1]: 'yes' }, u4: { [D2]: 'yes' } });
+  const ch = autoAllocate({ games, umpires, availByEmail: a, baseLoads: { u1: 5, u2: 5 } });          // Ann and Bob have the heavier loads
+  const done = games.map(g => ({ ...g, alloc: applyChanges(g, ch) }));
+  for (const g of done) {
+    const [x, y] = [allocFor(g, D1)[0], allocFor(g, D2)[0]];
+    assert.ok(x && y && x.p === y.p, `game ${g.id} has one umpire on both days`);
+    assert.ok(['u1', 'u2'].includes(x.p), 'a both-days umpire took it');
+  }
+  // With only one two-day game and three two-day-free umpires, the others are free to be used day by day elsewhere.
+  const games2 = [mk('1', 'Senior A Grade', 'A', 'B', [D1, D2]), mk('3', 'Senior B03', 'E', 'F', [D1])];
+  const a2 = avail({ u1: { [D1]: 'yes', [D2]: 'yes' }, u2: { [D1]: 'yes', [D2]: 'yes' } });
+  const ch2 = autoAllocate({ games: games2, umpires: umpires.slice(0, 2), availByEmail: a2 });
+  const d2 = games2.map(g => ({ ...g, alloc: applyChanges(g, ch2) }));
+  assert.equal(allocFor(d2[0], D1)[0].p, allocFor(d2[0], D2)[0].p, 'the two-day game keeps one umpire');
+  assert.ok(allocFor(d2[1], D1)[0], 'the other is used for the one-day game');
+});
+
 test('autoAllocate never overwrites an existing allocation and respects slot counts', () => {
   const games = [mk('1', 'Senior A Grade', 'A', 'B', [D1], 2, { [D1]: [{ p: 'u1', n: 'Ann' }, null] })];
   const umpires = [U('u1', 'Ann'), U('u2', 'Bob'), U('u3', 'Cat')];

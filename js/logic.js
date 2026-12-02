@@ -569,6 +569,37 @@ export function autoAllocate({ games, umpires, availByEmail, baseLoads = {}, cla
   const changes = [];
 
   const ordered = [...games].filter(g => slotCount(g) > 0).sort(compareGames);
+
+  // First, the two-day games: someone free on every day of one goes on that game for all its days, so a pair of days is not
+  // split over different games while a two-day place is still open. (A game a player umpire chose is left to the pass below.)
+  const rel = u => (u.pid in reliability ? reliability[u.pid] : 1);
+  for (const orig of ordered) {
+    const g = working.get(orig.id);
+    if (g.days.length < 2) continue;
+    const comp = compKeyOf(g);
+    if (claimOf && g.days.some(d => active.some(u => claimOf(u.pid, d.date, comp) === g.id))) continue;
+    for (let i = 0; i < slotCount(g); i++) {
+      if (g.days.some(d => allocFor(g, d.date)[i])) continue;                       // part-filled: handled day by day below
+      const cands = active.filter(u => g.days.every(d =>
+        availStatus(availByEmail, u, comp, d.date) === 'yes' &&
+        !(claimOf && claimOf(u.pid, d.date, comp)) &&
+        !((busy[availKey(comp, d.date)] || {})[u.pid] || []).length &&
+        !allocFor(g, d.date).some(a => a && a.p === u.pid)));
+      if (!cands.length) continue;
+      cands.sort((a, b) => rel(b) - rel(a) || (loads[a.pid] || 0) - (loads[b.pid] || 0) || a.name.localeCompare(b.name));
+      const pick = cands[0];
+      for (const d of g.days) {
+        const entry = { p: pick.pid, n: pick.name };
+        const arr = (g.alloc[d.date] ||= []);
+        while (arr.length <= i) arr.push(null);
+        arr[i] = entry;
+        ((busy[availKey(comp, d.date)] ||= {})[pick.pid] ||= []).push(g.id);
+        loads[pick.pid] = (loads[pick.pid] || 0) + 1;
+        changes.push({ gameId: g.id, date: d.date, slot: i, entry });
+      }
+    }
+  }
+
   for (const orig of ordered) {
     const g = working.get(orig.id);
     let prevPid = null;
@@ -596,7 +627,6 @@ export function autoAllocate({ games, umpires, availByEmail, baseLoads = {}, cla
           !allocFor(g, d.date).some(a => a && a.p === u.pid));
         if (!cands.length) continue;
         // Most reliable first (kept their published games), then fewest games so far, so work is shared.
-        const rel = u => (u.pid in reliability ? reliability[u.pid] : 1);
         cands.sort((a, b) =>
           rel(b) - rel(a) ||
           (loads[a.pid] || 0) - (loads[b.pid] || 0) ||

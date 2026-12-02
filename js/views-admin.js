@@ -443,8 +443,8 @@ export async function viewBoard(ctx, rid) {
     const multi = g.days.length > 1;
     // Two-day games: umpires free on every day come first, so one pick can cover both days.
     const GROUPS = multi
-      ? [['chosen', 'Player umpire (chose this game)'], ['both', 'Available Both Days'], ['ok', 'Available This Day Only'], ['nonmember', 'Available Non-Member'], ['none', 'No Response Yet'], ['allocated', 'Already allocated'], ['unavailable', 'Unavailable']]
-      : [['chosen', 'Player umpire (chose this game)'], ['ok', 'Available'], ['nonmember', 'Available Non-Member'], ['none', 'No Response Yet'], ['allocated', 'Already allocated'], ['unavailable', 'Unavailable']];
+      ? [['chosen', 'Player umpire (chose this game)'], ['both', 'Available Both Days'], ['ok', 'Available This Day Only'], ['nonmember', 'Available Non-Member'], ['allocated', 'Already allocated'], ['none', 'No Response Yet'], ['unavailable', 'Unavailable']]
+      : [['chosen', 'Player umpire (chose this game)'], ['ok', 'Available'], ['nonmember', 'Available Non-Member'], ['allocated', 'Already allocated'], ['none', 'No Response Yet'], ['unavailable', 'Unavailable']];
     const label = o => `${o.umpire.name}${o.elsewhere ? ' · player umpire elsewhere' : ''}`;
     const sel = h('select', { class: 'slot' + (cur ? '' : ' empty'), 'aria-label': `Umpire ${i + 1}, ${gradeShort(g.grade)} ${g.home.name}, ${fmtDay(date)}`,
       onchange: guard(async () => {
