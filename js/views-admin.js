@@ -209,11 +209,6 @@ export async function viewAdminHome(ctx) {
   function draw() {
     // Groups whose grades are all set to None need no umpires: no tile.
     const shown = visibleRounds(state.rounds.filter(r => groupNeedsUmpires(r.comp)), today, state.more, startDay);
-    const thisWeek = shown.sets.find(set => set.week === weekOf(today, startDay)) || shown.sets[0] || [];
-    const sum = (k) => thisWeek.filter(r => r.picked).reduce((t, r) => t + ((r.stats || {})[k] || 0), 0);
-    const games = sum('games'), filledGames = sum('gamesFilled'), open = sum('needed') - sum('filled');
-    const pending = ctx.S.pending || 0;
-    const kpi = (label, value, extra, cls = '', href) => h(href ? 'a' : 'div', { class: 'kpi ' + cls, href }, h('div', { class: 'kpi-label' }, label), h('div', { class: 'kpi-value' }, value), extra);
     setChildren(wrap,
       h('div', { class: 'home-head' },
         h('div', {}, state.season && state.season.name && h('div', { class: 'muted small' }, state.season.name), h('h1', {}, 'Allocate')),
@@ -221,13 +216,6 @@ export async function viewAdminHome(ctx) {
           h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Updated ${ago(state.season.updatedAt)}` : ''),
           store.playhq && h('button', { class: 'btn', type: 'button', disabled: state.syncing, onclick: () => sync(true) }, 'Update fixtures'))),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync(true) }, 'Try again')),
-      h('section', { class: 'kpis' },
-        kpi(weekName(thisWeek.week || weekOf(today, startDay)) === 'This Week' ? 'Filled this week' : 'Filled, first week',
-          h('span', {}, h('strong', {}, filledGames), h('small', {}, ` / ${games}`)),
-          h('div', { class: 'pbar' + (games && filledGames >= games ? ' done' : '') }, h('span', { style: `width:${games ? Math.round(filledGames / games * 100) : 0}%` }))),
-        kpi('Open places', h('strong', {}, Math.max(0, open)), h('div', { class: 'kpi-note' }, 'Still need an umpire'), open > 0 ? 'bad' : ''),
-        kpi('Pull-outs', h('strong', {}, state.dropouts.length), h('div', { class: 'kpi-note' }, 'From published games'), state.dropouts.length ? 'bad' : ''),
-        kpi('Join requests', h('strong', {}, pending), h('div', { class: 'kpi-note' + (pending ? ' link' : '') }, pending ? 'Review requests' : 'None waiting'), pending ? 'go' : '', pending ? '/admin/members' : undefined)),
       state.dropouts.length > 0 && h('section', { class: 'dropouts alert-bad' },
         h('button', { class: 'alert-head', type: 'button', 'aria-expanded': String(!!state.dropsOpen), onclick: () => { state.dropsOpen = !state.dropsOpen; draw(); } },
           h('strong', {}, `${state.dropouts.length} ${state.dropouts.length === 1 ? 'umpire has' : 'umpires have'} pulled out of published games`),

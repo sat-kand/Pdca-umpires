@@ -980,15 +980,6 @@ html:not(.app).working { cursor: progress; }
 .alloc-home .home-head h1 { margin: 2px 0 0; }
 .alloc-home .home-sync { display: flex; align-items: center; gap: 10px; }
 .alloc-home .small { font-size: .85rem; }
-.alloc-home .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
-.alloc-home .kpi { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
-.alloc-home .kpi-label { font-size: .8rem; color: var(--soft); }
-.alloc-home .kpi-value { margin-top: 2px; font-size: 1.3rem; white-space: nowrap; }
-.alloc-home .kpi-value strong { font-weight: 600; }
-.alloc-home .kpi-value small { display: inline; font-size: .85rem; color: var(--soft); font-weight: 400; }
-.alloc-home .kpi.bad .kpi-value { color: var(--bad); }
-.alloc-home .kpi-note { display: block; margin-top: 6px; font-size: .8rem; color: var(--soft); }
-.alloc-home a.kpi-note { color: var(--blue); }
 .alloc-home .pbar { height: 5px; border-radius: 3px; background: #E9ECF1; margin-top: 8px; overflow: hidden; }
 .alloc-home .pbar > span { display: block; height: 100%; background: var(--blue); border-radius: 3px; }
 .alloc-home .pbar.done > span { background: #12805C; }
@@ -1026,15 +1017,3 @@ html:not(.app).working { cursor: progress; }
 .alloc-home .tile-cont > .info-panel { background: none; border: 0; padding: 0; font-size: .82rem; color: #475569; }
 .alloc-home .comp-tile.empty { opacity: 1; color: var(--soft); }
 .alloc-home .load-more { margin: 8px 0; }
-.alloc-home a.kpi { text-decoration: none; color: inherit; }
-.alloc-home .kpi-note.link { color: var(--blue); }
-/* On a phone the four numbers are one slim strip: number and label only, so the week's tiles start near the top. */
-@media (max-width: 640px) {
-  .alloc-home .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
-  .alloc-home .kpi { padding: 7px 6px; text-align: center; display: flex; flex-direction: column-reverse; justify-content: flex-end; }
-  .alloc-home .kpi-value { font-size: 1.05rem; margin: 0; line-height: 1.2; }
-  .alloc-home .kpi-value small { font-size: .75rem; }
-  .alloc-home .kpi-label { font-size: .68rem; line-height: 1.2; margin-top: 2px; }
-  .alloc-home .kpi-note, .alloc-home .kpi .pbar { display: none; }
-  .alloc-home .kpi.go .kpi-label { color: var(--blue); }
-}
