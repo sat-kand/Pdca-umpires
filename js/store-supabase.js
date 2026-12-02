@@ -514,6 +514,17 @@ export function withReadCache(store, who = () => '') {
     };
   }
 
+  // Saving many games at once (Clear All, Auto-Allocate) is the officer's own change: what they saved is now what they have
+  // read, so their next save of one of those games is not mistaken for a clash with it.
+  if (writes.saveGames) {
+    const bulk = writes.saveGames;
+    store.saveGames = async (rid, games, ...rest) => {
+      const r = await bulk(rid, games, ...rest);
+      (games || []).forEach(g => g && g.id != null && keep(bkey('g', rid, g.id), g));
+      return r;
+    };
+  }
+
   // Another association's reader (an umpire's cards on My Availability): its availability saves are checked the same way.
   if (typeof store.memberView === 'function') {
     const makeView = store.memberView;

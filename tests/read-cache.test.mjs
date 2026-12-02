@@ -194,3 +194,17 @@ test('allocating: someone made unavailable or put on another game meanwhile is f
   assert.match(lines.join(' '), /Ava Stone has just been put on A2: Kites v Doves/);
   assert.match(lines.join(' '), /not available on that day/);
 });
+
+test('after Clear All (many games saved at once), assigning one game is not called a clash with an emptier', async () => {
+  const db = { games: [{ id: 'g1', grade: 'A1', alloc: { '2026-12-05': [{ p: 7, n: 'Ava Stone' }] } }] };
+  const s = withReadCache({
+    async listGames() { return structuredClone(db.games); },
+    async saveGames(rid, gs) { db.games = structuredClone(gs); },
+    async saveGame(rid, g) { db.games = [structuredClone(g)]; },
+  });
+  const [g1] = await s.listGames('r');
+  await s.saveGames('r', [{ ...g1, alloc: { '2026-12-05': [null] } }]);          // Clear All
+  let asked = 0; s.onConflict = async () => { asked++; return true; };
+  await s.saveGame('r', { ...g1, alloc: { '2026-12-05': [{ p: 8, n: 'Bo Lee' }] } });  // then assigning someone
+  assert.equal(asked, 0, 'no false "someone else emptied it" question');
+});
