@@ -3,7 +3,7 @@
 // rebuilt from the same fetch.
 
 import { fixtureApi, fetchSeasons, fetchCompetitions, loadFixtures, mergeFixtures } from './fixtures.js';
-import { buildCalendar, compKeyOf, summarise, COMPS, groupOrder, suggestGroups, suggestUmpires, firstGroup, needsUmpires } from './logic.js';
+import { buildCalendar, compKeyOf, summarise, changedStamp, COMPS, groupOrder, suggestGroups, suggestUmpires, firstGroup, needsUmpires } from './logic.js';
 import { applyOrg } from './org-setup.js';
 
 // Bump when the information saved on each round changes shape, so stored rounds are rebuilt on the next visit.
@@ -125,7 +125,7 @@ export async function applyFresh(store, round, fresh, settings) {
   for (const g of res.games) byId.set(g.id, g);
   const all = [...byId.values()];
   const dates = datesOf(all.filter(g => !g.removed));
-  const patch = { id: round.id, dates, start: dates[0] || round.start, end: dates[dates.length - 1] || round.end, ...summarise(all), changedAt: new Date().toISOString() };
+  const patch = { id: round.id, dates, start: dates[0] || round.start, end: dates[dates.length - 1] || round.end, ...summarise(all), changedAt: changedStamp(round, all.filter(g => !g.removed)) };
   await store.saveRound(patch);
   if (store.saveFixtureList) await store.saveFixtureList(round.id, fixtureList({ ...round, ...patch }, all));
   return { ...res, all };

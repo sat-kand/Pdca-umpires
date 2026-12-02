@@ -447,3 +447,17 @@ test('junior grades start needing no umpires, unless the association umpires its
   assert.equal(suggestUmpires('U14 Blue', 'PDCA Junior Competition', { juniors: true }), 1);
   assert.equal(suggestUmpires('First Grade', 'Senior Competition'), 1);
 });
+
+import { changedStamp, publishedSnapshot } from '../js/logic.js';
+test('a round only counts as changed since publishing when who is on which game changes', () => {
+  const g = (id, alloc, extra = {}) => ({ id, grade: 'A1', comp: 'senior', days: [{ date: '2026-12-05' }], slots: 1, alloc, ...extra });
+  const mine = { p: 1, n: 'Ava Stone' };
+  const games = [g('g1', { '2026-12-05': [mine] }), g('g2', {})];
+  const round = { publishedAt: '2026-12-01T00:00:00.000Z', publishedAlloc: publishedSnapshot(games) };
+  assert.equal(changedStamp(round, games), round.publishedAt, 'same umpires: not changed');
+  const moreGames = [...games, g('g3', {})];                                         // a grade with nobody on it, added
+  assert.equal(changedStamp(round, moreGames), round.publishedAt, 'a grade added with no umpires: not changed');
+  assert.notEqual(changedStamp(round, [g('g1', { '2026-12-05': [{ p: 2, n: 'Bo Lee' }] }), g('g2', {})]), round.publishedAt, 'a different umpire: changed');
+  assert.notEqual(changedStamp(round, [g('g1', {}), g('g2', {})]), round.publishedAt, 'an umpire taken off: changed');
+  assert.notEqual(changedStamp({}, games), undefined);
+});

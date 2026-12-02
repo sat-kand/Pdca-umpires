@@ -5,7 +5,7 @@ import {
   fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
-  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
+  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
 } from './logic.js';
 import { saveReportPdf } from './report-pdf.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
@@ -103,7 +103,7 @@ async function openGradesModal({ store, round, chosenGames = new Set(), onDone }
       if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });   // availability dates rebuilt with them
     }
     if (changed.length) await store.saveGames(round.id, changed);
-    const patch = { ...summarise(games), changedAt: new Date().toISOString() };
+    const patch = { ...summarise(games), changedAt: changedStamp(round, games) };
     await store.saveRound({ id: round.id, ...patch });
     Object.assign(round, patch);
     const slotsByGrade = { ...(settings.slotsByGrade || {}) };
@@ -260,6 +260,7 @@ export async function viewPastAllocations(ctx) {
 // Allocation board
 // ---------------------------------------------------------------------------
 
+const DRAFTS = new Map();                         // round id → unsaved board changes (see viewBoard)
 export async function viewBoard(ctx, rid) {
   const { store } = ctx;
   try { await applyWithdrawals(store); } catch (e) { console.error('dropouts', e); }               // anyone who pulled out, first
@@ -288,9 +289,10 @@ export async function viewBoard(ctx, rid) {
   // Picking umpires is kept on this device until the officer presses Save Draft or Publish: nothing goes to the cloud (and nothing is
   // checked against other people's changes) before then. What is kept is only the board's own fields of each game, plus the game as it
   // was first read, so that Save Draft can tell what someone else changed in the meantime.
-  const DRAFT_KEY = 'tu-draft-v1|' + rid;
-  const drafts = (() => { try { const d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); if (d && d.games && d.bases) return d; } catch { /* none */ } return { games: {}, bases: {} }; })();
-  const persistDraft = () => { try { if (Object.keys(drafts.games).length) localStorage.setItem(DRAFT_KEY, JSON.stringify(drafts)); else localStorage.removeItem(DRAFT_KEY); } catch { /* storage full or blocked: the changes still stand on this screen */ } };
+  // Kept for as long as the page is open (moving between the round's tabs keeps them); refreshing the browser starts again from
+  // the last saved draft or the published version.
+  const drafts = (DRAFTS.has(rid) ? DRAFTS : DRAFTS.set(rid, { games: {}, bases: {} })).get(rid);
+  const persistDraft = () => {};
   const mineOf = g => ({ alloc: structuredClone(g.alloc || {}), slots: g.slots, changeNote: g.changeNote || '' });
   const unsaved = () => Object.keys(drafts.games).length;
   // The saved games with this device's unsaved changes laid over them.
@@ -310,7 +312,7 @@ export async function viewBoard(ctx, rid) {
   const wrap = h('div');
 
   // Every change to the allocation is stamped, so the board can say whether what umpires can see is current.
-  const applyStats = () => { const patch = { ...summarise(B.games), changedAt: new Date().toISOString() }; Object.assign(B.round, patch); return patch; };
+  const applyStats = () => { const patch = { ...summarise(B.games), changedAt: changedStamp(B.round, B.games) }; Object.assign(B.round, patch); return patch; };
   const persistStats = async () => { const patch = applyStats(); await store.saveRound({ id: rid, ...patch }); };
   if (hadDrafts) applyStats();                   // unsaved changes already count towards "changed since published"
   // Only the grades the officer picked are listed; the rest of the competition stays out of the way.
@@ -548,7 +550,8 @@ export async function viewBoard(ctx, rid) {
     const publishBtn = h('button', { class: 'btn pub-main ' + (pub.key === 'live' ? '' : 'primary'), type: 'button', title: pub.label },
       pub.key === 'stale' ? 'Re-publish' : pub.key === 'live' ? pub.label : 'Publish');
     publishBtn.disabled = pub.key === 'live';
-    publishBtn.onclick = guard(async () => {
+    publishBtn.onclick = busy(publishBtn, guard(async () => {
+      publishBtn.textContent = pub.key === 'stale' ? 'Re-publishing…' : 'Publishing…';      // the tap shows at once
       await saveDraft();                         // this device's changes are checked against others' and saved first
       // Umpires see this copy until the next publish; the officer can keep working on the board meanwhile.
       const patch = { published: true, publishedAt: new Date().toISOString(), publishedAlloc: publishedSnapshot(B.games) };
@@ -558,21 +561,13 @@ export async function viewBoard(ctx, rid) {
       toast((pub.key === 'stale' ? 'Re-published: umpires can see the changes' : 'Published: umpires can see their allocations')
         + (left > 0 ? ` (${left} place${left === 1 ? '' : 's'} still empty)` : ''), 'ok');
       draw();
-    });
+    }));
     const draftBtn = h('button', { class: 'btn', type: 'button', disabled: !unsaved(), title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, 'Save Draft');
     draftBtn.onclick = busy(draftBtn, guard(async () => {
       const n = await saveDraft();
       toast(n ? 'Draft saved: other admins can see it. Umpires will not until you publish.' : 'Nothing to save', 'ok');
       draw();
     }));
-    const discardBtn = h('button', { class: 'link', type: 'button' }, 'Discard Changes');
-    discardBtn.onclick = guard(async () => {
-      if (!await ask('Throw away the changes made on this device since the last Save Draft?', { ok: 'Discard', danger: true })) return;
-      drafts.games = {}; drafts.bases = {}; persistDraft();
-      if (store.refreshData) store.refreshData();
-      B.games = await store.listGames(rid); B.round = await store.getRound(rid);
-      draw();
-    });
     const unpublishBtn = h('button', { class: 'link', type: 'button' }, 'Unpublish');
     unpublishBtn.onclick = guard(async () => {
       if (!await ask('Hide these allocations from umpires again?', { ok: 'Unpublish', danger: true })) return;
@@ -635,10 +630,9 @@ export async function viewBoard(ctx, rid) {
       tabs(rid, ''),
       h('div', { class: 'card toolbar' },
         h('div', { class: 'actions' }, gradesBtn, autoBtn, updBtn, clearBtn),
-        h('div', { class: 'publish' }, draftBtn, publishBtn, B.round.published && unpublishBtn, unsaved() > 0 && discardBtn)),
+        h('div', { class: 'publish' }, draftBtn, publishBtn, B.round.published && unpublishBtn)),
       h('div', { class: 'summary' },
         h('span', { class: 'chip ' + (st.needed && st.filled === st.needed ? 'ok' : 'warn') }, `${st.filled} of ${st.needed} slots filled`),
-        unsaved() > 0 && h('span', { class: 'chip warn', title: 'Kept on this device until you press Save Draft or Publish' }, `${unsaved()} game${unsaved() === 1 ? '' : 's'} not saved yet`),
         h('span', { class: 'chip ' + (warnings.length ? 'warn' : 'ok') }, warnings.length ? `${warnings.length} warning${warnings.length > 1 ? 's' : ''}` : 'No warnings'),
         noReply().length > 0 && h('span', { class: 'chip' }, `${noReply().length} umpires haven't replied`)),
       warnings.length > 0 && h('details', { class: 'card', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } }, h('summary', {}, 'Show Warnings'),
@@ -649,7 +643,6 @@ export async function viewBoard(ctx, rid) {
           h('thead', {}, h('tr', {}, ['Grade', 'Fixture', 'Ground', 'Umpires'].map(c => h('th', {}, c)))),
           h('tbody', {}, s.games.map(g => gameRow(g, busyMap, loads))))))),
       !sections.length && h('p', { class: 'muted' }, 'No grades selected yet. Press Select grades to choose the grades that need umpires.'),
-      h('p', { class: 'muted' }, '"allocated" next to a name means they are already on another game that day. Names are in last-name order.'),
     ];
   }
 
@@ -901,7 +894,6 @@ export async function viewReport(ctx, rid) {
     tabs(rid, '/report', isLocked(round)),
     isLocked(round) && h('p', { class: 'notice' }, `This round finished on ${fmtDay(round.end || round.start)}, so it can no longer be changed (allocations stay open for ${EDIT_DAYS_AFTER} days after the last game).`),
     h('div', { class: 'card noprint' },
-      st.filled < st.needed && h('p', { class: 'notice warn' }, `${st.needed - st.filled} slot(s) are still unallocated and show as "—" on the report.`),
       !round.published && !isLocked(round) && h('p', { class: 'notice' }, 'This round is not published yet, so umpires cannot see it in the app. Publish it from the Assign tab.'),
       isLocked(round) ? h('p', {}, save) : [h('p', {}, save, ' ', copyEmails, ' ', draft),
         h('p', { class: 'muted' }, 'Download the PDF, then attach it to the email draft.')]),

@@ -386,6 +386,13 @@ export function publishedSnapshot(games) {
   }
   return out;
 }
+// The "changed" time of a round: what umpires can see only goes out of date when who is on which game changes (someone put on,
+// taken off or swapped), not for anything else done to the round (grades added or removed, fixtures refreshed, notes).
+export function changedStamp(round, games) {
+  if (!round || !round.publishedAlloc || !round.publishedAt) return new Date().toISOString();
+  const canon = v => v && typeof v === 'object' ? (Array.isArray(v) ? v.map(canon) : Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])]))) : v;
+  return JSON.stringify(canon(publishedSnapshot(games))) === JSON.stringify(canon(round.publishedAlloc)) ? round.publishedAt : new Date().toISOString();
+}
 export function publishedAllocFor(round, game, date) {
   if (round && round.publishedAlloc) return ((round.publishedAlloc[game.id] || {})[date]) || [];
   return allocFor(game, date);
