@@ -1026,3 +1026,15 @@ html:not(.app).working { cursor: progress; }
 .alloc-home .tile-cont > .info-panel { background: none; border: 0; padding: 0; font-size: .82rem; color: #475569; }
 .alloc-home .comp-tile.empty { opacity: 1; color: var(--soft); }
 .alloc-home .load-more { margin: 8px 0; }
+.alloc-home a.kpi { text-decoration: none; color: inherit; }
+.alloc-home .kpi-note.link { color: var(--blue); }
+/* On a phone the four numbers are one slim strip: number and label only, so the week's tiles start near the top. */
+@media (max-width: 640px) {
+  .alloc-home .kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .alloc-home .kpi { padding: 7px 6px; text-align: center; display: flex; flex-direction: column-reverse; justify-content: flex-end; }
+  .alloc-home .kpi-value { font-size: 1.05rem; margin: 0; line-height: 1.2; }
+  .alloc-home .kpi-value small { font-size: .75rem; }
+  .alloc-home .kpi-label { font-size: .68rem; line-height: 1.2; margin-top: 2px; }
+  .alloc-home .kpi-note, .alloc-home .kpi .pbar { display: none; }
+  .alloc-home .kpi.go .kpi-label { color: var(--blue); }
+}

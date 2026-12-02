@@ -306,7 +306,7 @@ with sync_playwright() as p:
     check("0 of 4 games filled" in tile("T20").inner_text(), "T20 tile: 0 / 4 filled")
     check("Choose Grades" in tile("Junior").inner_text() and "0 of 0" not in tile("Junior").inner_text(), "Junior tile with nothing picked just says Choose grades (no 0/0)")
     check(page.locator("a.tile-body").count() == 4, "each tile opens its own round")
-    check(page.locator(".alloc-home .kpi").count() == 4 and "Games this week" in page.inner_text(".alloc-home .kpis"), "Allocate opens with four summary tiles")
+    check(page.locator(".alloc-home .kpi").count() == 4 and "Filled this week" in page.inner_text(".alloc-home .kpis"), "Allocate opens with four summary tiles")
     check(page.locator(".alloc-home .pbar").count() >= 1 and page.locator(".comp-tile .tag").count() >= 1, "tiles show a progress bar and a status tag")
     check(page.locator(".comp-tile button:has-text('Select grades')").count() == 0, "no Select grades button on the tiles")
 
@@ -876,7 +876,7 @@ with sync_playwright() as p:
     sign_in(page, "admin@demo.test")
     page.wait_for_selector(".alloc-home .kpis")
     jr = page.locator(".alloc-home .kpi:has-text('Join requests')")
-    check("5" in jr.inner_text() and jr.locator("a:has-text('Review requests')").count() == 1, "Allocate shows 5 join requests with a link to review them")
+    check("5" in jr.inner_text() and page.locator("a.kpi:has-text('Join requests')").count() == 1, "Allocate shows 5 join requests with a link to review them")
     check(page.locator("nav .menu > summary .badge").inner_text() == "5", "and a count beside My Organisation")
     page.click("nav .menu > summary")
     page.click(".menu-items .nav-link:has-text('Members')")
