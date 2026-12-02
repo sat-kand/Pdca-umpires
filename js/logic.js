@@ -525,21 +525,21 @@ export function summarise(games) {
 }
 
 // When games start and, for games of more than one day, when their other days are: one line per start
-// day and format, e.g. { date: '2026-11-21', n: 6, type: 'Two Day', later: ['2026-11-28'], noLater: 0 }.
+// day, format and round, e.g. { date: '2026-11-21', n: 6, type: 'Two Day', round: 'Round 7', later: ['2026-11-28'], noLater: 0 }.
 // `noLater` counts games of that kind with only one day listed in the fixtures so far.
 export function startSummary(games) {
   const by = new Map();
   for (const g of games) {
     const ds = (g.days || []).map(d => d.date).sort();
     if (!ds.length) continue;
-    const k = ds[0] + '|' + (g.matchType || '');
-    if (!by.has(k)) by.set(k, { date: ds[0], n: 0, type: g.matchType || '', later: [], single: 0 });
+    const k = ds[0] + '|' + (g.matchType || '') + '|' + (g.roundName || '');
+    if (!by.has(k)) by.set(k, { date: ds[0], n: 0, type: g.matchType || '', round: g.roundName || '', later: [], single: 0 });
     const e = by.get(k);
     e.n++;
     if (ds.length > 1) e.later = [...new Set([...e.later, ...ds.slice(1)])].sort(); else e.single++;
   }
   return [...by.values()].map(({ single, ...e }) => ({ ...e, noLater: e.later.length ? single : 0 }))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type));
+    .sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type) || a.round.localeCompare(b.round, undefined, { numeric: true }));
 }
 
 // Sum of appointments per umpire across stats from other rounds + this one.
@@ -782,3 +782,9 @@ export function newPid() {
 }
 
 export function emailKey(email) { return (email || '').trim().toLowerCase(); }
+
+// 'Round 7' -> 'R7' for the tiles; a named round (Semi Finals) is kept as it is.
+export function roundShort(name) {
+  const m = /^Round\s+(\d+)$/i.exec((name || '').trim());
+  return m ? 'R' + m[1] : (name || '').trim();
+}

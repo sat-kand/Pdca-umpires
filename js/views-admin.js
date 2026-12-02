@@ -5,7 +5,7 @@ import {
   fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
-  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
+  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
 } from './logic.js';
 import { saveReportPdf } from './report-pdf.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
@@ -164,8 +164,9 @@ export async function viewAdminHome(ctx) {
           // One line per start day, so games on Saturday and on Sunday are not read as one two-day game.
           ? h('ul', { class: 'plain tile-starts' }, r.starts.map(s => h('li', {},
             h('strong', { class: 'tile-round' }, fmtDay(s.date)), ' ',
-            h('span', { class: 'muted' }, `${s.n} ${s.type ? s.type + ' ' : ''}game${s.n === 1 ? '' : 's'}`
-              + (s.later.length ? `, ${s.later.length === 1 ? 'day 2' : 'then'} ${s.later.map(d => fmtDay(d).replace(/ /g, ' ')).join(' or ')}` : '')
+            // Date · round · count, on one line: the later day drops its weekday when it is the same as the start day's.
+            h('span', { class: 'muted' }, (s.round ? `· ${roundShort(s.round)} · ` : '') + `${s.n} ${s.type ? s.type + ' ' : ''}game${s.n === 1 ? '' : 's'}`
+              + (s.later.length ? `, ${s.later.length === 1 ? 'day 2' : 'then'} ${s.later.map(d => (fmtDay(d).split(',')[0] === fmtDay(s.date).split(',')[0] ? fmtDay(d).replace(/^\w+, /, '') : fmtDay(d)).replace(/ /g, '\u00a0')).join(' or ')}` : '')
               + (s.noLater ? ` (${s.noLater} with no day 2 in the fixtures yet)` : '')))))
           : h('ul', { class: 'plain tile-starts' }, h('li', {}, h('strong', { class: 'tile-round' }, here.map(d => fmtDay(d)).join(' & ')), ' ',
             h('span', { class: 'muted' }, r.formats || '', later.length ? ` · continues ${later.map(fmtDay).join(' & ')}` : ''))),
@@ -632,9 +633,9 @@ export async function viewBoard(ctx, rid) {
       const games = visible().filter(g => !g.removed);
       const dates = [...new Set(games.flatMap(g => g.days.map(d => d.date)))].sort();
       const comps = [...new Set(games.map(g => compKeyOf(g)))];
-      const free = (u, d) => comps.some(c => availStatus(B.availByEmail, u, c, d) === 'yes');
+      const free = (u, d) => comps.some(c => availStatus(B.availByEmail, u, c, d) === 'yes' || claimOf(u.pid, d, c));      // said yes, or chose a game as a player umpire
       const on = new Set(games.flatMap(g => Object.values(g.alloc || {}).flatMap(a => (a || []).filter(Boolean).map(x => x.p))));
-      const who = B.umpires.filter(canUmpire).map(u => ({ u, days: dates.filter(d => free(u, d)).length })).filter(x => x.days > 0);
+      const who = B.umpires.map(u => ({ u, days: dates.filter(d => free(u, d)).length })).filter(x => x.days > 0);
       const row = (label, list) => ({ label, of: list.length, n: list.filter(x => on.has(x.u.pid)).length });
       if (!games.length) return [];
       if (!games.some(g => g.days.length > 1)) return [row('', who)];

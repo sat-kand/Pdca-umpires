@@ -298,7 +298,8 @@ with sync_playwright() as p:
     page.wait_for_selector(".tile-round")
     sen_t = tile("Senior").inner_text().replace("\xa0", " ")
     check(sen_t.upper().index(S1.upper()) < sen_t.upper().find(N2.upper()) and "ROUND" not in sen_t.upper(), "tile lists each start day, not the round name")
-    check(f"Two Day games, day 2 {S2}" in sen_t, f"each start day says how many games and when their day 2 is: {sen_t!r}")
+    check(re.search(r"· R\d+ · \d+ Two Day games, day 2 " + re.escape(S2.split(", ")[1]), sen_t) is not None, f"the round, in short, sits between the date and the count: {sen_t!r}")
+    check(f"Two Day games, day 2 {S2.split(', ')[1]}" in sen_t, f"each start day says how many games and when their day 2 is: {sen_t!r}")
     check("5 grades selected" in sen_t and "0 of 13 games filled" in sen_t, f"Senior tile: 5 grades selected, 0 of 13 games filled (26 places, two-day games counted once): {sen_t!r}")
     check("Two Day" in sen_t and "Mens" not in sen_t and "Women" not in sen_t, "Senior tile shows the fixtures' own match type: Two Day (no made-up grade groups)")
     check("T20" in tile("T20").inner_text().replace("T20\n", "", 1), "T20 tile shows the match type T20")
@@ -1850,7 +1851,7 @@ with sync_playwright() as p:
     while page.locator("button:has-text('Load next week')").count():
         page.click("button:has-text('Load next week')")
     check(page.locator(".comp-tile:has(h2:has-text('Senior'))").count() == 3, "all Senior weeks are reachable (three here)")
-    check(S1.upper() in tile("Senior").inner_text().upper() and f"day 2 {S2}" in tile("Senior").inner_text().replace("\xa0", " ") and N2.upper() in tile("T20").inner_text().upper(),
+    check(S1.upper() in tile("Senior").inner_text().upper() and f"day 2 {S2.split(', ')[1]}" in tile("Senior").inner_text().replace("\xa0", " ") and N2.upper() in tile("T20").inner_text().upper(),
           "each tile shows its own week's day, with a two-day game's second day as a note")
     check(page.locator("text=Updating fixtures").count() == 0, "loading finished")
     check("Choose Grades" in tile("Senior").inner_text(), "nothing is picked until the officer picks grades")
