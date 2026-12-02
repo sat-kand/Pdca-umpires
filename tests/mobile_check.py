@@ -137,6 +137,7 @@ def main():
         page.wait_for_selector("table.board")
         rid = page.evaluate("() => location.pathname.split('/').pop()")
         shot("05-assign-board", "table.board")
+        page.locator(".fills .summary.tappable").last.click(); page.wait_for_selector("dialog.todo-pop[open]"); shot("05c-unallocated-popup", "dialog.todo-pop"); page.click(".todo-x")
         # A game with 2 umpires, one with a long name: the pickers share the line on a laptop and wrap when needed.
         page.evaluate("""() => { const k = 'pdca-umpires-demo-v2'; const db = JSON.parse(localStorage.getItem(k)); const u = Object.values(db.orgs.pdca.umpires)[0]; u.name = 'Alexandria Montgomery-Fitzwilliam'; localStorage.setItem(k, JSON.stringify(db)); }""")
         page.reload(); page.wait_for_selector("table.board")

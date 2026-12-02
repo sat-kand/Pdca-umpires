@@ -422,6 +422,13 @@ with sync_playwright() as p:
     check(page.locator(".fills .summary.fill").count() == 3 and page.locator(".fills").inner_text().count("Available Umpires Allocated") == 2
           and "Both Days" in page.locator(".fills").inner_text() and "One Day Only" in page.locator(".fills").inner_text(),
           "under the slots bar: Umpires allocated, split by available both days and one day only for two-day games")
+    page.locator(".fills .summary.tappable").first.click(); page.wait_for_selector("dialog.todo-pop[open]")
+    tp = page.locator("dialog.todo-pop").inner_text()
+    check("not yet allocated" in tp and ("Members" in tp or "Non-members" in tp or "Player umpires" in tp), f"tapping an umpires bar lists who has no game yet: {tp[:80]!r}")
+    page.click(".todo-x"); page.wait_for_selector("dialog.todo-pop", state="detached")
+    page.locator(".fills .summary.tappable").last.click(); page.wait_for_selector("dialog.todo-pop[open]")
+    page.mouse.click(3, 3); page.wait_for_selector("dialog.todo-pop", state="detached")
+    check(True, "the list closes with the cross and with a tap outside it")
     check(page.locator(".publish .pub-main").inner_text() == "Save" and page.locator("button:has-text('Publish')").count() == 0, "a round that was never published starts at Save, not Publish")
     page.click("a.tab:has-text('Availabilit')"); page.wait_for_selector("td.av"); page.click("a.tab:has-text('Assign')"); page.wait_for_selector("table.board")
     check(page.locator(".change:has-text('Teams changed')").count() == 0, "and is gone when the page is opened again")

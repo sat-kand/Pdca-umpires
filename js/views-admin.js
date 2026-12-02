@@ -636,12 +636,31 @@ export async function viewBoard(ctx, rid) {
       const free = (u, d) => comps.some(c => availStatus(B.availByEmail, u, c, d) === 'yes' || claimOf(u.pid, d, c));      // said yes, or chose a game as a player umpire
       const on = new Set(games.flatMap(g => Object.values(g.alloc || {}).flatMap(a => (a || []).filter(Boolean).map(x => x.p))));
       const who = B.umpires.map(u => ({ u, days: dates.filter(d => free(u, d)).length })).filter(x => x.days > 0);
-      const row = (label, list) => ({ label, of: list.length, n: list.filter(x => on.has(x.u.pid)).length });
+      const row = (label, list) => ({ label, of: list.length, n: list.filter(x => on.has(x.u.pid)).length, todo: list.filter(x => !on.has(x.u.pid)).map(x => ({ u: x.u, dates: dates.filter(d => free(x.u, d)),
+        kind: dates.some(d => comps.some(c => claimOf(x.u.pid, d, c))) ? 'player' : canUmpire(x.u) ? 'member' : 'non' })) });
       if (!games.length) return [];
       if (!games.some(g => g.days.length > 1)) return [row('', who)];
       return [row('Both Days', who.filter(x => x.days === dates.length)), row('One Day Only', who.filter(x => x.days < dates.length))];
     })();
-    const fillRow = (n, of, text) => h('div', { class: 'summary fill' + (of && n === of ? ' done' : '') },
+    // Tapping an umpires bar lists who is still without a game, in a window that closes on a tap outside it, the cross, or Escape.
+    const showTodo = (p) => {
+      const dlg = h('dialog', { class: 'modal todo-pop', 'aria-label': 'Not yet allocated' });
+      const close = () => { dlg.close(); dlg.remove(); };
+      const kinds = [['member', 'Members'], ['non', 'Non-members'], ['player', 'Player umpires']];
+      const groups = list => kinds.map(([k, t]) => [t, list.filter(x => x.kind === k)]).filter(([, l]) => l.length).map(([t, l]) => [
+        h('p', { class: 'todo-sec' }, `${t} · ${l.length}`), ...l.map(x => h('div', { class: 'todo-row' }, x.u.name))]);
+      const days = [...new Set(p.todo.flatMap(x => x.dates))].sort();
+      const body = p.label === 'One Day Only'
+        ? days.map(d => [h('p', { class: 'todo-day' }, fmtDay(d)), ...groups(p.todo.filter(x => x.dates.includes(d)))])
+        : groups(p.todo);
+      dlg.append(h('div', { class: 'todo-head' }, h('h2', {}, `${p.todo.length} not yet allocated${p.label ? ' · ' + p.label : ''}`),
+        h('button', { type: 'button', class: 'todo-x', 'aria-label': 'Close', onclick: close }, '\u00d7')), h('div', { class: 'todo-list' }, body));
+      dlg.addEventListener('click', e => { if (e.target === dlg) close(); });       // a tap on the dim area round the box
+      dlg.addEventListener('close', () => dlg.remove());
+      document.body.append(dlg); dlg.showModal();
+    };
+    const fillRow = (n, of, text, p) => h('div', Object.assign({ class: 'summary fill' + (of && n === of ? ' done' : '') + (p && p.todo.length ? ' tappable' : '') },
+      p && p.todo.length ? { role: 'button', tabindex: '0', onclick: () => showTodo(p), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showTodo(p); } } } : {}),
       h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${of ? Math.round(100 * n / of) : 0}%` })),
       h('span', {}, h('strong', {}, String(n)), text));
     const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
@@ -657,7 +676,7 @@ export async function viewBoard(ctx, rid) {
         h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt)) ? draftBtn : publishBtn, B.round.published && unpublishBtn),
         h('div', { class: 'fills' },
           fillRow(st.filled, st.needed, ` of ${st.needed} slots filled`),
-          pools.map(p => fillRow(p.n, p.of, ` of ${p.of} Available Umpires Allocated${p.label ? ' · ' + p.label : ''}`)))),
+          pools.map(p => fillRow(p.n, p.of, ` of ${p.of} Available Umpires Allocated${p.label ? ' · ' + p.label : ''}`, p)))),
       warnings.length > 0 && h('details', { class: 'warns', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } },
         h('summary', {}, h('span', { class: 'w-ico', 'aria-hidden': 'true' }, '\u26a0'), h('strong', {}, `${warnings.length} warning${warnings.length > 1 ? 's' : ''}`),
           h('span', { class: 'w-toggle' }, h('span', { class: 'show' }, 'Review'), h('span', { class: 'hide' }, 'Hide'))),
