@@ -1200,14 +1200,19 @@ with sync_playwright() as p:
              + "\nV Palaniappan\tumpire10@demo.test\tDay 1, Day 2\tNot Available\tok"
              + "\nSam Casual\tsam.casual@demo.test\tYes\tYes\t"
              + "\nNo Address\t\tYes\tYes\t")
-    page.click(".import-card .paste-rows > summary")
-    page.fill(".import-card textarea", sheet)
+    check(page.locator(".avail-import .paste-rows").count() == 0 and "paste the rows" not in page.inner_text(".avail-import"), "no 'Or paste the rows from your sheet' option")
+    open("/tmp/avail-sheet.tsv", "w").write(sheet)
+    page.set_input_files(".avail-import input[type=file]", "/tmp/avail-sheet.tsv")
     page.wait_for_selector(".import-card .import-map .map-row")
     cols = page.evaluate("() => [...document.querySelectorAll('.avail-import .import-map > .map-list > .map-row')].map(r => [r.querySelector('.map-from strong').textContent, r.querySelector('select').selectedOptions[0].textContent])")
     check(cols[0] == ["Name", "Full Name"] and cols[1] == ["Email", "Email"] and all(c[1].startswith(cal[k].get("label", "")) for k, c in enumerate(cols[2:4])),
           f"Match Your Columns guesses who and which round each column is: {cols}")
     check(page.locator(".avail-import details.value-map summary:has-text('All understood')").count() == 1, "every answer in the sheet is understood")
     check("Not brought in: Comments" in page.inner_text(".avail-import .import-map"), "a column that is not a round is left out, and can be brought back")
+    page.click(".avail-import .map-removed button:has-text('Comments')")
+    check(page.locator(".avail-import .import-map .map-row[data-col='4'] button.map-remove").count() == 1, "a column brought back has a Remove button")
+    page.click(".avail-import .import-map .map-row[data-col='4'] button.map-remove")
+    check("Not brought in: Comments" in page.inner_text(".avail-import .import-map") and page.locator(".avail-import .import-map .map-row[data-col='4']").count() == 0, "Remove sends it back to Not brought in")
     page.click(".avail-import button:has-text('Check it')")
     page.wait_for_selector(".avail-import .import-counts")
     out = page.inner_text(".avail-import .import-out")

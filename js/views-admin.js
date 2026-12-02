@@ -967,7 +967,9 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
       h('ul', { class: 'plain map-list' }, shown.map(i => h('li', { class: 'map-row', 'data-col': i },
         h('span', { class: 'map-from' }, h('strong', {}, head[i] || `Column ${i + 1}`), h('span', { class: 'muted small map-sample' }, sample(i))),
         h('span', { class: 'map-arrow', 'aria-hidden': 'true' }, '→'),
-        h('span', { class: 'map-to' }, fieldSel(i))))),
+        h('span', { class: 'map-to' }, fieldSel(i),
+          h('button', { class: 'link map-remove', type: 'button', 'aria-label': `Do not bring in ${head[i] || 'column ' + (i + 1)}`,
+            onclick: () => { choice[i] = ''; guesses[i] = ''; stale(); drawMap(); } }, 'Remove'))))),
       removed.length > 0 && h('p', { class: 'muted small map-removed' }, 'Not brought in: ',
         removed.map((i, n) => [n ? ', ' : '', h('button', { class: 'link', type: 'button', title: 'Choose what this column holds',
           onclick: () => { choice[i] = guesses[i] || 'name'; guesses[i] = guesses[i] || choice[i]; stale(); drawMap(); } }, head[i])])),
@@ -1067,7 +1069,6 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
     h('div', { class: 'import-step' },
       h('p', { class: 'muted' }, `Bring in the availability sheet you already keep for ${compLabel(comp())}: one row per umpire, a column for each round. Only the dates in the sheet change; everything else is left alone.`),
       h('p', {}, h('label', {}, 'Choose a file (.xlsx or .csv) ', file)),
-      h('details', { class: 'paste-rows' }, h('summary', {}, 'Or paste the rows from your sheet'), box),
       mapOut,
       h('p', {}, checkBtn, ' ', importBtn), out));
 }
