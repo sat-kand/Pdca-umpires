@@ -517,7 +517,7 @@ export async function viewBoard(ctx, rid) {
 
   function gameRow(g, busyMap, loads) {
     const n = slotCount(g);
-    return h('tr', { class: (g.removed ? 'removed ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
+    return h('tr', { class: (g.removed ? 'removed ' : '') + (gradeShort(g.grade).length > 5 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
       h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
       h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
         g.changeNote && h('div', { class: 'change' }, '✎ ', g.changeNote, ' ',

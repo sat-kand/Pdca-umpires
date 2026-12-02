@@ -1094,6 +1094,12 @@ html:not(.app).working { cursor: progress; }
 .assign-board .chip.pu { background: #E8EEFC; color: #1B3FA8; border-radius: 4px; font-size: .72rem; font-weight: 600; white-space: nowrap; }
 .assign-board .change { color: #B54708; font-size: .8rem; }
 
+/* A long grade name (Sunday T20 Spring 2026) gets a line of its own and the match drops to the next line. */
+.assign-board .alloc-board tr.long-grade td.c-grade { grid-column: 1 / 3; grid-row: 1; }
+.assign-board .alloc-board tr.long-grade td.c-grade .chip.grade { display: inline-block; max-width: 100%; text-align: left; white-space: normal; }
+.assign-board .alloc-board tr.long-grade td.c-fix { grid-column: 1 / 3; grid-row: 2; margin-top: 4px; }
+.assign-board .alloc-board tr.long-grade td.c-ground { grid-column: 1 / 3; grid-row: 3; }
+
 @media (max-width: 640px) {
   .assign-board { gap: 12px; }
   .assign-board .board-head { align-items: flex-start; }
@@ -1106,6 +1112,9 @@ html:not(.app).working { cursor: progress; }
   .assign-board .alloc-board td.c-fix { grid-column: 2; grid-row: 1; }
   .assign-board .alloc-board td.c-ground { grid-column: 2; grid-row: 2; }
   .assign-board .alloc-board td.c-ump { grid-column: 1 / -1; grid-row: 3; margin-top: 10px; }
+  .assign-board .alloc-board tr.long-grade td.c-grade, .assign-board .alloc-board tr.long-grade td.c-fix, .assign-board .alloc-board tr.long-grade td.c-ground { grid-column: 1 / -1; }
+  .assign-board .alloc-board tr.long-grade td.c-ground { grid-row: 3; }
+  .assign-board .alloc-board tr.long-grade td.c-ump { grid-row: 4; }
   .assign-board .day-block { flex-direction: column; align-items: stretch; gap: 4px; }
   .assign-board .day-label { flex: none; }
   .assign-board .slots { grid-template-columns: minmax(0, 1fr) 2.6rem; }
