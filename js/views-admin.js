@@ -634,25 +634,34 @@ export async function viewBoard(ctx, rid) {
       const dates = [...new Set(games.flatMap(g => g.days.map(d => d.date)))].sort();
       const comps = [...new Set(games.map(g => compKeyOf(g)))];
       const free = (u, d) => comps.some(c => availStatus(B.availByEmail, u, c, d) === 'yes' || claimOf(u.pid, d, c));      // said yes, or chose a game as a player umpire
-      const on = new Set(games.flatMap(g => Object.values(g.alloc || {}).flatMap(a => (a || []).filter(Boolean).map(x => x.p))));
+      const onDays = new Map();               // umpire -> the days they have a game on
+      for (const g of games) for (const [d, arr] of Object.entries(g.alloc || {})) for (const x of (arr || [])) if (x) (onDays.get(x.p) || onDays.set(x.p, new Set()).get(x.p)).add(d);
       const who = B.umpires.map(u => ({ u, days: dates.filter(d => free(u, d)).length })).filter(x => x.days > 0);
-      const row = (label, list) => ({ label, of: list.length, n: list.filter(x => on.has(x.u.pid)).length, todo: list.filter(x => !on.has(x.u.pid)).map(x => ({ u: x.u, dates: dates.filter(d => free(x.u, d)),
-        kind: dates.some(d => comps.some(c => claimOf(x.u.pid, d, c))) ? 'player' : canUmpire(x.u) ? 'member' : 'non' })) });
+      // Someone free on every day only counts once they have a game on every day: a game on just one of them is still work to do.
+      const row = (label, list, both) => {
+        const got = x => { const n = (onDays.get(x.u.pid) || new Set()).size; return both ? n >= dates.length : n > 0; };
+        const kindOf = u => dates.some(d => comps.some(c => claimOf(u.pid, d, c))) ? 'player' : canUmpire(u) ? 'member' : 'non';
+        return { label, of: list.length, n: list.filter(got).length, todo: list.filter(x => !got(x)).map(x => {
+          const mine = [...(onDays.get(x.u.pid) || [])].sort();
+          return { u: x.u, dates: dates.filter(d => free(x.u, d)), kind: kindOf(x.u), partial: mine }; }) };
+      };
       if (!games.length) return [];
-      if (!games.some(g => g.days.length > 1)) return [row('', who)];
-      return [row('Both Days', who.filter(x => x.days === dates.length)), row('One Day Only', who.filter(x => x.days < dates.length))];
+      if (!games.some(g => g.days.length > 1)) return [row('', who, false)];
+      return [row('Both Days', who.filter(x => x.days === dates.length), true), row('One Day Only', who.filter(x => x.days < dates.length), false)];
     })();
     // Tapping an umpires bar lists who is still without a game, in a window that closes on a tap outside it, the cross, or Escape.
     const showTodo = (p) => {
       const dlg = h('dialog', { class: 'modal todo-pop', 'aria-label': 'Not yet allocated' });
       const close = () => { dlg.close(); dlg.remove(); };
       const kinds = [['member', 'Members'], ['non', 'Non-members'], ['player', 'Player umpires']];
+      const part = p.todo.filter(x => x.partial.length);      // two-day umpires with a game on only some of their days
       const groups = list => kinds.map(([k, t]) => [t, list.filter(x => x.kind === k).sort((a, b) => compareMembers(a.u, b.u))]).filter(([, l]) => l.length).map(([t, l]) => [
         h('p', { class: 'todo-sec' }, `${t} · ${l.length}`), ...l.map(x => h('div', { class: 'todo-row' }, x.u.name))]);
+      const partSec = () => part.length ? [h('p', { class: 'todo-sec' }, `Allocated one day only · ${part.length}`), ...part.sort((a, b) => compareMembers(a.u, b.u)).map(x => h('div', { class: 'todo-row' }, x.u.name, h('span', { class: 'todo-on' }, ' · on ' + x.partial.map(d => fmtDay(d)).join(', '))))] : [];
       const days = [...new Set(p.todo.flatMap(x => x.dates))].sort();
       const body = p.label === 'One Day Only'
         ? days.map(d => [h('p', { class: 'todo-day' }, fmtDay(d)), ...groups(p.todo.filter(x => x.dates.includes(d)))])
-        : groups(p.todo);
+        : [...groups(p.todo.filter(x => !x.partial.length)), ...partSec()];
       dlg.append(h('div', { class: 'todo-head' }, h('h2', {}, `${p.todo.length} not yet allocated${p.label ? ' · ' + p.label : ''}`),
         h('button', { type: 'button', class: 'todo-x', 'aria-label': 'Close', onclick: close }, '\u00d7')), h('div', { class: 'todo-list' }, body));
       dlg.addEventListener('click', e => { if (e.target === dlg) close(); });       // a tap on the dim area round the box

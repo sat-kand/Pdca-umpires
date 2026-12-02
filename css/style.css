@@ -1149,3 +1149,4 @@ dialog.todo-pop[open] { display: flex; }
 /* A window or sheet open: the page behind it does not scroll, and scrolling its own list never carries on to the page */
 html:has(dialog[open]), html:has(.ask-back) { overflow: hidden; }
 dialog.modal, .todo-list, .ask-sheet { overscroll-behavior: contain; }
+.todo-on { color: #667085; font-size: .82rem; }
