@@ -738,10 +738,34 @@ with sync_playwright() as p:
         check(page.locator("td.av.ok, td.av.no").count() > 0, "a round with no grades selected still shows availability for its days")
         ranks = page.locator("table.board tbody tr").evaluate_all("""l => l.map(tr => { const c = [...tr.querySelectorAll('td.av')];
             const ok = c.filter(td => td.classList.contains('ok')).length, no = c.filter(td => td.classList.contains('no')).length;
-            const r = c.some(td => td.classList.contains('pu')) ? 2 : ok === c.length ? 0 : ok ? 1 : no ? 3 : 4;
-            return [tr.classList.contains('nonmember') ? 1 : 0, r, tr.querySelector('a.member-link').innerText.trim().split(' ').slice(-1)[0].toLowerCase()]; })""")
-        check(ranks == sorted(ranks), "members first (available every day, some days, player umpires, not available, no answer; by last name), then non-members who gave availability")
+            const nm = tr.classList.contains('nonmember');
+            const r = c.some(td => td.classList.contains('pu')) ? 2 : nm && ok ? (ok === c.length ? 1.5 : 1.6) : ok === c.length ? 0 : ok ? 1 : no ? 3 : 4;
+            return [r, nm ? 1 : 0, tr.querySelector('a.member-link').innerText.trim().split(' ').slice(-1)[0].toLowerCase()]; })""")
+        check(ranks == sorted(ranks), "available members first, then non-members who are available, then player umpires, not available, no answer; by last name")
+        pri = [i for i, r in enumerate(ranks) if r[1] == 1 and r[0] < 3]
+        below = [i for i, r in enumerate(ranks) if r[0] >= 2]
+        check(bool(pri) and bool(below) and max(pri) < min(below), f"a non-member who gave availability is above the player umpires, not available and no answer ({[r[:2] for r in ranks]})")
         check(page.locator("tr.nonmember:has-text('Priya Nair') .chip:has-text('Non-member')").count() == 1, "an applicant who gave availability is listed as a Non-member")
+        # Every column can be sorted from its heading.
+        names = lambda: page.locator("table.board tbody tr a.member-link").all_inner_texts()
+        last = lambda n: n.strip().split(' ')[-1].lower()
+        default = names()
+        check(page.locator("table.board thead .sort-btn").count() >= 2, "every column heading has a sort control")
+        page.click("table.board thead [data-sort='name']")
+        asc = [last(n) for n in names()]
+        check(asc == sorted(asc), "Umpire sorts by last name, A to Z")
+        page.click("table.board thead [data-sort='name']")
+        desc = [last(n) for n in names()]
+        check(desc == sorted(desc, reverse=True), "a second click sorts Z to A")
+        page.click("table.board thead [data-sort='name']")
+        check(names() == default, "a third click goes back to the usual order")
+        page.click("table.board thead [data-sort='0']")
+        cls = page.locator("table.board tbody tr td.av:nth-child(2)").evaluate_all("l => l.map(td => td.classList.contains('ok') ? 0 : td.classList.contains('pu') ? 1 : td.classList.contains('no') ? 2 : 3)")
+        check(cls == sorted(cls), "a date column sorts available first, then player umpire, not available, no reply")
+        check(page.locator("table.board thead th[aria-sort='ascending']").count() == 1, "the column being sorted says so")
+        page.click("table.board thead [data-sort='0']")
+        cls = page.locator("table.board tbody tr td.av:nth-child(2)").evaluate_all("l => l.map(td => td.classList.contains('ok') ? 0 : td.classList.contains('pu') ? 1 : td.classList.contains('no') ? 2 : 3)")
+        check(cls == sorted(cls, reverse=True), "and the other way on the second click")
     else:
         check(False, "sample data has a round with no grades selected")
     goto(page, BASE + "admin")

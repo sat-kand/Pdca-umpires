@@ -628,30 +628,56 @@ export async function viewAvailabilityOverview(ctx, rid) {
   const ICON = { yes: ['✓', 'ok'], no: ['✗', 'no'], none: ['–', 'none'] };
   const counts = c => { const n = { yes: 0, no: 0, none: 0, pu: 0 }; active.forEach(u => { n[pickOf(u.pid, c.date, c.comp) ? 'pu' : availStatus(by, u, c.comp, c.date)]++; }); return n; };
   const emails = missing.map(u => u.email);
-  // Available every day of the round, then some days, then player umpires (chose a game here), then
-  // not available, then no answer; by last name within each.
+  // Available every day of the round, then some days, then non-members who gave availability (they are not on the
+  // Members list, but they are available: above everyone below), then player umpires (chose a game here), then
+  // not available, then no answer; by last name within each, members before non-members.
   const rank = u => {
     if (cols.some(c => pickOf(u.pid, c.date, c.comp))) return 2;
     const s = cols.map(c => availStatus(by, u, c.comp, c.date));
     const yes = s.filter(x => x === 'yes').length;
+    if (!canUmpire(u) && yes) return cols.length && yes === cols.length ? 1.5 : 1.6;
     return cols.length && yes === cols.length ? 0 : yes ? 1 : s.includes('no') ? 3 : 4;
   };
-  const ordered = [...active].sort((a, b) => Number(!canUmpire(a)) - Number(!canUmpire(b)) || rank(a) - rank(b) || compareMembers(a, b));
+  const ordered = [...active].sort((a, b) => rank(a) - rank(b) || Number(!canUmpire(a)) - Number(!canUmpire(b)) || compareMembers(a, b));
 
+  // Any column can be sorted from its heading, like the Members list: first click one way, second the other, third back
+  // to the order above. A date column goes "available first" (then player umpire, not available, no reply).
+  const sort = { col: null, dir: 'asc' };
+  const cellRank = (u, c) => pickOf(u.pid, c.date, c.comp) ? 1 : ({ yes: 0, no: 2, none: 3 })[availStatus(by, u, c.comp, c.date)];
+  const place = new Map(ordered.map((u, i) => [u, i]));
+  const shown = () => {
+    if (sort.col === null) return ordered;
+    const sign = sort.dir === 'desc' ? -1 : 1;
+    const c = sort.col === 'name' ? null : cols[sort.col];
+    return [...ordered].sort((a, b) => sign * (c ? cellRank(a, c) - cellRank(b, c) : compareMembers(a, b)) || place.get(a) - place.get(b));
+  };
+  const sortHead = (key, label) => {
+    const on = sort.col === key ? sort.dir : '';
+    return h('th', { 'aria-sort': on === 'asc' ? 'ascending' : on === 'desc' ? 'descending' : 'none' },
+      h('button', { type: 'button', class: 'sort-btn' + (on ? ' on' : ''), title: `Sort by ${label}`, 'data-sort': String(key),
+        onclick: () => { sort.col === key ? (sort.dir === 'asc' ? sort.dir = 'desc' : sort.col = null) : (sort.col = key, sort.dir = 'asc'); drawTable(); const b = card.querySelector(`[data-sort="${key}"]`); if (b) b.focus({ preventScroll: true }); } },
+        label, h('span', { class: 'sort-arrow', 'aria-hidden': 'true' }, on === 'asc' ? '\u25b2' : on === 'desc' ? '\u25bc' : '\u21c5')));
+  };
+  const row = u => h('tr', { class: canUmpire(u) ? '' : 'nonmember' }, h('td', {}, profileLink(u), !canUmpire(u) && h('span', { class: 'chip warn tag' }, 'Non-member')),
+    cols.map(c => {
+      const p = pickOf(u.pid, c.date, c.comp);
+      if (p) return h('td', { class: 'av pu', title: `Chose ${gradeShort(p.grade)}: ${p.label}` },
+        h('span', { class: 'chip pu' }, 'Player Umpire'), h('div', { class: 'muted small' }, `${gradeShort(p.grade)} \u00b7 ${p.label}`));
+      const [t, k] = ICON[availStatus(by, u, c.comp, c.date)]; return h('td', { class: 'av ' + k }, t); }),
+    h('td', {}));
+  const tableBox = h('div', { class: 'table-wrap' });
+  const drawTable = () => setChildren(tableBox, h('table', { class: 'board' },
+    h('thead', {}, h('tr', {}, sortHead('name', 'Umpire'), cols.map((c, i) => sortHead(i, colName(c))), h('th', {}, ''))),
+    h('tbody', {}, shown().map(row))));
+
+  const card = h('div', { class: 'card' },
+      h('div', { class: 'summary' }, cols.map(c => { const n = counts(c); return h('span', { class: 'chip' }, `${colName(c)}: ${n.yes} available \u00b7 ${n.no} not available \u00b7 ${n.none} no reply${n.pu ? ` \u00b7 ${n.pu} player umpire${n.pu === 1 ? '' : 's'}` : ''}`); })),
+      tableBox);
+  drawTable();
   return h('div', {},
     h('div', { class: 'row-between' }, h('h1', {}, roundHeading(round)), h('span', { class: 'muted' }, fmtRange(round.dates))),
     tabs(rid, '/availability', isLocked(round)),
-    h('div', { class: 'card' },
-      h('div', { class: 'summary' }, cols.map(c => { const n = counts(c); return h('span', { class: 'chip' }, `${colName(c)}: ${n.yes} available · ${n.no} not available · ${n.none} no reply${n.pu ? ` · ${n.pu} player umpire${n.pu === 1 ? '' : 's'}` : ''}`); })),
-      h('div', { class: 'table-wrap' }, h('table', { class: 'board' },
-        h('thead', {}, h('tr', {}, h('th', {}, 'Umpire'), cols.map(c => h('th', {}, colName(c))), h('th', {}, ''))),
-        h('tbody', {}, ordered.map(u => h('tr', { class: canUmpire(u) ? '' : 'nonmember' }, h('td', {}, profileLink(u), !canUmpire(u) && h('span', { class: 'chip warn tag' }, 'Non-member')),
-          cols.map(c => {
-            const p = pickOf(u.pid, c.date, c.comp);
-            if (p) return h('td', { class: 'av pu', title: `Chose ${gradeShort(p.grade)}: ${p.label}` },
-              h('span', { class: 'chip pu' }, 'Player Umpire'), h('div', { class: 'muted small' }, `${gradeShort(p.grade)} \u00b7 ${p.label}`));
-            const [t, k] = ICON[availStatus(by, u, c.comp, c.date)]; return h('td', { class: 'av ' + k }, t); }),
-          h('td', {}))))))),
+    card,
     h('div', { class: 'card' }, h('h2', {}, `Haven't replied (${missing.length})`),
       missing.length ? [h('p', {}, missing.map(u => u.name).join(', ')),
         h('button', { class: 'btn', type: 'button', onclick: async () => { { const ok = await copyText(emails.join(', ')); toast(ok ? 'Emails copied' : 'Could not copy', ok ? 'ok' : 'err'); }; } }, 'Copy their emails'), ' ',
