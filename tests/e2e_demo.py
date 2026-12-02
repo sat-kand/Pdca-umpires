@@ -419,8 +419,8 @@ with sync_playwright() as p:
     page.reload(); page.wait_for_selector(".comp-tile")
     tile("Senior").locator("a.tile-body").click(); page.wait_for_selector("table.board")
     check(page.locator(".change:has-text('Teams changed')").count() == 1, "a fixture-change note shows on the first visit")
-    check(page.locator(".fills .summary.fill").count() == 3 and page.locator(".fills").inner_text().count("Umpires allocated") == 2
-          and "available both days" in page.locator(".fills").inner_text() and "available one day only" in page.locator(".fills").inner_text(),
+    check(page.locator(".fills .summary.fill").count() == 3 and page.locator(".fills").inner_text().count("Available Umpires Allocated") == 2
+          and "Both Days" in page.locator(".fills").inner_text() and "One Day Only" in page.locator(".fills").inner_text(),
           "under the slots bar: Umpires allocated, split by available both days and one day only for two-day games")
     check(page.locator(".publish .pub-main").inner_text() == "Save" and page.locator("button:has-text('Publish')").count() == 0, "a round that was never published starts at Save, not Publish")
     page.click("a.tab:has-text('Availabilit')"); page.wait_for_selector("td.av"); page.click("a.tab:has-text('Assign')"); page.wait_for_selector("table.board")

@@ -228,7 +228,7 @@ export async function viewOrgSettings(ctx, section) {
     // Groups named after the PlayHQ competitions, each grade in its competition's group. Which grades need
     // umpires is left exactly as it is.
     const useSuggestions = async () => {
-      if (!await ask('Put every grade back in the group of its PlayHQ competition? Grades you moved go back, and groups left empty are removed. Which grades need umpires stays as it is. Nothing changes until you tap Save.', { ok: 'Use PlayHQ Groups' })) return;
+      if (!await ask('Put every grade back in the group of its PlayHQ competition? Grades you moved go back, and groups left empty are removed. Which grades need umpires stays as it is. Nothing changes until you tap Save.', { ok: 'Use PlayHQ groups' })) return;
       const sug = suggestGroups([...new Set(seen.values())].filter(Boolean), org.name || '',
         ui.groups);
       if (!sug.groups.length) return;

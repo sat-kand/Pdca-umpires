@@ -547,7 +547,7 @@ export async function viewBoard(ctx, rid) {
     const alloc = structuredClone(g.alloc || {});
     if (want < 2) {
       const named = g.days.map(d => (alloc[d.date] || [])[1]).filter(Boolean);
-      if (named.length && !await ask(`Take ${named[0].n} off as 2nd umpire${g.days.length > 1 ? ' (all days)' : ''}?`, { ok: 'Take Off', danger: true })) return;
+      if (named.length && !await ask(`Take ${named[0].n} off as 2nd umpire${g.days.length > 1 ? ' (all days)' : ''}?`, { ok: 'Take off', danger: true })) return;
       for (const d of g.days) if (alloc[d.date]) alloc[d.date] = alloc[d.date].slice(0, 1);
     }
     await writeGame(g, { slots: want, alloc });
@@ -639,7 +639,7 @@ export async function viewBoard(ctx, rid) {
       const row = (label, list) => ({ label, of: list.length, n: list.filter(x => on.has(x.u.pid)).length });
       if (!games.length) return [];
       if (!games.some(g => g.days.length > 1)) return [row('', who)];
-      return [row('available both days', who.filter(x => x.days === dates.length)), row('available one day only', who.filter(x => x.days < dates.length))];
+      return [row('Both Days', who.filter(x => x.days === dates.length)), row('One Day Only', who.filter(x => x.days < dates.length))];
     })();
     const fillRow = (n, of, text) => h('div', { class: 'summary fill' + (of && n === of ? ' done' : '') },
       h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${of ? Math.round(100 * n / of) : 0}%` })),
@@ -657,7 +657,7 @@ export async function viewBoard(ctx, rid) {
         h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt)) ? draftBtn : publishBtn, B.round.published && unpublishBtn),
         h('div', { class: 'fills' },
           fillRow(st.filled, st.needed, ` of ${st.needed} slots filled`),
-          pools.map(p => fillRow(p.n, p.of, ` of ${p.of} Umpires allocated${p.label ? ' · ' + p.label : ''}`)))),
+          pools.map(p => fillRow(p.n, p.of, ` of ${p.of} Available Umpires Allocated${p.label ? ' · ' + p.label : ''}`)))),
       warnings.length > 0 && h('details', { class: 'warns', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } },
         h('summary', {}, h('span', { class: 'w-ico', 'aria-hidden': 'true' }, '\u26a0'), h('strong', {}, `${warnings.length} warning${warnings.length > 1 ? 's' : ''}`),
           h('span', { class: 'w-toggle' }, h('span', { class: 'show' }, 'Review'), h('span', { class: 'hide' }, 'Hide'))),

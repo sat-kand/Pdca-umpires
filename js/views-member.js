@@ -260,7 +260,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     const name = u.name || u.email;
     const btn = h('button', { class: 'btn danger', type: 'button', disabled: onGames > 0 }, 'Delete member');
     btn.onclick = busy(btn, async () => {
-      if (!await ask(`Delete ${name} from ${store.org.name || 'this association'}? They come off your Members list and can no longer give availability here. This cannot be undone, but you can add them again later.`, { ok: 'Delete Member', danger: true })) return;
+      if (!await ask(`Delete ${name} from ${store.org.name || 'this association'}? They come off your Members list and can no longer give availability here. This cannot be undone, but you can add them again later.`, { ok: 'Delete member', danger: true })) return;
       try { await store.deleteUmpire(u.email); }
       catch (e) { console.error(e); toast(`Could not delete ${name} (${e.message || e})`, 'err'); return; }
       toast(`${name} deleted from ${store.org.name || 'the association'}`, 'ok');

@@ -310,7 +310,7 @@ export async function viewMy(ctx, mode = 'availability') {
         drawPlayer();
       }
       await recordWithdrawal(store, { umpire: u, before, after: next, also: [{ comp: compKeyOf(g), date: d.date }] });
-      toast('You are marked Not available for that day.', 'warn');
+      toast('You are marked not available for that day.', 'warn');
     } catch (e) {
       console.error(e);
       btn.disabled = false;
@@ -832,7 +832,7 @@ async function addOrgAppointments({ host, sv, org, groups, umpire, today, season
             await sv.saveAvailability(rec);
             setLast(rec); setSaved(next);
             await recordWithdrawal(sv, { umpire, before, after: next, also: [{ comp: k, date: d.date }] });
-            toast(`You are marked Not available for that day with ${org.name}.`, 'warn');
+            toast(`You are marked not available for that day with ${org.name}.`, 'warn');
           } catch (e) { console.error(e); btn.disabled = false; toast('Could not save that. Please try again.', 'err'); return; }
           row.remove();
           if (!li.querySelector('.appt')) { host.extra = host.extra.filter(x => x !== li); host.render(); }

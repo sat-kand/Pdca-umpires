@@ -27,7 +27,7 @@ export function standingChip(st, org) {
 export function cancelButton(ctx, org) {
   const b = h('button', { class: 'link', type: 'button' }, 'Cancel request');
   b.onclick = busy(b, async () => {
-    if (!await ask(`Cancel your request to join ${org.name}?`, { ok: 'Cancel Request', danger: true })) return;
+    if (!await ask(`Cancel your request to join ${org.name}?`, { ok: 'Cancel request', danger: true })) return;
     await ctx.store.cancelJoin(org.id, ctx.S.user.email);
     toast('Request cancelled', 'ok');
     await ctx.refreshUser();

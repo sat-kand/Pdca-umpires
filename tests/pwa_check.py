@@ -198,7 +198,7 @@ with sync_playwright() as p:
     page.evaluate("() => { window.__ans = window.__pdca.S.store.onConflict({ lines: ['Sat 6 Dec: they now say Not Available; you chose Available.'] }); }")
     page.wait_for_selector(".ask-sheet")
     sheet = page.inner_text(".ask-sheet")
-    check("Changed by Someone Else" in sheet and "they now say Not Available" in sheet and page.locator(".ask-ok").inner_text() == "Save Anyway" and page.locator(".ask-cancel").inner_text() == "Reload",
+    check("Changed by someone else" in sheet and "they now say Not Available" in sheet and page.locator(".ask-ok").inner_text() == "Save Anyway" and page.locator(".ask-cancel").inner_text() == "Reload",
           "saving over someone else's change asks first: what they changed, Save Anyway or Reload")
     page.tap(".ask-cancel"); page.wait_for_selector(".ask-back", state="detached")
     page.wait_for_selector("table.members:has-text('Changed')", timeout=5000)
@@ -240,7 +240,7 @@ with sync_playwright() as p:
     dialogs = []; page.on("dialog", lambda d: (dialogs.append(d.message), d.accept()))
     page.tap(".tabbar a[href='/more']"); page.wait_for_selector(".more-page"); page.tap(".list-row:has-text('Sign Out')")
     page.wait_for_selector(".ask-sheet")
-    check(not dialogs and page.locator(".ask-sheet .ask-ok.danger").inner_text() == "Sign Out" and page.locator(".ask-sheet .ask-cancel").count() == 1,
+    check(not dialogs and page.locator(".ask-sheet .ask-ok.danger").inner_text() == "Sign out" and page.locator(".ask-sheet .ask-cancel").count() == 1,
           "confirmations in the app are a native-style sheet (Sign Out in red, Cancel), not the browser's dialog")
     page.tap(".ask-cancel"); page.wait_for_selector(".ask-back", state="detached")
     check(page.locator(".more-page").count() == 1, "Cancel leaves you where you were")
