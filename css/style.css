@@ -1038,7 +1038,9 @@ html:not(.app).working { cursor: progress; }
 .assign-board .board-tools .publish { margin-left: auto; }
 .assign-board .board-tools .actions { gap: 8px; align-items: center; }
 .assign-board .btn .count { color: var(--soft); font-weight: 400; margin-left: 6px; }
+.assign-board .fills { flex: 0 0 100%; display: grid; gap: 8px; }
 .assign-board .summary.fill { margin: 0; flex: 0 1 340px; min-width: 240px; display: flex; align-items: center; gap: 12px; flex-wrap: nowrap; font-size: .88rem; color: #334155; white-space: nowrap; }
+.assign-board .fills .summary.fill { display: grid; grid-template-columns: minmax(80px, 1fr) 19rem; min-width: 0; flex: none; max-width: 560px; }
 .assign-board .summary.fill strong { color: #0F172A; font-weight: 600; }
 .assign-board .pbar { flex: 1; height: 6px; border-radius: 3px; background: #E9ECF1; overflow: hidden; }
 .assign-board .pbar > span { display: block; height: 100%; background: var(--blue); border-radius: 3px; }
@@ -1106,7 +1108,10 @@ html:not(.app).working { cursor: progress; }
   .assign-board .board-head { align-items: flex-start; }
   .assign-board .board-tools .actions, .assign-board .board-tools .publish { flex: 1 1 100%; margin-left: 0; }
   .assign-board .board-tools .actions .btn, .assign-board .publish .btn { flex: 1 1 auto; }
-  .assign-board .summary.fill { flex: 1 1 100%; min-width: 0; }
+  .assign-board .summary.fill { flex: 1 1 100%; min-width: 0; white-space: normal; }
+  .assign-board .fills .summary.fill { display: flex; flex-direction: column-reverse; align-items: stretch; gap: 5px; }
+  .assign-board .fills { gap: 10px; }
+  .assign-board .fills .pbar { flex: none; height: 6px; }
   .assign-board .sec-head { padding: 12px 14px; }
   .assign-board .alloc-board tr { grid-template-columns: 2.4rem minmax(0, 1fr); grid-template-rows: none; gap: 2px 10px; padding: 12px 14px; }
   .assign-board .alloc-board td.c-grade { grid-column: 1; grid-row: 1; }

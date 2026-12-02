@@ -174,7 +174,7 @@ export async function viewAdminHome(ctx) {
               h('div', { class: 'tile-count' }, h('span', {}, `${picked} grade${picked === 1 ? '' : 's'} selected`),
                 h('span', {}, h('strong', {}, n), ` of ${of} games filled`)),
               h('div', { class: 'pbar' + (of && n >= of ? ' done' : '') }, h('span', { style: `width:${pct}%` })))
-          : h('div', { class: 'tile-stats tile-choose' }, h('span', {}, 'No grades chosen yet'), h('span', { class: 'go' }, 'Choose Grades →'))),
+          : h('div', { class: 'tile-stats tile-choose' }, h('span', {}, 'No grades chosen yet'), h('span', { class: 'go', onclick: () => OPEN_GRADES.add(r.id) }, 'Choose Grades →'))),
       contLines(cont, week));
   }
   // Inside a group's tile: its two-day games from an earlier week whose second day is this week.
@@ -275,6 +275,7 @@ export async function viewPastAllocations(ctx) {
 // Allocation board
 // ---------------------------------------------------------------------------
 
+const OPEN_GRADES = new Set();                   // round ids whose grade picker opens as soon as the board does (tapped "Choose Grades" on a tile)
 const DRAFTS = new Map();                         // round id → unsaved board changes (see viewBoard)
 export async function viewBoard(ctx, rid) {
   const { store } = ctx;
@@ -612,7 +613,7 @@ export async function viewBoard(ctx, rid) {
     };
 
     const nGrades = new Set(visible().map(g => g.grade)).size;
-    const gradesBtn = h('button', { class: 'btn', type: 'button', onclick: () => openGradesModal({ store, round: B.round, chosenGames, onDone: async () => { B.games = overlay(await store.listGames(rid)); B.settings = await store.getSettings(); B.round = await store.getRound(rid); draw(); } }) },
+    const gradesBtn = h('button', { class: 'btn', type: 'button', 'data-act': 'grades', onclick: () => openGradesModal({ store, round: B.round, chosenGames, onDone: async () => { B.games = overlay(await store.listGames(rid)); B.settings = await store.getSettings(); B.round = await store.getRound(rid); draw(); } }) },
       'Select grades', nGrades > 0 && h('span', { class: 'count' }, String(nGrades)));
 
     const clearBtn = h('button', { class: 'btn danger', type: 'button' }, 'Clear all');
@@ -625,6 +626,23 @@ export async function viewBoard(ctx, rid) {
       applyStats(); draw();
     });
     const pct = st.needed ? Math.round(100 * st.filled / st.needed) : 0;
+    // Umpires allocated: of the people who said they are available for these games, how many have a game. Where there are two-day
+    // games, those free on every day are counted apart from those free on only some of the days.
+    const pools = (() => {
+      const games = visible().filter(g => !g.removed);
+      const dates = [...new Set(games.flatMap(g => g.days.map(d => d.date)))].sort();
+      const comps = [...new Set(games.map(g => compKeyOf(g)))];
+      const free = (u, d) => comps.some(c => availStatus(B.availByEmail, u, c, d) === 'yes');
+      const on = new Set(games.flatMap(g => Object.values(g.alloc || {}).flatMap(a => (a || []).filter(Boolean).map(x => x.p))));
+      const who = B.umpires.filter(canUmpire).map(u => ({ u, days: dates.filter(d => free(u, d)).length })).filter(x => x.days > 0);
+      const row = (label, list) => ({ label, of: list.length, n: list.filter(x => on.has(x.u.pid)).length });
+      if (!games.length) return [];
+      if (!games.some(g => g.days.length > 1)) return [row('', who)];
+      return [row('available both days', who.filter(x => x.days === dates.length)), row('available one day only', who.filter(x => x.days < dates.length))];
+    })();
+    const fillRow = (n, of, text) => h('div', { class: 'summary fill' + (of && n === of ? ' done' : '') },
+      h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${of ? Math.round(100 * n / of) : 0}%` })),
+      h('span', {}, h('strong', {}, String(n)), text));
     const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
     return [
       h('div', { class: 'board-head' },
@@ -636,9 +654,9 @@ export async function viewBoard(ctx, rid) {
         // Two steps, one button at a time: with changes only on this device it is Save (other admins can then see them);
         // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
         h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt)) ? draftBtn : publishBtn, B.round.published && unpublishBtn),
-        h('div', { class: 'summary fill' + (st.needed && st.filled === st.needed ? ' done' : '') },
-          h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${pct}%` })),
-          h('span', {}, h('strong', {}, String(st.filled)), ` of ${st.needed} slots filled`))),
+        h('div', { class: 'fills' },
+          fillRow(st.filled, st.needed, ` of ${st.needed} slots filled`),
+          pools.map(p => fillRow(p.n, p.of, ` of ${p.of} Umpires allocated${p.label ? ' · ' + p.label : ''}`)))),
       warnings.length > 0 && h('details', { class: 'warns', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } },
         h('summary', {}, h('span', { class: 'w-ico', 'aria-hidden': 'true' }, '\u26a0'), h('strong', {}, `${warnings.length} warning${warnings.length > 1 ? 's' : ''}`),
           h('span', { class: 'w-toggle' }, h('span', { class: 'show' }, 'Review'), h('span', { class: 'hide' }, 'Hide'))),
@@ -659,6 +677,7 @@ export async function viewBoard(ctx, rid) {
     if (isPicked(g) && FIXTURE_NOTE.test(g.changeNote || '') && !drafts.games[g.id]) { seenNotes.set(g.id, g.changeNote); g.changeNote = ''; seenSave.push(g); }
   }
   draw();
+  if (OPEN_GRADES.delete(rid)) { const b = wrap.querySelector('[data-act="grades"]'); if (b) b.click(); }
   for (const g of seenSave) Promise.resolve(store.saveGame(rid, { ...g })).catch(e => console.error('Could not clear a fixture note', e));
   return wrap;
 }
