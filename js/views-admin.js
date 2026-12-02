@@ -626,7 +626,7 @@ export async function viewBoard(ctx, rid) {
     const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
     return [
       h('div', { class: 'board-head' },
-        h('div', {}, h('h1', {}, roundHeading(B.round)), h('div', { class: 'muted small' }, fmtRange(B.round.dates))),
+        h('div', { class: 'title-line' }, h('h1', {}, roundHeading(B.round)), h('span', { class: 'muted small' }, fmtRange(B.round.dates))),
       ),
       tabs(rid, ''),
       h('div', { class: 'board-tools' },

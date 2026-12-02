@@ -1031,6 +1031,7 @@ html:not(.app).working { cursor: progress; }
 .assign-board .small { font-size: .85rem; }
 .assign-board .board-head { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: flex-end; justify-content: space-between; }
 .assign-board .board-head h1 { margin: 0; }
+.assign-board .title-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
 .assign-board .publish { gap: 8px; }
 .assign-board .tabs { margin: 0; }
 .assign-board .board-tools { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
