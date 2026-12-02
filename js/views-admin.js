@@ -613,35 +613,8 @@ export async function viewBoard(ctx, rid) {
     const gradesBtn = h('button', { class: 'btn', type: 'button', onclick: () => openGradesModal({ store, round: B.round, chosenGames, onDone: async () => { B.games = overlay(await store.listGames(rid)); B.settings = await store.getSettings(); B.round = await store.getRound(rid); draw(); } }) },
       'Select grades', nGrades > 0 && h('span', { class: 'count' }, String(nGrades)));
 
-    const autoBtn = h('button', { class: 'btn suggest', type: 'button' }, 'Suggest allocations');
-    autoBtn.onclick = busy(autoBtn, guard(async () => {
-      // Pull-outs after publishing this season, per umpire (ones they took back do not count).
-      // Counted by game: a two-day game, kept or pulled out of, counts once.
-      const dropped = {};
-      const pulledGames = new Set();
-      for (const w of await store.listWithdrawals()) for (const r of (w.games || []).filter(r => !r.restored)) {
-        if (!w.pid || pulledGames.has(w.pid + '|' + r.roundId + '|' + r.gameId)) continue;
-        pulledGames.add(w.pid + '|' + r.roundId + '|' + r.gameId);
-        dropped[w.pid] = (dropped[w.pid] || 0) + 1;
-      }
-      const kept = { ...seasonLoads(otherStats) };
-      for (const [p, n] of Object.entries(recount(B.games).byUmpire)) kept[p] = (kept[p] || 0) + n;
-      const changes = autoAllocate({ games: B.games, umpires: B.umpires, availByEmail: B.availByEmail, baseLoads: seasonLoads(otherStats), claimOf, reliability: reliabilityOf({ kept, dropped }) });
-      if (!changes.length) { toast('No empty slots could be filled with umpires who said "Available".', 'warn'); return; }
-      const ids = new Set(changes.map(c => c.gameId));
-      const updated = [];
-      for (const g of B.games) if (ids.has(g.id)) {
-        const before = structuredClone(g);
-        const alloc = applyChanges(g, changes);
-        if (DROPOUT.test(g.changeNote || '') && newPeople(g, alloc)) g.changeNote = '';
-        g.alloc = alloc; updated.push(g); touch(g, before);
-      }
-      applyStats(); draw();
-      toast(`Filled ${changes.length} slot(s). Please review before publishing.`);
-    }));
-    const clearBtn = h('button', { class: 'menu-item danger', type: 'button' }, 'Clear all', h('small', {}, 'Empty every umpire place'));
+    const clearBtn = h('button', { class: 'btn danger', type: 'button' }, 'Clear all');
     clearBtn.onclick = guard(async () => {
-      more.open = false;
       for (const g of B.games) {
         if (!Object.keys(g.alloc || {}).length) continue;
         const before = structuredClone(g);
@@ -649,8 +622,6 @@ export async function viewBoard(ctx, rid) {
       }
       applyStats(); draw();
     });
-    const more = h('details', { class: 'more' }, h('summary', { class: 'btn' }, 'More ', h('span', { 'aria-hidden': 'true' }, '\u25be')),
-      h('div', { class: 'menu' }, clearBtn));
     const pct = st.needed ? Math.round(100 * st.filled / st.needed) : 0;
     const status = pub.key === 'stale' ? 'Changes not published yet' : pub.key === 'live' ? '' : pub.short;
     const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
@@ -660,7 +631,7 @@ export async function viewBoard(ctx, rid) {
         h('div', { class: 'publish' }, status && h('span', { class: 'pub-status ' + pub.key }, status), draftBtn, publishBtn, B.round.published && unpublishBtn)),
       tabs(rid, ''),
       h('div', { class: 'board-tools' },
-        h('div', { class: 'actions' }, gradesBtn, autoBtn, more),
+        h('div', { class: 'actions' }, gradesBtn, clearBtn),
         h('div', { class: 'summary fill' + (st.needed && st.filled === st.needed ? ' done' : '') },
           h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${pct}%` })),
           h('span', {}, h('strong', {}, String(st.filled)), ` of ${st.needed} slots filled`))),
@@ -678,13 +649,6 @@ export async function viewBoard(ctx, rid) {
     ];
   }
 
-  // The More menu closes when you tap anywhere else.
-  const closeMore = e => {
-    if (!wrap.isConnected) { document.removeEventListener('pointerdown', closeMore, true); return; }
-    const m = wrap.querySelector('details.more[open]');
-    if (m && !m.contains(e.target)) m.open = false;
-  };
-  document.addEventListener('pointerdown', closeMore, true);
   draw();
   return wrap;
 }

@@ -467,12 +467,21 @@ with sync_playwright() as p:
     page.locator("select.slot").nth(i_sen).select_option(value="")
     page.wait_for_timeout(250)
 
-    print("Admin: suggest allocations")
-    page.click("button:has-text('Suggest allocations')")
-    m = re.search(r"(\d+) of 26 slots filled", page.locator(".summary").inner_text())
-    filled = int(m.group(1))
-    check(filled > 5, f"auto-suggest filled {filled} of 26 slots")
-    check(page.locator(".warn-icon").count() == 0, "auto-suggested allocations have no warnings")
+    print("Admin: filling the board by hand")
+    check(page.locator("button:has-text('Suggest allocations')").count() == 0 and page.locator("button:has-text('Clear all')").count() == 1 and page.locator("details.more").count() == 0,
+          "no Suggest allocations button, and Clear all sits in the toolbar (no More menu)")
+    for _ in range(40):
+        done = page.evaluate("""() => {
+          const s = [...document.querySelectorAll('select.slot.empty, .slot-face.empty select.slot')][0];
+          if (!s) return true;
+          const g = [...s.querySelectorAll('optgroup')].find(g => /^Available( Both Days| This Day Only)?$/.test(g.label));
+          if (!g) { s.classList.remove('empty'); s.closest('.slot-face').classList.remove('empty'); return false; }
+          s.value = g.children[0].value; s.dispatchEvent(new Event('change', { bubbles: true })); return false; }""")
+        page.wait_for_timeout(120)
+        if done: break
+    filled = int(re.search(r"(\d+) of 26 slots filled", page.locator(".summary").inner_text()).group(1))
+    check(filled > 5, f"filled {filled} of 26 slots by hand")
+    check(page.locator(".warn-icon").count() == 0, "picking only from the Available groups gives no warnings")
     labels = page.eval_on_selector_all("select.slot", "els => els.map(e => [e.getAttribute('aria-label'), e.value])")
     by_day = {}
     for lab, val in labels:

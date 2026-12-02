@@ -1038,16 +1038,6 @@ html:not(.app).working { cursor: progress; }
 .assign-board .board-tools { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; justify-content: space-between; }
 .assign-board .board-tools .actions { gap: 8px; align-items: center; }
 .assign-board .btn .count { color: var(--soft); font-weight: 400; margin-left: 6px; }
-.assign-board .btn.suggest { border-color: var(--blue); background: #F3F6FE; color: #1B3FA8; }
-.assign-board .btn.suggest:hover { background: #E8EEFC; }
-.assign-board details.more { position: relative; }
-.assign-board details.more > summary { list-style: none; display: inline-flex; align-items: center; gap: 4px; }
-.assign-board details.more > summary::-webkit-details-marker { display: none; }
-.assign-board .menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 230px; background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 8px 24px rgba(15,23,42,.12); padding: 4px; }
-.assign-board .menu-item { display: block; width: 100%; text-align: left; padding: 9px 10px; border: 0; background: transparent; border-radius: 6px; font: inherit; color: #0F172A; cursor: pointer; }
-.assign-board .menu-item:hover, .assign-board .menu-item:focus-visible { background: #F3F5F8; }
-.assign-board .menu-item.danger { color: #B42318; }
-.assign-board .menu-item small { display: block; font-size: .78rem; color: var(--soft); }
 .assign-board .summary.fill { margin: 0; flex: 0 1 340px; min-width: 240px; display: flex; align-items: center; gap: 12px; flex-wrap: nowrap; font-size: .88rem; color: #334155; white-space: nowrap; }
 .assign-board .summary.fill strong { color: #0F172A; font-weight: 600; }
 .assign-board .pbar { flex: 1; height: 6px; border-radius: 3px; background: #E9ECF1; overflow: hidden; }
@@ -1122,3 +1112,8 @@ html:not(.app).working { cursor: progress; }
   .assign-board .slot-face { height: 42px; }
 }
 .assign-board .board tr.needs td:last-child { background: none; }
+
+@media (max-width: 640px) {
+  .tabs { flex-wrap: wrap; overflow: visible; }
+  .tabs > .back-btn { order: -1; flex: 1 1 100%; margin-left: 0; padding: .4rem 0 .2rem; }
+}
