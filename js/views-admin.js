@@ -647,7 +647,7 @@ export async function viewBoard(ctx, rid) {
       const dlg = h('dialog', { class: 'modal todo-pop', 'aria-label': 'Not yet allocated' });
       const close = () => { dlg.close(); dlg.remove(); };
       const kinds = [['member', 'Members'], ['non', 'Non-members'], ['player', 'Player umpires']];
-      const groups = list => kinds.map(([k, t]) => [t, list.filter(x => x.kind === k)]).filter(([, l]) => l.length).map(([t, l]) => [
+      const groups = list => kinds.map(([k, t]) => [t, list.filter(x => x.kind === k).sort((a, b) => compareMembers(a.u, b.u))]).filter(([, l]) => l.length).map(([t, l]) => [
         h('p', { class: 'todo-sec' }, `${t} · ${l.length}`), ...l.map(x => h('div', { class: 'todo-row' }, x.u.name))]);
       const days = [...new Set(p.todo.flatMap(x => x.dates))].sort();
       const body = p.label === 'One Day Only'

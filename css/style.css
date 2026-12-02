@@ -1145,3 +1145,7 @@ dialog.todo-pop[open] { display: flex; }
 .todo-day:first-child { border-top: 0; padding-top: 0; margin-top: .4rem; }
 .todo-sec { margin: .6rem 0 .1rem; font-size: .75rem; color: #667085; }
 .todo-row { padding: .25rem 0; }
+
+/* A window or sheet open: the page behind it does not scroll, and scrolling its own list never carries on to the page */
+html:has(dialog[open]), html:has(.ask-back) { overflow: hidden; }
+dialog.modal, .todo-list, .ask-sheet { overscroll-behavior: contain; }
