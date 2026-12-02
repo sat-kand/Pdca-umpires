@@ -301,9 +301,9 @@ export async function viewBoard(ctx, rid) {
     g.puGame = false;
     await store.saveGame(rid, g);
   }
-  // Picking umpires is kept on this device until the officer presses Save Draft or Publish: nothing goes to the cloud (and nothing is
+  // Picking umpires is kept on this device until the officer presses Save or Publish: nothing goes to the cloud (and nothing is
   // checked against other people's changes) before then. What is kept is only the board's own fields of each game, plus the game as it
-  // was first read, so that Save Draft can tell what someone else changed in the meantime.
+  // was first read, so that Save can tell what someone else changed in the meantime.
   // Kept for as long as the page is open (moving between the round's tabs keeps them); refreshing the browser starts again from
   // the last saved draft or the published version.
   const drafts = (DRAFTS.has(rid) ? DRAFTS : DRAFTS.set(rid, { games: {}, bases: {} })).get(rid);
@@ -357,7 +357,7 @@ export async function viewBoard(ctx, rid) {
     const had = new Set(((g.alloc || {})[date] || []).filter(Boolean).map(a => a.p));     // someone new on that day
     return (arr || []).some(a => a && !had.has(a.p));
   });
-  // A change is made here at once and kept on this device; the cloud hears about it at Save Draft or Publish.
+  // A change is made here at once and kept on this device; the cloud hears about it at Save or Publish.
   function touch(g, before) {
     if (!drafts.bases[g.id]) drafts.bases[g.id] = before;
     drafts.games[g.id] = mineOf(g);
@@ -380,7 +380,7 @@ export async function viewBoard(ctx, rid) {
     return Promise.resolve();
   }
   // Everything on the board read again from the cloud, so what others changed (even where it did not clash with this device's
-  // changes) shows up. Used right after Save Draft and Publish, when nothing is waiting on this device any more.
+  // changes) shows up. Used right after Save and Publish, when nothing is waiting on this device any more.
   async function reloadFromCloud() {
     if (store.refreshData) store.refreshData();
     const [fresh, round_, av, um] = await Promise.all([
@@ -390,7 +390,7 @@ export async function viewBoard(ctx, rid) {
     B.availByEmail = Object.fromEntries(av.map(a => [a.email, a]));
     B.umpires = um.filter(u => !barred(u));
   }
-  // Save Draft: send this device's changes to the cloud, checking each game against what others have saved since it was read.
+  // Save: send this device's changes to the cloud, checking each game against what others have saved since it was read.
   // Only a field both people changed asks anything. Returns how many games were saved.
   async function saveDraft() {
     let n = 0;
@@ -585,19 +585,19 @@ export async function viewBoard(ctx, rid) {
         + (left > 0 ? ` (${left} place${left === 1 ? '' : 's'} still empty)` : ''), 'ok');
       draw();
     }));
-    const draftBtn = h('button', { class: 'btn pub-main primary', type: 'button', title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, 'Save Draft');
+    const draftBtn = h('button', { class: 'btn pub-main primary', type: 'button', title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, 'Save');
     draftBtn.onclick = busy(draftBtn, guard(async () => {
       const n = await saveDraft();
       await reloadFromCloud();
       if (!B.round.draftSavedAt) { const patch = { draftSavedAt: new Date().toISOString() }; Object.assign(B.round, patch); await store.saveRound({ id: rid, ...patch }); }
-      toast('Draft saved: other admins can see it. Umpires will not until you publish.', 'ok');
+      toast('Saved: other admins can see it. Umpires will not until you publish.', 'ok');
       draw();
     }));
     const unpublishBtn = h('button', { class: 'link', type: 'button' }, 'Unpublish');
     unpublishBtn.onclick = guard(async () => {
       if (!await ask('Hide these allocations from umpires again?', { ok: 'Unpublish', danger: true })) return;
-      Object.assign(B.round, { published: false });
-      await store.saveRound({ id: rid, published: false });
+      Object.assign(B.round, { published: false, draftSavedAt: '' });      // back to step 1: Save, then Publish
+      await store.saveRound({ id: rid, published: false, draftSavedAt: '' });
       toast('Unpublished: umpires can no longer see this round');
       draw();
     });
@@ -633,9 +633,9 @@ export async function viewBoard(ctx, rid) {
       tabs(rid, ''),
       h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
-        // Two steps, one button at a time: with changes only on this device it is Save Draft (other admins can then see them);
+        // Two steps, one button at a time: with changes only on this device it is Save (other admins can then see them);
         // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
-        h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.publishedAt && !B.round.draftSavedAt)) ? draftBtn : publishBtn, B.round.published && unpublishBtn),
+        h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt)) ? draftBtn : publishBtn, B.round.published && unpublishBtn),
         h('div', { class: 'summary fill' + (st.needed && st.filled === st.needed ? ' done' : '') },
           h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${pct}%` })),
           h('span', {}, h('strong', {}, String(st.filled)), ` of ${st.needed} slots filled`))),

@@ -199,7 +199,7 @@ export function formatSummary(games) {
 
 // Where a round stands with umpires: never published, published and current, or changed since.
 export function publishState(round = {}) {
-  if (!round.published && !round.publishedAt && round.stats && round.stats.filled > 0) return { key: 'draft', cls: '', label: 'Draft saved', short: 'Draft' };
+  if (!round.published && !round.publishedAt && round.stats && round.stats.filled > 0) return { key: 'draft', cls: '', label: 'Saved', short: 'Saved' };
   if (!round.published) return { key: round.publishedAt ? 'off' : 'never', cls: '', label: round.publishedAt ? 'Unpublished' : 'Not Published Yet', short: round.publishedAt ? 'Unpublished' : 'Not published' };
   const stale = round.changedAt && round.publishedAt && round.changedAt > round.publishedAt;
   if (stale) return { key: 'stale', cls: 'warn', label: 'Changed since it was published', short: 'Changes to Publish' };
