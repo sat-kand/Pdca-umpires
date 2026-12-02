@@ -973,3 +973,56 @@ html.app .tabbar .tab.nav-pending { opacity: 1; color: var(--green); background:
 html:not(.app).working main.busy > * { opacity: .55; transition: opacity .15s ease; }
 /* No loading fade or spinner in the installed app: pages come up at once; the tapped item's mark is the answer. */
 html:not(.app).working { cursor: progress; }
+
+/* ---- Allocate landing (new look): white tiles on hairline borders, one blue for progress, red only for what needs doing ---- */
+.alloc-home { --line: #E4E7EC; --soft: #5B6677; --blue: #1F4FD8; --bad: #B42318; font-variant-numeric: tabular-nums; display: flex; flex-direction: column; gap: 14px; }
+.alloc-home .home-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; justify-content: space-between; }
+.alloc-home .home-head h1 { margin: 2px 0 0; }
+.alloc-home .home-sync { display: flex; align-items: center; gap: 10px; }
+.alloc-home .small { font-size: .85rem; }
+.alloc-home .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.alloc-home .kpi { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; min-width: 0; }
+.alloc-home .kpi-label { font-size: .8rem; color: var(--soft); }
+.alloc-home .kpi-value { margin-top: 2px; font-size: 1.3rem; white-space: nowrap; }
+.alloc-home .kpi-value strong { font-weight: 600; }
+.alloc-home .kpi-value small { display: inline; font-size: .85rem; color: var(--soft); font-weight: 400; }
+.alloc-home .kpi.bad .kpi-value { color: var(--bad); }
+.alloc-home .kpi-note { display: block; margin-top: 6px; font-size: .8rem; color: var(--soft); }
+.alloc-home a.kpi-note { color: var(--blue); }
+.alloc-home .pbar { height: 5px; border-radius: 3px; background: #E9ECF1; margin-top: 8px; overflow: hidden; }
+.alloc-home .pbar > span { display: block; height: 100%; background: var(--blue); border-radius: 3px; }
+.alloc-home .pbar.done > span { background: #12805C; }
+.alloc-home .alert-bad { background: #fff; border: 1px solid #F0C9C4; border-radius: 8px; overflow: hidden; margin: 0; padding: 0; }
+.alloc-home .alert-head { display: flex; width: 100%; align-items: center; gap: 10px; padding: 10px 14px; border: 0; background: #FFF7F6; font: inherit; color: #912018; text-align: left; cursor: pointer; min-height: 44px; }
+.alloc-home .alert-head strong { font-weight: 600; }
+.alloc-home .alert-toggle { margin-left: auto; font-size: .85rem; }
+.alloc-home .alert-body { padding: 10px 14px 14px; border-top: 1px solid #F7DAD6; }
+.alloc-home .alert-body li { margin: .25rem 0; }
+.alloc-home .pu-note { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; margin: 0; font-size: .9rem; }
+.alloc-home .pu-note ul { margin: 0; flex: 1 1 240px; }
+.alloc-home .tag { display: inline-block; flex: 0 0 auto; font-size: .75rem; font-weight: 600; padding: 3px 8px; border-radius: 4px; background: #EEF0F3; color: #475569; white-space: nowrap; }
+.alloc-home .tag.ok { background: #E6F5EC; color: #0F6B40; }
+.alloc-home .tag.warn { background: #FFF3DC; color: #7A4A00; }
+.alloc-home .tag.info { background: #E8EEFC; color: #1B3FA8; }
+.alloc-home .week { display: flex; flex-direction: column; gap: 10px; }
+.alloc-home .week-head { border-bottom: 1px solid var(--line); padding-bottom: 6px; margin: 6px 0 0; }
+.alloc-home .week-head h2 { font-size: 1.05rem; font-weight: 600; }
+.alloc-home .cards { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+.alloc-home .comp-tile { background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: none; padding: 14px; gap: 10px; transition: border-color .12s; }
+.alloc-home .comp-tile:hover { border-color: #C3CAD5; }
+.alloc-home .tile-body { display: flex; flex-direction: column; gap: 10px; padding: 0; }
+.alloc-home .tile-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.alloc-home .comp-tile h2 { font-size: 1rem; font-weight: 600; }
+.alloc-home .tile-sub { font-size: .85rem; color: var(--soft); margin-top: 2px; }
+.alloc-home .tile-starts { margin: 0; font-size: .9rem; }
+.alloc-home .tile-starts .tile-round, .alloc-home .tile-round { font-size: .9rem; font-weight: 600; }
+.alloc-home .tile-body:hover .tile-round { color: inherit; }
+.alloc-home .tile-stats { margin: 0; display: block; }
+.alloc-home .tile-count { display: flex; justify-content: space-between; gap: 8px; font-size: .8rem; color: #475569; }
+.alloc-home .tile-count strong { color: var(--ink, #0F172A); font-weight: 600; }
+.alloc-home .tile-choose { display: flex; justify-content: space-between; gap: 8px; align-items: center; padding: 10px 12px; background: #FAFBFC; border: 1px dashed #D0D5DD; border-radius: 6px; font-size: .85rem; color: #475569; }
+.alloc-home .tile-choose .go { color: var(--blue); font-weight: 500; }
+.alloc-home .tile-cont { margin: 0; border-top: 1px solid #EEF0F3; padding-top: 10px; }
+.alloc-home .tile-cont > .info-panel { background: none; border: 0; padding: 0; font-size: .82rem; color: #475569; }
+.alloc-home .comp-tile.empty { opacity: 1; color: var(--soft); }
+.alloc-home .load-more { margin: 8px 0; }

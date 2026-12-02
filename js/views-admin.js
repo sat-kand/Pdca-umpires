@@ -130,7 +130,7 @@ const homeWeeks = { more: 0 };             // kept for this page load only
 export async function viewAdminHome(ctx) {
   const { store } = ctx;
   const today = todayLocal();
-  const wrap = h('div');
+  const wrap = h('div', { class: 'alloc-home' });
   // Weeks loaded with "Load next week" stay loaded until the page is refreshed or the browser closed.
   const state = { rounds: [], season: null, syncing: false, error: '', more: homeWeeks.more, dropouts: [] };
 
@@ -151,25 +151,30 @@ export async function viewAdminHome(ctx) {
     const end = addDays(week, 6);
     const here = (r.dates || []).filter(d => d >= week && d <= end);
     const later = (r.dates || []).filter(d => d > end);
+    const pub = publishState(r);
+    // Games, not places: a two-day game is one game, filled only when every place on both days is.
+    const n = st.gamesFilled ?? 0, of = st.games || 0;
+    const pct = of ? Math.round(n / of * 100) : 0;
     return h('div', { class: 'card comp-tile' },
       h('a', { class: 'tile-body', href: `/admin/round/${r.id}` },
-        h('h2', {}, c.label),
+        h('div', { class: 'tile-top' },
+          h('h2', {}, c.label),
+          picked > 0 && h('span', { class: 'tag ' + (pub.key === 'live' ? 'ok' : pub.key === 'stale' ? 'warn' : '') }, pub.short)),
         Array.isArray(r.starts) && r.starts.length
           // One line per start day, so games on Saturday and on Sunday are not read as one two-day game.
           ? h('ul', { class: 'plain tile-starts' }, r.starts.map(s => h('li', {},
             h('strong', { class: 'tile-round' }, fmtDay(s.date)), ' ',
             h('span', { class: 'muted' }, `${s.n} ${s.type ? s.type + ' ' : ''}game${s.n === 1 ? '' : 's'}`
-              + (s.later.length ? `, ${s.later.length === 1 ? 'day 2' : 'then'} ${s.later.map(d => fmtDay(d).replace(/ /g, '\u00a0')).join(' or ')}` : '')
+              + (s.later.length ? `, ${s.later.length === 1 ? 'day 2' : 'then'} ${s.later.map(d => fmtDay(d).replace(/ /g, ' ')).join(' or ')}` : '')
               + (s.noLater ? ` (${s.noLater} with no day 2 in the fixtures yet)` : '')))))
-          : [h('div', { class: 'tile-round' }, here.map(d => fmtDay(d)).join(' & ')),
-            h('div', { class: 'muted' }, r.formats || '', later.length ? ` \u00b7 continues ${later.map(fmtDay).join(' & ')}` : '')],
-        h('div', { class: 'tile-stats' },
-          picked
-            // Games, not places: a two-day game is one game, filled only when every place on both days is.
-            ? [h('span', { class: 'chip' }, `${picked} grade${picked === 1 ? '' : 's'} selected`), ' ',
-               (n => h('span', { class: 'chip ' + (st.games && n >= st.games ? 'ok' : 'warn') }, `${n} / ${st.games || 0} filled`))(st.gamesFilled ?? 0), ' ',
-               (p => h('span', { class: 'chip ' + p.cls }, p.short))(publishState(r))]
-            : h('span', { class: 'chip warn' }, 'Choose Grades'))),
+          : h('ul', { class: 'plain tile-starts' }, h('li', {}, h('strong', { class: 'tile-round' }, here.map(d => fmtDay(d)).join(' & ')), ' ',
+            h('span', { class: 'muted' }, r.formats || '', later.length ? ` · continues ${later.map(fmtDay).join(' & ')}` : ''))),
+        picked
+          ? h('div', { class: 'tile-stats' },
+              h('div', { class: 'tile-count' }, h('span', {}, `${picked} grade${picked === 1 ? '' : 's'} selected`),
+                h('span', {}, h('strong', {}, n), ` of ${of} games filled`)),
+              h('div', { class: 'pbar' + (of && n >= of ? ' done' : '') }, h('span', { style: `width:${pct}%` })))
+          : h('div', { class: 'tile-stats tile-choose' }, h('span', {}, 'No grades chosen yet'), h('span', { class: 'go' }, 'Choose Grades →'))),
       contLines(cont, week));
   }
   // Inside a group's tile: its two-day games from an earlier week whose second day is this week.
@@ -195,27 +200,49 @@ export async function viewAdminHome(ctx) {
     return [...tiles, ...alone];
   };
 
+  // "Updated 10 min ago": when the fixtures were last brought in from PlayHQ.
+  const ago = iso => {
+    const m = Math.round((Date.now() - Date.parse(iso || 0)) / 60000);
+    if (!iso || !Number.isFinite(m)) return '';
+    return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 60 * 24 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
+  };
   function draw() {
     // Groups whose grades are all set to None need no umpires: no tile.
     const shown = visibleRounds(state.rounds.filter(r => groupNeedsUmpires(r.comp)), today, state.more, startDay);
+    const thisWeek = shown.sets.find(set => set.week === weekOf(today, startDay)) || shown.sets[0] || [];
+    const sum = (k) => thisWeek.filter(r => r.picked).reduce((t, r) => t + ((r.stats || {})[k] || 0), 0);
+    const games = sum('games'), filledGames = sum('gamesFilled'), open = sum('needed') - sum('filled');
+    const pending = ctx.S.pending || 0;
+    const kpi = (label, value, extra, cls = '') => h('div', { class: 'kpi ' + cls }, h('div', { class: 'kpi-label' }, label), h('div', { class: 'kpi-value' }, value), extra);
     setChildren(wrap,
-      h('div', { class: 'row-between' }, h('h1', {}, 'Allocate'), state.syncing && h('span', { class: 'muted' }, 'Updating fixtures…')),
+      h('div', { class: 'home-head' },
+        h('div', {}, state.season && state.season.name && h('div', { class: 'muted small' }, state.season.name), h('h1', {}, 'Allocate')),
+        h('div', { class: 'home-sync' },
+          h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Updated ${ago(state.season.updatedAt)}` : ''),
+          store.playhq && h('button', { class: 'btn', type: 'button', disabled: state.syncing, onclick: () => sync(true) }, 'Update fixtures'))),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync(true) }, 'Try again')),
+      h('section', { class: 'kpis' },
+        kpi(weekName(thisWeek.week || weekOf(today, startDay)) === 'This Week' ? 'Games this week' : 'Games in the first week',
+          h('span', {}, h('strong', {}, filledGames), h('small', {}, ` of ${games} filled`)),
+          h('div', { class: 'pbar' + (games && filledGames >= games ? ' done' : '') }, h('span', { style: `width:${games ? Math.round(filledGames / games * 100) : 0}%` }))),
+        kpi('Open places', h('strong', {}, Math.max(0, open)), h('div', { class: 'kpi-note' }, 'Still need an umpire'), open > 0 ? 'bad' : ''),
+        kpi('Pull-outs', h('strong', {}, state.dropouts.length), h('div', { class: 'kpi-note' }, 'From published games'), state.dropouts.length ? 'bad' : ''),
+        kpi('Join requests', h('strong', {}, pending), pending > 0 ? h('a', { class: 'kpi-note', href: '/admin/members' }, 'Review requests') : h('div', { class: 'kpi-note' }, 'None waiting'))),
+      state.dropouts.length > 0 && h('section', { class: 'dropouts alert-bad' },
+        h('button', { class: 'alert-head', type: 'button', 'aria-expanded': String(!!state.dropsOpen), onclick: () => { state.dropsOpen = !state.dropsOpen; draw(); } },
+          h('strong', {}, `${state.dropouts.length} ${state.dropouts.length === 1 ? 'umpire has' : 'umpires have'} pulled out of published games`),
+          h('span', { class: 'alert-toggle' }, state.dropsOpen ? 'Hide' : 'Review')),
+        state.dropsOpen && h('div', { class: 'alert-body' },
+          h('ul', { class: 'plain' }, state.dropouts.map(d => h('li', {}, h('strong', {}, d.name), ' can’t do ',
+            d.shown.map((g, i) => [i ? ', ' : '', h('a', { href: `/admin/round/${g.roundId}` }, `${g.label} (${fmtDay(g.date)})`)])))),
+          h('p', { class: 'muted small' }, 'Those places are now empty and the games are flagged on the board.'),
+          h('button', { class: 'btn small', type: 'button', onclick: async ev => { ev.currentTarget.disabled = true; await dismissWithdrawals(store, state.dropouts); state.dropouts = []; draw(); } }, 'Got it'))),
       state.pu && (state.pu.added.length + state.pu.removed.length + state.pu.blocked.length) > 0 && h('div', { class: 'notice pu-note' },
-        h('strong', {}, 'Player Umpires'),
+        h('span', { class: 'tag info' }, 'Player Umpires'),
         h('ul', { class: 'plain' },
-          state.pu.added.map(x => h('li', {}, `${x.name} chose `, h('a', { href: `/admin/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' \u2014 added to the board')),
-          state.pu.removed.map(x => h('li', {}, `${x.name} no longer wants `, h('a', { href: `/admin/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' \u2014 taken off')),
+          state.pu.added.map(x => h('li', {}, `${x.name} chose `, h('a', { href: `/admin/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' — added to the board')),
+          state.pu.removed.map(x => h('li', {}, `${x.name} no longer wants `, h('a', { href: `/admin/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' — taken off')),
           state.pu.blocked.map(x => h('li', { class: 'warn-text' }, `${x.name} chose `, h('a', { href: `/admin/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ', but both places are taken')))),
-      ctx.S.pending > 0 && h('div', { class: 'notice warn join-banner' },
-        h('strong', {}, `${ctx.S.pending} ${ctx.S.pending === 1 ? 'umpire is' : 'umpires are'} waiting to join`), ' ',
-        h('a', { href: '/admin/members' }, 'Review join requests')),
-      state.dropouts.length > 0 && h('div', { class: 'notice warn dropouts' },
-        h('strong', {}, 'Umpires have pulled out of published games'),
-        h('ul', { class: 'plain' }, state.dropouts.map(d => h('li', {}, `${d.name}: `,
-          d.shown.map((g, i) => [i ? ', ' : '', h('a', { href: `/admin/round/${g.roundId}` }, `${g.label} (${fmtDay(g.date)})`)])))),
-        h('p', { class: 'muted' }, 'Those slots are now empty and the games are flagged on the board.'),
-        h('button', { class: 'btn small', type: 'button', onclick: async ev => { ev.currentTarget.disabled = true; await dismissWithdrawals(store, state.dropouts); state.dropouts = []; draw(); } }, 'Got it')),
       shown.sets.map(set => h('section', { class: 'week' },
         h('div', { class: 'week-head' }, h('h2', {}, weekName(set.week)), h('span', { class: 'muted' }, `${fmtDay(set.week)} – ${fmtDay(addDays(set.week, 6))}`)),
         h('div', { class: 'cards' }, weekTiles(set)))),
