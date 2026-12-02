@@ -400,6 +400,15 @@ with sync_playwright() as p:
     page.wait_for_selector(".comp-tile")
     check("1 of 2 games filled" in tile("Junior").inner_text(), "Junior tile now shows 1 / 2 filled")
     check("Draft" in tile("Junior").inner_text() and "Not published" not in tile("Junior").inner_text(), "a saved draft shows as Draft on the tile, not Not published")
+    # A "Teams changed" note shows once: on the first visit to the board, and not again on the next.
+    page.evaluate("""() => { const db = JSON.parse(localStorage.getItem('pdca-umpires-demo-v2'));
+        for (const o of Object.values(db.orgs)) for (const gs of Object.values(o.games || {})) { const g = Object.values(gs).find(x => x.grade && /Senior/.test(x.grade) && x.days); if (g) { g.changeNote = 'Teams changed'; localStorage.setItem('pdca-umpires-demo-v2', JSON.stringify(db)); return; } } }""")
+    page.reload(); page.wait_for_selector(".comp-tile")
+    tile("Senior").locator("a.tile-body").click(); page.wait_for_selector("table.board")
+    check(page.locator(".change:has-text('Teams changed')").count() == 1, "a fixture-change note shows on the first visit")
+    page.click("a.tab:has-text('Availabilit')"); page.wait_for_selector("td.av"); page.click("a.tab:has-text('Assign')"); page.wait_for_selector("table.board")
+    check(page.locator(".change:has-text('Teams changed')").count() == 0, "and is gone when the page is opened again")
+    back_to_rounds()
 
     print("Admin: the same umpire on a Senior and a Junior game on one day")
     tile("Senior").locator("a.tile-body").click()

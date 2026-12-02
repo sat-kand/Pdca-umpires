@@ -325,6 +325,7 @@ export async function viewBoard(ctx, rid) {
   const hadDrafts = unsaved() > 0;
   const otherStats = rounds.filter(r => r.id !== rid && r.season && round.season && r.season.id === round.season.id).map(r => r.stats);
   const wrap = h('div', { class: 'assign-board' });
+  const FIXTURE_NOTE = /^(Teams changed|Ground:|Date\/time:)/, seenNotes = new Map(), seenSave = [];
 
   // Every change to the allocation is stamped, so the board can say whether what umpires can see is current.
   const applyStats = () => { const patch = { ...summarise(B.games), changedAt: changedStamp(B.round, B.games) }; Object.assign(B.round, patch); return patch; };
@@ -520,8 +521,8 @@ export async function viewBoard(ctx, rid) {
     return h('tr', { class: (g.removed ? 'removed ' : '') + (gradeShort(g.grade).length > 5 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
       h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
       h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
-        g.changeNote && h('div', { class: 'change' }, '✎ ', g.changeNote, ' ',
-          h('button', { class: 'link', type: 'button', onclick: guard(async () => { await writeGame(g, { changeNote: '' }); draw(); }) }, 'dismiss'))),
+        (g.changeNote || seenNotes.get(g.id)) && h('div', { class: 'change' }, '✎ ', g.changeNote || seenNotes.get(g.id), ' ',
+          h('button', { class: 'link', type: 'button', onclick: guard(async () => { seenNotes.delete(g.id); if (g.changeNote) await writeGame(g, { changeNote: '' }); draw(); }) }, 'dismiss'))),
       h('td', { class: 'c-ground' }, mapsLink(g) ? h('a', { href: mapsLink(g), target: '_blank', rel: 'noopener' }, g.ground || '—') : (g.ground || '—'),
         g.days[0].time && h('span', { class: 'muted time' }, g.days[0].time)),
       // The umpires: one picker per place. The 2nd umpire's place holds a small dashed "+ person" button until
@@ -649,7 +650,13 @@ export async function viewBoard(ctx, rid) {
     ];
   }
 
+  // A "Teams changed" / ground / time note is shown once: it stays on screen while this page is open, and is cleared in the cloud as
+  // soon as it has been drawn, so coming back to the page later does not show it again. (Games with unsaved picks are left alone.)
+  for (const g of B.games) {
+    if (isPicked(g) && FIXTURE_NOTE.test(g.changeNote || '') && !drafts.games[g.id]) { seenNotes.set(g.id, g.changeNote); g.changeNote = ''; seenSave.push(g); }
+  }
   draw();
+  for (const g of seenSave) Promise.resolve(store.saveGame(rid, { ...g })).catch(e => console.error('Could not clear a fixture note', e));
   return wrap;
 }
 
