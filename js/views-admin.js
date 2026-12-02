@@ -18,7 +18,7 @@ import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
-import { syncFixtures, refreshRound, currentRound, visibleRounds, needsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
+import { syncFixtures, currentRound, visibleRounds, needsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
 
 // A finished round can still be changed for this many days after its last game (an umpire replaced on
 // the morning, say). After that it is a record: Availability and Report only, no Assign board.
@@ -551,16 +551,6 @@ export async function viewBoard(ctx, rid) {
     return svg;
   };
 
-  async function doUpdateFixtures() {
-    const res = await refreshRound(store, B.round, B.settings);
-    if (!res) { toast('This sample round has no live fixture source.', 'warn'); return; }
-    B.games = overlay(res.all);
-    const fresh = await store.getRound(rid);
-    Object.assign(B.round, fresh);
-    draw();
-    toast(res.games.length ? `Fixtures updated: ${res.added} new, ${res.changed} changed, ${res.removed} removed` : 'Fixtures are already up to date');
-  }
-
   function build() {
     const loads = seasonLoads([...otherStats, recount(B.games)]);
     const busyMap = buildBusyMap(B.games);
@@ -640,8 +630,6 @@ export async function viewBoard(ctx, rid) {
       applyStats(); draw();
       toast(`Filled ${changes.length} slot(s). Please review before publishing.`);
     }));
-    const updBtn = h('button', { class: 'btn', type: 'button' }, '↻ Update fixtures');
-    updBtn.onclick = busy(updBtn, guard(doUpdateFixtures));
     const clearBtn = h('button', { class: 'btn danger', type: 'button' }, 'Clear all');
     clearBtn.onclick = guard(async () => {
       for (const g of B.games) {
@@ -655,7 +643,7 @@ export async function viewBoard(ctx, rid) {
       h('div', { class: 'row-between' }, h('h1', {}, roundHeading(B.round)), h('span', { class: 'muted' }, fmtRange(B.round.dates))),
       tabs(rid, ''),
       h('div', { class: 'card toolbar' },
-        h('div', { class: 'actions' }, gradesBtn, autoBtn, updBtn, clearBtn),
+        h('div', { class: 'actions' }, gradesBtn, autoBtn, clearBtn),
         h('div', { class: 'publish' }, draftBtn, publishBtn, B.round.published && unpublishBtn)),
       h('div', { class: 'summary' },
         h('span', { class: 'chip ' + (st.needed && st.filled === st.needed ? 'ok' : 'warn') }, `${st.filled} of ${st.needed} slots filled`),

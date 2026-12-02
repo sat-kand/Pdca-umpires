@@ -1824,7 +1824,11 @@ with sync_playwright() as p:
     print("Admin: update fixtures picks up a ground change")
     API["g-a"][0]["venue"]["name"] = "New Ground"
     API["g-a"][0]["venue"]["playingSurface"]["name"] = "New Ground"
+    check(page.locator("button:has-text('Update fixtures')").count() == 0, "the board has no Update fixtures button (it lives on the Allocate page)")
+    back_to_rounds()
     page.click("button:has-text('Update fixtures')")
+    page.wait_for_function("!document.body.innerText.includes('Updating fixtures')")
+    tile("Senior").locator("a.tile-body").click()
     page.wait_for_selector(".change")
     check("Ground" in page.locator(".change").first.inner_text(), "ground change is flagged on the game")
 
