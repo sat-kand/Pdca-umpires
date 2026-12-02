@@ -392,8 +392,6 @@ export async function viewBoard(ctx, rid) {
     await writeGameFast(g, { alloc });
   }
 
-  // Members who have not answered for any date of this round.
-  const noReply = () => { const cols = roundColumns(visible()); return B.umpires.filter(u => canUmpire(u) && cols.every(c => availStatus(B.availByEmail, u, c.comp, c.date) === 'none')); };
 
   function collectWarnings() {
     const busy = buildBusyMap(B.games), out = [];
@@ -633,8 +631,7 @@ export async function viewBoard(ctx, rid) {
         h('div', { class: 'publish' }, draftBtn, publishBtn, B.round.published && unpublishBtn)),
       h('div', { class: 'summary' },
         h('span', { class: 'chip ' + (st.needed && st.filled === st.needed ? 'ok' : 'warn') }, `${st.filled} of ${st.needed} slots filled`),
-        h('span', { class: 'chip ' + (warnings.length ? 'warn' : 'ok') }, warnings.length ? `${warnings.length} warning${warnings.length > 1 ? 's' : ''}` : 'No warnings'),
-        noReply().length > 0 && h('span', { class: 'chip' }, `${noReply().length} umpires haven't replied`)),
+        h('span', { class: 'chip ' + (warnings.length ? 'warn' : 'ok') }, warnings.length ? `${warnings.length} warning${warnings.length > 1 ? 's' : ''}` : 'No warnings')),
       warnings.length > 0 && h('details', { class: 'card', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } }, h('summary', {}, 'Show Warnings'),
         h('ul', {}, warnings.map(w => h('li', {}, `${gradeShort(w.g.grade)} ${w.g.home.name} v ${w.g.away.name}, ${fmtDay(w.d.date)} — ${w.text}`)))),
       sections.map(s => h('section', { class: 'card' },
