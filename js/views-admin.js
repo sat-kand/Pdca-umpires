@@ -589,7 +589,8 @@ export async function viewBoard(ctx, rid) {
     draftBtn.onclick = busy(draftBtn, guard(async () => {
       const n = await saveDraft();
       await reloadFromCloud();
-      toast(n ? 'Draft saved: other admins can see it. Umpires will not until you publish.' : 'Nothing to save', 'ok');
+      if (!B.round.draftSavedAt) { const patch = { draftSavedAt: new Date().toISOString() }; Object.assign(B.round, patch); await store.saveRound({ id: rid, ...patch }); }
+      toast('Draft saved: other admins can see it. Umpires will not until you publish.', 'ok');
       draw();
     }));
     const unpublishBtn = h('button', { class: 'link', type: 'button' }, 'Unpublish');
@@ -634,7 +635,7 @@ export async function viewBoard(ctx, rid) {
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save Draft (other admins can then see them);
         // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
-        h('div', { class: 'publish' }, unsaved() ? draftBtn : publishBtn, B.round.published && unpublishBtn),
+        h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.publishedAt && !B.round.draftSavedAt)) ? draftBtn : publishBtn, B.round.published && unpublishBtn),
         h('div', { class: 'summary fill' + (st.needed && st.filled === st.needed ? ' done' : '') },
           h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${pct}%` })),
           h('span', {}, h('strong', {}, String(st.filled)), ` of ${st.needed} slots filled`))),

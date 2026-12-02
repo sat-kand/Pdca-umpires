@@ -406,6 +406,7 @@ with sync_playwright() as p:
     page.reload(); page.wait_for_selector(".comp-tile")
     tile("Senior").locator("a.tile-body").click(); page.wait_for_selector("table.board")
     check(page.locator(".change:has-text('Teams changed')").count() == 1, "a fixture-change note shows on the first visit")
+    check(page.locator(".publish .pub-main").inner_text() == "Save Draft" and page.locator("button:has-text('Publish')").count() == 0, "a round that was never published starts at Save Draft, not Publish")
     page.click("a.tab:has-text('Availabilit')"); page.wait_for_selector("td.av"); page.click("a.tab:has-text('Assign')"); page.wait_for_selector("table.board")
     check(page.locator(".change:has-text('Teams changed')").count() == 0, "and is gone when the page is opened again")
     back_to_rounds()
