@@ -399,6 +399,7 @@ with sync_playwright() as p:
     page.click("a.tab:has-text('Back to Allocate')")
     page.wait_for_selector(".comp-tile")
     check("1 of 2 games filled" in tile("Junior").inner_text(), "Junior tile now shows 1 / 2 filled")
+    check("Draft" in tile("Junior").inner_text() and "Not published" not in tile("Junior").inner_text(), "a saved draft shows as Draft on the tile, not Not published")
 
     print("Admin: the same umpire on a Senior and a Junior game on one day")
     tile("Senior").locator("a.tile-body").click()
@@ -527,7 +528,7 @@ with sync_playwright() as p:
     check(page.locator(".report-table th:has-text('UMPIRES')").count() == 1, "one report table for the Senior round")
     page.click("a.tab:has-text('Assign')")
     page.wait_for_selector("table.board")
-    check(page.locator(".publish .pub-main").inner_text() == "Publish" and page.locator(".publish input[type=checkbox]").count() == 0,
+    check(page.locator(".pub-status").count() == 0 and page.locator(".publish .pub-main").inner_text() == "Publish" and page.locator(".publish input[type=checkbox]").count() == 0,
           "publishing is one button, not a tick box")
     page.click(".publish button:has-text('Publish')")
     page.wait_for_selector(".publish .pub-main:disabled")

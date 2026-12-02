@@ -294,6 +294,8 @@ test('membership: a renewal day and month, types and fees', async () => {
 test('publish state: never published, published, changed since publishing', async () => {
   const { publishState, fmtWhen } = await import('../js/logic.js');
   assert.deepEqual(publishState({}), { key: 'never', cls: '', label: 'Not Published Yet', short: 'Not published' });
+  assert.equal(publishState({ stats: { filled: 2 } }).short, 'Draft');
+  assert.equal(publishState({ stats: { filled: 0 } }).short, 'Not published');
   const live = publishState({ published: true, publishedAt: '2026-11-16T02:14:00Z' });
   assert.equal(live.key, 'live');
   assert.match(live.label, /^Published /);

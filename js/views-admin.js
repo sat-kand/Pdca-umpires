@@ -623,15 +623,15 @@ export async function viewBoard(ctx, rid) {
       applyStats(); draw();
     });
     const pct = st.needed ? Math.round(100 * st.filled / st.needed) : 0;
-    const status = pub.key === 'stale' ? 'Changes not published yet' : pub.key === 'live' ? '' : pub.short;
     const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
     return [
       h('div', { class: 'board-head' },
         h('div', {}, h('h1', {}, roundHeading(B.round)), h('div', { class: 'muted small' }, fmtRange(B.round.dates))),
-        h('div', { class: 'publish' }, status && h('span', { class: 'pub-status ' + pub.key }, status), draftBtn, publishBtn, B.round.published && unpublishBtn)),
+      ),
       tabs(rid, ''),
       h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
+        h('div', { class: 'publish' }, draftBtn, publishBtn, B.round.published && unpublishBtn),
         h('div', { class: 'summary fill' + (st.needed && st.filled === st.needed ? ' done' : '') },
           h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${pct}%` })),
           h('span', {}, h('strong', {}, String(st.filled)), ` of ${st.needed} slots filled`))),
