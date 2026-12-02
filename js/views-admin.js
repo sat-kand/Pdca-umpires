@@ -363,6 +363,17 @@ export async function viewBoard(ctx, rid) {
     draw();
     return Promise.resolve();
   }
+  // Everything on the board read again from the cloud, so what others changed (even where it did not clash with this device's
+  // changes) shows up. Used right after Save Draft and Publish, when nothing is waiting on this device any more.
+  async function reloadFromCloud() {
+    if (store.refreshData) store.refreshData();
+    const [fresh, round_, av, um] = await Promise.all([
+      store.listGames(rid), store.getRound(rid), store.listAvailability((round.season && round.season.id) || 'manual'), store.listUmpires()]);
+    B.games = overlay(fresh);
+    if (round_) B.round = round_;
+    B.availByEmail = Object.fromEntries(av.map(a => [a.email, a]));
+    B.umpires = um.filter(u => !barred(u));
+  }
   // Save Draft: send this device's changes to the cloud, checking each game against what others have saved since it was read.
   // Only a field both people changed asks anything. Returns how many games were saved.
   async function saveDraft() {
@@ -551,11 +562,12 @@ export async function viewBoard(ctx, rid) {
     publishBtn.onclick = busy(publishBtn, guard(async () => {
       publishBtn.textContent = pub.key === 'stale' ? 'Re-publishing…' : 'Publishing…';      // the tap shows at once
       await saveDraft();                         // this device's changes are checked against others' and saved first
+      await reloadFromCloud();                   // ...and what others changed comes in, so it is in what gets published
       // Umpires see this copy until the next publish; the officer can keep working on the board meanwhile.
       const patch = { published: true, publishedAt: new Date().toISOString(), publishedAlloc: publishedSnapshot(B.games) };
       Object.assign(B.round, patch);
       await store.saveRound({ id: rid, ...patch });
-      const left = st.needed - st.filled;
+      const left = recount(B.games).needed - recount(B.games).filled;
       toast((pub.key === 'stale' ? 'Re-published: umpires can see the changes' : 'Published: umpires can see their allocations')
         + (left > 0 ? ` (${left} place${left === 1 ? '' : 's'} still empty)` : ''), 'ok');
       draw();
@@ -563,6 +575,7 @@ export async function viewBoard(ctx, rid) {
     const draftBtn = h('button', { class: 'btn', type: 'button', disabled: !unsaved(), title: 'Save these changes so other admins can see them. Umpires only see them once published.' }, 'Save Draft');
     draftBtn.onclick = busy(draftBtn, guard(async () => {
       const n = await saveDraft();
+      await reloadFromCloud();
       toast(n ? 'Draft saved: other admins can see it. Umpires will not until you publish.' : 'Nothing to save', 'ok');
       draw();
     }));

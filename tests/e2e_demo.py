@@ -386,8 +386,14 @@ with sync_playwright() as p:
     page.reload(); page.wait_for_selector("table.board")
     check(page.locator("select.slot").nth(i_jun).evaluate("s => s.options[s.selectedIndex].text").startswith("\u2014") and cloud_n() == n0, "refreshing the browser goes back to the last saved version")
     pick(i_jun, "D Everton")
+    # Someone else changes a different game meanwhile: it comes in when this device saves, though nothing clashed.
+    page.evaluate("""() => { const db = JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')); const rid = location.pathname.split('/').pop();
+        for (const o of Object.values(db.orgs)) { const gs = (o.games || {})[rid]; if (!gs) continue;
+          const g = Object.values(gs).find(x => (x.slots || 0) > 0 && x.days && x.home.name !== 'Kings Langley' && !Object.values(x.alloc || {}).some(a => (a || []).some(Boolean)));
+          if (g) { g.alloc = { [g.days[0].date]: [{ p: 'ghost-1', n: 'Zed Other' }] }; localStorage.setItem('pdca-umpires-demo-v2', JSON.stringify(db)); return; } } }""")
     page.click("button:has-text('Save Draft')"); page.wait_for_selector("button:has-text('Save Draft'):disabled")
     check(cloud_n() == n0 + 1, "Save Draft sends it to the cloud")
+    check(page.locator("select.slot option:checked", has_text="Zed Other").count() == 1, "after Save Draft the board shows another admin's change to a different game")
     page.click("a.tab:has-text('Back to Allocate')")
     page.wait_for_selector(".comp-tile")
     check("1 / 2 filled" in tile("Junior").inner_text(), "Junior tile now shows 1 / 2 filled")
