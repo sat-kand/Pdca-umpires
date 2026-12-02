@@ -324,7 +324,7 @@ export async function viewBoard(ctx, rid) {
   overlay(games);
   const hadDrafts = unsaved() > 0;
   const otherStats = rounds.filter(r => r.id !== rid && r.season && round.season && r.season.id === round.season.id).map(r => r.stats);
-  const wrap = h('div');
+  const wrap = h('div', { class: 'assign-board' });
 
   // Every change to the allocation is stamped, so the board can say whether what umpires can see is current.
   const applyStats = () => { const patch = { ...summarise(B.games), changedAt: changedStamp(B.round, B.games) }; Object.assign(B.round, patch); return patch; };
@@ -502,7 +502,14 @@ export async function viewBoard(ctx, rid) {
       const u = B.umpires.find(x => x.pid === cur.p);
       return u ? assignmentWarnings({ game: g, date, slotIndex: i, umpire: u, availByEmail: B.availByEmail, busy: busyMap, claimOf }) : ['Umpire not in list'];
     })() : [];
-    return h('div', { class: 'slot-wrap' }, sel,
+    // What shows is a plain field with the person's initials and name; the phone's own list still opens on a tap,
+    // because the real picker lies invisibly over it.
+    const ini = cur ? (cur.n || '').split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() : '';
+    const face = h('div', { class: 'slot-face' + (cur ? '' : ' empty') + (warn.length ? ' warned' : '') },
+      cur && h('span', { class: 'ini', 'aria-hidden': 'true' }, ini),
+      h('span', { class: 'nm', 'aria-hidden': 'true' }, cur ? cur.n : 'Unallocated'),
+      h('span', { class: 'caret', 'aria-hidden': 'true' }, '\u25be'), sel);
+    return h('div', { class: 'slot-wrap' }, face,
       // The tag follows the person, not the entry: it shows whenever the one who chose this game is in it.
       cur && (cur.pu || claimOf(cur.p, date, compKeyOf(g)) === g.id) && h('span', { class: 'chip pu', title: 'Chose this game themselves' }, 'Player Umpire'),
       warn.length > 0 && warnIcon(warn));
@@ -511,17 +518,17 @@ export async function viewBoard(ctx, rid) {
   function gameRow(g, busyMap, loads) {
     const n = slotCount(g);
     return h('tr', { class: (g.removed ? 'removed ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
-      h('td', {}, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
-      h('td', {}, h('div', {}, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
+      h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
+      h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
         g.changeNote && h('div', { class: 'change' }, '✎ ', g.changeNote, ' ',
           h('button', { class: 'link', type: 'button', onclick: guard(async () => { await writeGame(g, { changeNote: '' }); draw(); }) }, 'dismiss'))),
-      h('td', {}, mapsLink(g) ? h('a', { href: mapsLink(g), target: '_blank', rel: 'noopener' }, g.ground || '—') : (g.ground || '—'),
-        g.days[0].time && h('div', { class: 'muted' }, g.days[0].time)),
+      h('td', { class: 'c-ground' }, mapsLink(g) ? h('a', { href: mapsLink(g), target: '_blank', rel: 'noopener' }, g.ground || '—') : (g.ground || '—'),
+        g.days[0].time && h('span', { class: 'muted time' }, g.days[0].time)),
       // The umpires: one picker per place. The 2nd umpire's place holds a small dashed "+ person" button until
       // it is wanted; then it is the 2nd picker, with an × to take it away again (set on the first day for all days).
-      h('td', {}, g.removed ? h('span', { class: 'chip warn' }, 'removed')
+      h('td', { class: 'c-ump' }, g.removed ? h('span', { class: 'chip warn' }, 'removed')
         : n ? g.days.map((d, di) => h('div', { class: 'day-block' },
-          g.days.length > 1 && h('div', { class: 'day-label' }, `Day ${d.day} · ${fmtDay(d.date)}`),
+          g.days.length > 1 && h('div', { class: 'day-label' }, h('strong', {}, `Day ${d.day}`), ` · ${fmtDay(d.date)}`),
           h('div', { class: 'slots' },
             Array.from({ length: n }, (_, i) => slotSelect(g, d.date, i, busyMap, loads)),
             // The + and × sit in a side column of their own (later days keep a blank of the same size, so the pickers line up).
@@ -602,9 +609,11 @@ export async function viewBoard(ctx, rid) {
       return h('label', { class: 'toggle' }, cb, h('span', {}, h('strong', {}, label), h('small', { class: 'muted' }, hint)));
     };
 
-    const gradesBtn = h('button', { class: 'btn', type: 'button', onclick: () => openGradesModal({ store, round: B.round, chosenGames, onDone: async () => { B.games = overlay(await store.listGames(rid)); B.settings = await store.getSettings(); B.round = await store.getRound(rid); draw(); } }) }, 'Select grades');
+    const nGrades = new Set(visible().map(g => g.grade)).size;
+    const gradesBtn = h('button', { class: 'btn', type: 'button', onclick: () => openGradesModal({ store, round: B.round, chosenGames, onDone: async () => { B.games = overlay(await store.listGames(rid)); B.settings = await store.getSettings(); B.round = await store.getRound(rid); draw(); } }) },
+      'Select grades', nGrades > 0 && h('span', { class: 'count' }, String(nGrades)));
 
-    const autoBtn = h('button', { class: 'btn', type: 'button' }, '✨ Suggest allocations');
+    const autoBtn = h('button', { class: 'btn suggest', type: 'button' }, 'Suggest allocations');
     autoBtn.onclick = busy(autoBtn, guard(async () => {
       // Pull-outs after publishing this season, per umpire (ones they took back do not count).
       // Counted by game: a two-day game, kept or pulled out of, counts once.
@@ -630,8 +639,9 @@ export async function viewBoard(ctx, rid) {
       applyStats(); draw();
       toast(`Filled ${changes.length} slot(s). Please review before publishing.`);
     }));
-    const clearBtn = h('button', { class: 'btn danger', type: 'button' }, 'Clear all');
+    const clearBtn = h('button', { class: 'menu-item danger', type: 'button' }, 'Clear all', h('small', {}, 'Empty every umpire place'));
     clearBtn.onclick = guard(async () => {
+      more.open = false;
       for (const g of B.games) {
         if (!Object.keys(g.alloc || {}).length) continue;
         const before = structuredClone(g);
@@ -639,19 +649,28 @@ export async function viewBoard(ctx, rid) {
       }
       applyStats(); draw();
     });
+    const more = h('details', { class: 'more' }, h('summary', { class: 'btn' }, 'More ', h('span', { 'aria-hidden': 'true' }, '\u25be')),
+      h('div', { class: 'menu' }, clearBtn));
+    const pct = st.needed ? Math.round(100 * st.filled / st.needed) : 0;
+    const status = pub.key === 'stale' ? 'Changes not published yet' : pub.key === 'live' ? '' : pub.short;
+    const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
     return [
-      h('div', { class: 'row-between' }, h('h1', {}, roundHeading(B.round)), h('span', { class: 'muted' }, fmtRange(B.round.dates))),
+      h('div', { class: 'board-head' },
+        h('div', {}, h('h1', {}, roundHeading(B.round)), h('div', { class: 'muted small' }, fmtRange(B.round.dates))),
+        h('div', { class: 'publish' }, status && h('span', { class: 'pub-status ' + pub.key }, status), draftBtn, publishBtn, B.round.published && unpublishBtn)),
       tabs(rid, ''),
-      h('div', { class: 'card toolbar' },
-        h('div', { class: 'actions' }, gradesBtn, autoBtn, clearBtn),
-        h('div', { class: 'publish' }, draftBtn, publishBtn, B.round.published && unpublishBtn)),
-      h('div', { class: 'summary' },
-        h('span', { class: 'chip ' + (st.needed && st.filled === st.needed ? 'ok' : 'warn') }, `${st.filled} of ${st.needed} slots filled`),
-        h('span', { class: 'chip ' + (warnings.length ? 'warn' : 'ok') }, warnings.length ? `${warnings.length} warning${warnings.length > 1 ? 's' : ''}` : 'No warnings')),
-      warnings.length > 0 && h('details', { class: 'card', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } }, h('summary', {}, 'Show Warnings'),
+      h('div', { class: 'board-tools' },
+        h('div', { class: 'actions' }, gradesBtn, autoBtn, more),
+        h('div', { class: 'summary fill' + (st.needed && st.filled === st.needed ? ' done' : '') },
+          h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${pct}%` })),
+          h('span', {}, h('strong', {}, String(st.filled)), ` of ${st.needed} slots filled`))),
+      warnings.length > 0 && h('details', { class: 'warns', open: B.ui.warns, ontoggle: e => { B.ui.warns = e.target.open; } },
+        h('summary', {}, h('span', { class: 'w-ico', 'aria-hidden': 'true' }, '\u26a0'), h('strong', {}, `${warnings.length} warning${warnings.length > 1 ? 's' : ''}`),
+          h('span', { class: 'w-toggle' }, h('span', { class: 'show' }, 'Review'), h('span', { class: 'hide' }, 'Hide'))),
         h('ul', {}, warnings.map(w => h('li', {}, `${gradeShort(w.g.grade)} ${w.g.home.name} v ${w.g.away.name}, ${fmtDay(w.d.date)} — ${w.text}`)))),
-      sections.map(s => h('section', { class: 'card' },
-        h('h2', {}, `${s.label} – ${fmtRange(s.dates)}`),
+      sections.map(s => h('section', { class: 'card board-sec' },
+        h('div', { class: 'sec-head' }, h('h2', {}, s.label),
+          h('span', { class: 'muted small' }, fmtRange(s.dates), ' · ', (n => n ? `${n} open` : 'All filled')(openOf(s)))),
         h('div', { class: 'table-wrap' }, h('table', { class: 'board alloc-board' },        // stacks into cards on a phone
           h('thead', {}, h('tr', {}, ['Grade', 'Fixture', 'Ground', 'Umpires'].map(c => h('th', {}, c)))),
           h('tbody', {}, s.games.map(g => gameRow(g, busyMap, loads))))))),
@@ -659,6 +678,13 @@ export async function viewBoard(ctx, rid) {
     ];
   }
 
+  // The More menu closes when you tap anywhere else.
+  const closeMore = e => {
+    if (!wrap.isConnected) { document.removeEventListener('pointerdown', closeMore, true); return; }
+    const m = wrap.querySelector('details.more[open]');
+    if (m && !m.contains(e.target)) m.open = false;
+  };
+  document.addEventListener('pointerdown', closeMore, true);
   draw();
   return wrap;
 }
