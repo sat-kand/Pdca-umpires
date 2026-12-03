@@ -4,7 +4,7 @@
 import { h, setChildren, toast, busy, ask, todayLocal } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
 import {
-  QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden,
+  QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
   missingAnswers, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, inWeek, reportGamesFor,
   detailColumns, csvOf, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
@@ -142,7 +142,7 @@ function showReport(ctx, x, form, today) {
     [['Game', `${gradeShort(x.g.grade)} · ${gameTitle(x.g)}`], ['Date', dates(x.g)], ['Venue', venue(x.g)], ['Umpire', `${x.name} · ${x.kind}`],
       ['Partner', x.partners.join(', ') || '—']].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   const answers = x.rep
-    ? h('dl', { class: 'rep-answers' }, qs.filter(q => !isHidden(q, x.rep.answers, qs)).map(q => {
+    ? h('dl', { class: 'rep-answers' }, qs.filter(q => !isHidden(q, x.rep.answers, qs, x.g)).map(q => {
       const ls = answerLines(q, x.rep.answers, x.g);
       return [h('dt', {}, q.label), h('dd', {}, ls.length ? ls.map(t => h('div', {}, t)) : h('span', { class: 'muted' }, '—'))];
     }))
@@ -175,20 +175,20 @@ function detailTable(rows, cols) {
         if (!x.rep) return h('td', { class: 'ans muted' }, '—');
         const qs = x.rep.questions || cols;
         if (!qs.some(y => y.id === q.id) && !(q.id in (x.rep.answers || {}))) return h('td', { class: 'ans muted' }, '—');
-        const ls = isHidden(q, x.rep.answers, qs) ? [] : answerLines(q, x.rep.answers, x.g);
+        const ls = isHidden(q, x.rep.answers, qs, x.g) ? [] : answerLines(q, x.rep.answers, x.g);
         return h('td', { class: 'ans' + (q.type === 'longtext' || q.detail ? ' long' : '') + (q.type === 'yesno' && q.detail && ls[0] === 'Yes' ? ' flag' : '') }, ls.length ? ls.map(t => h('div', {}, t)) : h('span', { class: 'muted' }, '—'));
       }))))));
 }
 function downloadCsv(rows, cols, week) {
   const head = [...APPT_COLS, ...cols.map(q => q.label)];
-  const body = rows.map(x => [...apptCells(x), ...cols.map(q => x.rep && !isHidden(q, x.rep.answers, x.rep.questions || cols) ? answerLines(q, x.rep.answers, x.g).join('; ') : '')]);
+  const body = rows.map(x => [...apptCells(x), ...cols.map(q => x.rep && !isHidden(q, x.rep.answers, x.rep.questions || cols, x.g) ? answerLines(q, x.rep.answers, x.g).join('; ') : '')]);
   const blob = new Blob(['﻿' + csvOf([head, ...body])], { type: 'text/csv;charset=utf-8' });
   const a = h('a', { href: URL.createObjectURL(blob), download: `match-reports-${week}.csv` });
   document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
 
 // ======================= the questions (admin) =======================
-const qSub = q => [typeLabel(q.type) === q.label ? '' : typeLabel(q.type), q.perDay && 'Each Day', q.perTeam && 'Each Team', q.required && 'Required', q.type === 'choice' && `${(q.options || []).length} choices`, q.type === 'choice' && Object.keys(q.optionFormats || {}).length > 0 && 'Some Depend on the Game', q.type === 'yesno' && q.detail && 'Asks for Details on Yes']
+const qSub = q => [typeLabel(q.type) === q.label ? '' : typeLabel(q.type), q.perDay && 'Each Day', q.perTeam && 'Each Team', q.required && 'Required', q.type === 'choice' && `${(q.options || []).length} choices`, q.type === 'choice' && Object.keys(q.optionFormats || {}).length > 0 && 'Some Depend on the Game', q.type === 'yesno' && q.detail && 'Asks for Details on Yes', conditionOf(q) && 'Depends on an Answer', q.noPlay && !['attended', 'playStatus'].includes(q.bank) && 'Asked When Abandoned']
   .filter(Boolean).join(' · ');
 export async function viewReportForm(ctx) {
   const { store } = ctx;
@@ -269,6 +269,29 @@ export async function viewReportForm(ctx) {
     const choiceBox = h('div', { class: 'rep-choice-box' }, h('span', { class: 'rep-lab' }, 'Choices'), h('span', { class: 'muted small' }, 'Pick which games each choice is offered for: all games, two-day games only, or one-day games only.'), choiceRows, h('div', {}, addChoice));
     const detailBox = h('label', {}, 'When the answer is Yes, also ask', detail);
     const teamBox = h('label', { class: 'rep-check' }, perTeam, h('span', {}, 'Ask for Each Team'));
+    // When it is asked: always, or only when an earlier question has (or has not) a given answer.
+    const builtIn = ['attended', 'playStatus'].includes(q.bank);
+    const at = orig ? form.questions.findIndex(x => x.id === q.id) : form.questions.length;
+    const sources = form.questions.slice(0, at).filter(x => ['yesno', 'choice', 'team'].includes(x.type));
+    const cond = conditionOf(q) || {};
+    const condSrc = sources.find(x => x.id === cond.q || x.bank === cond.q);
+    const whenQ = h('select', { 'aria-label': 'Asked when' }, h('option', { value: '' }, 'Always'), sources.map(x => h('option', { value: x.id, selected: condSrc && condSrc.id === x.id }, `Depending on: ${x.label}`)));
+    const whenNot = h('select', { 'aria-label': 'Is or is not' }, h('option', { value: '' , selected: !cond.not }, 'Asked when the answer is'), h('option', { value: 'not', selected: !!cond.not }, 'Not asked when the answer is'));
+    const whenVals = h('div', { class: 'rep-when-vals' });
+    const valuesOf = x => x.type === 'yesno' ? [['yes', 'Yes'], ['no', 'No']] : x.type === 'team' ? [['home', 'Home team'], ['away', 'Away team']] : (x.options || []).map(o => [o, o]);
+    const drawVals = (keep = []) => {
+      const x = sources.find(y => y.id === whenQ.value);
+      whenNot.hidden = !x;
+      setChildren(whenVals, x ? valuesOf(x).map(([v, t]) => h('label', { class: 'rep-check' }, h('input', { type: 'checkbox', value: v, checked: keep.includes(v) }), h('span', {}, t))) : []);
+    };
+    whenQ.onchange = () => drawVals([]);
+    drawVals(condSrc ? cond.values || [] : []);
+    const noPlay = h('input', { type: 'checkbox', checked: !!q.noPlay });
+    const whenBox = builtIn ? h('p', { class: 'muted small rep-when' }, 'Attended and Play Status decide which other questions are asked: an umpire who was not there, or a day with no play, skips that day\'s questions.')
+      : h('div', { class: 'rep-when' }, h('span', { class: 'rep-lab' }, 'When It Is Asked'),
+        h('span', { class: 'muted small' }, 'Not asked for a day the umpire wasn\'t there. Not asked for a day with no play unless ticked below.'),
+        sources.length ? whenQ : null, whenNot, whenVals,
+        h('label', { class: 'rep-check' }, noPlay, h('span', {}, 'Still Ask When Play Was Abandoned')));
     const err = h('p', { class: 'form-err', role: 'alert', hidden: true });
     const sync = () => {
       choiceBox.hidden = type.value !== 'choice'; detailBox.hidden = type.value !== 'yesno'; teamBox.hidden = type.value === 'team';
@@ -284,6 +307,13 @@ export async function viewReportForm(ctx) {
         const ch = readChoices();
         const next = { ...q, label: label.value, help: help.value, type: type.value, options: ch.map(c => c[0]), optionFormats: Object.fromEntries(ch.filter(c => c[1])), detail: detail.value,
           required: req.checked, perDay: perDay.checked, perTeam: perTeam.checked && type.value !== 'team' };
+        delete next.hideWhen; delete next.when;
+        if (!builtIn) {
+          next.noPlay = noPlay.checked;
+          const vals = [...whenVals.querySelectorAll('input:checked')].map(i => i.value);
+          if (whenQ.value && !vals.length) { err.textContent = 'Tick at least one answer it depends on, or choose Always.'; err.hidden = false; return; }
+          if (whenQ.value) next.when = { q: whenQ.value, values: vals, not: whenNot.value === 'not' };
+        }
         const problem = questionProblem(next, form.questions);
         if (problem) { err.textContent = problem; err.hidden = false; return; }
         const clean = cleanQuestion(next);
@@ -298,6 +328,7 @@ export async function viewReportForm(ctx) {
           h('label', { class: 'rep-check' }, req, h('span', {}, 'Required')),
           h('label', { class: 'rep-check' }, perDay, h('span', {}, 'Ask for Each Day', h('span', { class: 'muted small' }, ' (two-day games)'))),
           teamBox),
+        whenBox,
         err,
         h('div', { class: 'modal-actions' }, h('button', { class: 'btn', type: 'button', onclick: () => pop.close() }, 'Cancel'), btn)));
     label.focus();
@@ -458,9 +489,8 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, back, p
   };
   function drawQs() {
     let n = 0;
-    setChildren(list, qs.filter(q => !isHidden(q, answers, qs)).map(q => {
+    setChildren(list, qs.map(q => [q, shownParts(q, g, answers, qs)]).filter(([, parts]) => parts !== false).map(([q, parts]) => {
       n++;
-      const parts = questionParts(q, g);
       const yes = q.type === 'yesno' && q.detail && (parts ? parts.some(p => get(q, p.key) === 'yes') : get(q) === 'yes');
       return h('fieldset', { class: 'card rep-qbox', 'data-q': q.id },
         h('legend', {}, `${n}. ${q.label}`, q.required && h('span', { class: 'req', 'aria-label': 'required' }, ' *')),
@@ -491,7 +521,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, back, p
   if (preview) { send.onclick = () => { showMissing(true); toast('Preview only. Nothing was sent.'); }; }
   else send.onclick = busy(send, async () => {
     if (showMissing(true)) return;
-    const clean = Object.fromEntries(Object.entries(answers).filter(([k, v]) => v !== undefined && v !== '' && (qs.some(q => q.id === k || q.id + '__detail' === k))));
+    const clean = Object.fromEntries(Object.entries(askedAnswers(qs, g, answers)).filter(([, v]) => v !== undefined && v !== ''));
     await x.sv.saveReport({
       gameId: g.id, roundId: round.id, pid: x.pid, email: S.user.email, name: (S.umpire && S.umpire.name) || '',
       date: lastDayOf(g), answers: clean, questions: qs.map(cleanQuestion),
@@ -503,6 +533,6 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, back, p
     ctx.go('/appointments');
   });
   return h('div', { class: 'narrow-page rep-fill' }, back, head, list, err,
-    h('div', { class: 'savebar rep-send' }, send, clear, h('p', { class: 'muted small' }, 'Your answers are kept on this device until you send them.')));
+    h('div', { class: 'savebar rep-send' }, send, clear, h('p', { class: 'muted small' }, preview ? 'Preview: nothing is saved or sent.' : 'Your answers are kept on this device until you send them.')));
 }
 

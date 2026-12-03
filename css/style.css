@@ -1327,3 +1327,7 @@ dialog.rep-pop[open] { display: flex; }
 .rep-innings .rep-part-label { margin-bottom: .3rem; }
 .rep-preview-btns { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--line, #e5e7eb); }
 .rep-preview-btns > span { flex: 1 1 100%; }
+.rep-when { display: flex; flex-direction: column; gap: .4rem; padding-top: .7rem; border-top: 1px solid var(--line, #e5e7eb); }
+.rep-when select { width: 100%; }
+.rep-when-vals { display: flex; flex-wrap: wrap; gap: .3rem 1rem; }
+.rep-when-vals:empty { display: none; }

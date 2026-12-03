@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   QUESTION_BANK, DEFAULT_QUESTIONS, optionsFor, isTwoDay, dueText, reportForm, cleanQuestion, questionProblem, questionParts, missingAnswers, needsAttention,
-  answerLines, weekOf, weekLabel, appointedUmpires, reportWeeks, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, isHidden,
+  answerLines, weekOf, weekLabel, appointedUmpires, reportWeeks, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, isHidden, shownParts, askedAnswers,
 } from '../js/reports.js';
 
 const two = { id: 'g1', grade: 'A Grade', home: { name: 'Riverbend' }, away: { name: 'Oakfield' },
@@ -120,4 +120,42 @@ test('no due date: a report is never overdue', () => {
   assert.equal(isOverdue(two, f, '2027-06-01'), false);
   assert.equal(dueText(f), 'No due date');
   assert.equal(dueText({ dueDays: 2 }), '2 days after the game');
+});
+
+test('questions follow the answers: not there, no play, and the admin\'s own conditions', () => {
+  const qs = form.questions;
+  const asked = (g, a) => qs.filter(q => shownParts(q, g, a, qs) !== false).map(q => q.bank);
+  // One-day game, not there: nothing else is asked.
+  assert.deepEqual(asked(one, { attended: 'no' }), ['attended']);
+  assert.deepEqual(missingAnswers(form, one, { attended: 'no' }), [], 'and nothing else is needed');
+  // There, but abandoned with no play: only Match Result, Incidents and Comments (and the play status itself).
+  assert.deepEqual(asked(one, { attended: 'yes', playStatus: 'Abandoned, no play' }), ['attended', 'playStatus', 'result', 'incidents', 'comments']);
+  // Two-day game, not there on day 2: day 2's times and play status are not asked; the rest is.
+  const a2 = { attended: { 1: 'yes', 2: 'no' } };
+  assert.deepEqual(shownParts(Q('times'), two, a2, qs).map(p => p.label), ['Day 1']);
+  assert.deepEqual(shownParts(Q('playStatus'), two, a2, qs).map(p => p.label), ['Day 1']);
+  assert.ok(shownParts(Q('scores'), two, a2, qs));
+  assert.deepEqual(asked(two, { attended: { 1: 'no', 2: 'no' } }), ['attended'], 'not there either day');
+  // Day 2 washed out: day 2's times are not asked, its play status is.
+  const a3 = { attended: { 1: 'yes', 2: 'yes' }, playStatus: { 1: 'Played', 2: 'Abandoned, no play' } };
+  assert.deepEqual(shownParts(Q('times'), two, a3, qs).map(p => p.label), ['Day 1']);
+  assert.deepEqual(shownParts(Q('playStatus'), two, a3, qs).map(p => p.label), ['Day 1', 'Day 2']);
+  // The admin's own: asked only when Incidents is Yes; one ticked to be asked even when abandoned.
+  const own = cleanQuestion({ id: 'c1', label: 'Reported to the League', type: 'yesno', when: { q: Q('incidents').id, values: ['yes'] } });
+  const f2 = { ...form, questions: [...qs, own] };
+  assert.equal(shownParts(own, one, { attended: 'yes', incidents: 'no' }, f2.questions), false);
+  assert.equal(shownParts(own, one, { attended: 'yes', incidents: 'yes' }, f2.questions), null);
+  assert.equal(shownParts(own, one, { attended: 'yes', playStatus: 'Abandoned, no play', incidents: 'yes' }, f2.questions), false, 'not asked after no play unless ticked');
+  assert.equal(shownParts({ ...own, noPlay: true }, one, { attended: 'yes', playStatus: 'Abandoned, no play', incidents: 'yes' }, [...qs, { ...own, noPlay: true }]), null);
+  // Answers to what is no longer asked are not sent.
+  assert.deepEqual(askedAnswers(qs, one, { attended: 'no', times: { start: '13:00', end: '18:00' }, comments: 'x' }), { attended: 'no' });
+});
+
+test('a form saved before conditions keeps working: Who Won\'s old rule and the bank\'s abandoned questions', () => {
+  const old = reportForm({ reportForm: { questions: [
+    { id: 'result', bank: 'result', label: 'Match Result', type: 'choice', options: ['Win', 'Draw'] },
+    { id: 'winner', bank: 'winner', label: 'Who Won', type: 'team', hideWhen: { q: 'result', values: ['Draw'] } }] } });
+  assert.equal(old.questions[0].noPlay, true);
+  assert.deepEqual(old.questions[1].when, { q: 'result', values: ['Draw'], not: true });
+  assert.equal(cleanQuestion({ ...old.questions[0], noPlay: false }).noPlay, false, 'an admin can untick it on a bank question');
 });

@@ -102,6 +102,17 @@ def run(width, height, label):
         goto(pg, "/admin/reports/form"); pg.wait_for_selector(".rep-qs")
         pg.click(".rep-preview-btns a:has-text('One-day game')"); pg.wait_for_selector(".rep-fill .rep-qbox")
         check(pg.locator(".rep-qbox", has_text="Scores").first.locator(".rep-innings").count() == 2 and pg.locator(".rep-qbox", has_text="Start and End Time").first.locator("input[type=time]").count() == 2, "and for a one-day game")
+        pv = lambda name: pg.locator(".rep-qbox", has_text=name).first
+        pv("Attended the Game").locator("button:has-text('No')").click(); pg.wait_for_timeout(200)
+        check(pg.locator(".rep-qbox").count() == 1, "not there: no other question is asked")
+        pv("Attended the Game").locator("button:has-text('Yes')").click(); pg.wait_for_timeout(200)
+        pv("Play Status").locator("button:has-text('Abandoned, no play')").click(); pg.wait_for_timeout(200)
+        shown = pg.locator(".rep-qbox legend").all_inner_texts()
+        check(not any("Scores" in t or "Start and End" in t or "Who Won" in t for t in shown) and any("Match Result" in t for t in shown) and any("Incidents" in t for t in shown),
+              "abandoned with no play: only Match Result, Incidents and Comments follow")
+        pg.click(".rep-send button"); pg.wait_for_timeout(300)
+        check("Scores" not in pg.locator(".rep-missing").inner_text(), "skipped questions are never asked for")
+        shot(pg, f"{label}-preview-abandoned")
         goto(pg, "/admin/reports/form"); pg.wait_for_selector(".rep-qs")
         check(pg.locator(".rep-qs:not(.bank) .rep-q").count() == 8, "the form has PDCA's eight questions")
         check(pg.locator(".rep-qs.bank .rep-q").count() == 6, "six more wait in the question bank")
@@ -119,6 +130,11 @@ def run(width, height, label):
         check(pg.locator(".rep-qs:not(.bank) .rep-q", has_text="Pitch Condition").count() == 0 and pg.locator(".rep-qs.bank .rep-q", has_text="Pitch Condition").count() == 1,
               "a removed bank question goes back to the bank")
         pg.locator(".rep-qs:not(.bank) .rep-q", has_text="General Comments").locator("button:has-text('Edit')").click()
+        check(pg.locator(".rep-edit-form .rep-when input[type=checkbox]").last.is_checked(), "General Comments is still asked when play was abandoned")
+        pg.locator(".rep-edit-form .rep-when select").first.select_option(label="Depending on: Any Incidents to Report?")
+        pg.locator(".rep-edit-form .rep-when-vals input").first.check()
+        pg.locator(".rep-edit-form .rep-when").scroll_into_view_if_needed(); pg.screenshot(path=os.path.join(SHOTS, f"{label}-editor-when.png")) if SHOTS else None
+        pg.locator(".rep-edit-form .rep-when select").first.select_option(label="Always")
         pg.fill(".rep-edit-form input[aria-label='Question']", "Any General Comments")
         pg.click(".rep-edit-form button:has-text('Save question')"); pg.wait_for_timeout(300)
         check(pg.locator(".rep-qs:not(.bank) .rep-q", has_text="Any General Comments").count() == 1, "a bank question's wording can be changed")
@@ -154,7 +170,6 @@ def run(width, height, label):
         boxes = pg.locator(".rep-qbox")
         check(pg.locator(".rep-qbox", has_text="Scores").first.locator(".rep-innings").count() == 4, "a two-day game asks for a 2nd innings in the scores")
         pg.locator(".rep-qbox", has_text="Attended the Game").first.locator("button:has-text('Yes')").first.click()
-        pg.once("dialog", lambda d: d.accept())
         pg.click(".rep-send button:has-text('Clear all')"); pg.wait_for_timeout(300)
         check(pg.locator(".rep-opt.on").count() == 0, "Clear all empties every answer")
         def box(name): return pg.locator(".rep-qbox", has_text=name).first

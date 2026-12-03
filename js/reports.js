@@ -2,12 +2,13 @@
 // No network, no DOM: unit-tested in tests/reports.test.mjs.
 //
 // The form lives on the association (org.reportForm): { enabled, dueDays, questions: [question, ...] }.
-// A question: { id, bank?, label, type, required?, perDay?, perTeam?, options?, optionFormats?, detail?, help?, hideWhen? }
+// A question: { id, bank?, label, type, required?, perDay?, perTeam?, options?, optionFormats?, detail?, help?, when?, noPlay? }
 //   optionFormats { [choice]: 'twoDay' | 'oneDay' }: a choice offered only for that kind of game (Outright win: two-day games)
 //   perDay   two-day games ask it for each day (one-day games once)
 //   perTeam  asked once for each team
 //   detail   yes/no only: "Yes" also asks this (a short description)
-//   hideWhen { q, values }: not asked when question q's answer is one of values (Who Won after a Draw)
+//   when     { q, values, not? }: asked only when question q's answer is (with not: is not) one of values (Who Won: not after a Draw)
+//   noPlay   still asked when there was no play (Match Result, Incidents); others are not. hideWhen: the older form of when
 // A report: { gameId, roundId, pid, email, name, date, answers: { [questionId]: value | { [part]: value } },
 //             questions (the questions as they were when it was saved), game (grade, teams, dates), submittedAt, updatedAt }
 
@@ -26,13 +27,13 @@ const NO_WINNER = ['Draw', 'Tie', 'No result', 'Abandoned'];
 export const QUESTION_BANK = [
   { id: 'attended', label: 'Attended the Game', type: 'yesno', perDay: true, required: true },
   { id: 'times', label: 'Start and End Time', type: 'time', perDay: true, required: true, help: 'When play actually started and finished' },
-  { id: 'playStatus', label: 'Play Status', type: 'choice', perDay: true, required: true, options: ['Played', 'Shortened', NO_PLAY, 'Abandoned, part play'] },
+  { id: 'playStatus', label: 'Play Status', type: 'choice', perDay: true, required: true, options: ['Played', 'Shortened', NO_PLAY, 'Abandoned, part play'], noPlay: true },
   { id: 'scores', label: 'Scores', type: 'score', perTeam: true, required: true },
   { id: 'result', label: 'Match Result', type: 'choice', required: true, options: ['Outright win', 'First innings win', 'Win', 'Draw', 'Tie', 'No result', 'Abandoned'],
-    optionFormats: { 'Outright win': 'twoDay', 'First innings win': 'twoDay', Win: 'oneDay' } },
-  { id: 'winner', label: 'Who Won', type: 'team', required: true, hideWhen: { q: 'result', values: NO_WINNER } },
-  { id: 'incidents', label: 'Any Incidents to Report?', type: 'yesno', required: true, detail: 'Describe what happened' },
-  { id: 'comments', label: 'General Comments', type: 'longtext' },
+    optionFormats: { 'Outright win': 'twoDay', 'First innings win': 'twoDay', Win: 'oneDay' }, noPlay: true },
+  { id: 'winner', label: 'Who Won', type: 'team', required: true, when: { q: 'result', values: NO_WINNER, not: true } },
+  { id: 'incidents', label: 'Any Incidents to Report?', type: 'yesno', required: true, detail: 'Describe what happened', noPlay: true },
+  { id: 'comments', label: 'General Comments', type: 'longtext', noPlay: true },
   { id: 'pitch', label: 'Pitch Condition', type: 'rating', extra: true },
   { id: 'outfield', label: 'Outfield and Facilities', type: 'rating', extra: true },
   { id: 'spirit', label: 'Spirit of Cricket', type: 'rating', perTeam: true, extra: true },
@@ -50,7 +51,7 @@ export function reportForm(org) {
   return {
     enabled: !!f.enabled,
     dueDays: f.dueDays === null ? null : Number.isInteger(f.dueDays) && f.dueDays >= 0 ? f.dueDays : 2,     // null: no due date
-    questions: Array.isArray(f.questions) ? f.questions.filter(q => q && q.id && q.label && q.type).map(withBankFormats) : DEFAULT_QUESTIONS(),
+    questions: Array.isArray(f.questions) ? f.questions.filter(q => q && q.id && q.label && q.type).map(withBankFormats).map(withBankRules) : DEFAULT_QUESTIONS(),
   };
 }
 
@@ -59,6 +60,16 @@ function withBankFormats(q) {
   const b = q.bank && q.type === 'choice' && q.optionFormats === undefined && QUESTION_BANK.find(x => x.id === q.bank);
   if (!b || !b.optionFormats) return q;
   return { ...q, optionFormats: Object.fromEntries(Object.entries(b.optionFormats).filter(([o]) => (q.options || []).includes(o))) };
+}
+
+// Saved before questions could depend on other answers: Who Won's old rule becomes a condition, bank questions take the bank's noPlay.
+function withBankRules(q) {
+  const out = { ...q };
+  if (out.hideWhen && !out.when) out.when = { ...out.hideWhen, not: true };
+  delete out.hideWhen;
+  const b = q.bank && QUESTION_BANK.find(x => x.id === q.bank);
+  if (b && out.noPlay === undefined && b.noPlay) out.noPlay = true;
+  return out;
 }
 
 export const newQuestionId = (taken = []) => { let id; do id = 'c' + Math.random().toString(36).slice(2, 8); while (taken.includes(id)); return id; };
@@ -77,7 +88,10 @@ export function cleanQuestion(q) {
     if (Object.keys(f).length || q.bank) out.optionFormats = f;          // kept even when empty on a bank question: the admin cleared it
   }
   if (q.type === 'yesno' && q.detail && String(q.detail).trim()) out.detail = String(q.detail).trim();
-  if (q.hideWhen) out.hideWhen = q.hideWhen;
+  if (q.noPlay) out.noPlay = true;
+  else if (q.bank) out.noPlay = false;                                     // the admin turned it off on a bank question
+  const c = conditionOf(q);
+  if (c && c.q && c.q !== q.id && (c.values || []).length) out.when = { q: c.q, values: [...new Set(c.values)], ...(c.not ? { not: true } : {}) };
   return out;
 }
 export function questionProblem(q, others = []) {
@@ -104,20 +118,59 @@ const partValue = (answers, q, part) => { const v = (answers || {})[q.id]; retur
 const isScore = v => v && typeof v === 'object' && ('runs' in v || 'wickets' in v || 'overs' in v);
 const isTime = v => v && typeof v === 'object' && ('start' in v || 'end' in v);
 
-export function isHidden(q, answers, questions) {
-  if (!q.hideWhen) return false;
-  const by = (questions || []).find(x => x.id === q.hideWhen.q || x.bank === q.hideWhen.q);
-  if (!by) return false;
-  return (q.hideWhen.values || []).includes((answers || {})[by.id]);
+// ----- which questions are asked, given the answers so far -----
+// Built in, from Attended and Play Status:
+//   not there for a day: nothing else is asked for that day; not there at all (a one-day game, or every day): nothing else at all
+//   no play on a day (Abandoned, no play): that day's questions are not asked, except those marked noPlay
+//   no play on any day: only the questions marked noPlay (Match Result, Incidents, Comments)
+// Set by the admin on any question: `when` { q, values, not? }: asked only when question q's answer is (not) one of values.
+const ATTENDED = 'attended', PLAY = 'playStatus';
+const dayKeys = game => ((game && game.days) || []).length ? game.days.map((d, i) => String(d.day || i + 1)) : ['1'];
+const pick = (v, key) => (v && typeof v === 'object' && !isScore(v) && !isTime(v) ? v[key] : v);
+const answerOf = (questions, answers, bank) => { const q = (questions || []).find(x => x.bank === bank); return q ? (answers || {})[q.id] : undefined; };
+export const conditionOf = q => q.when || (q.hideWhen ? { ...q.hideWhen, not: true } : null);
+// The answers a condition looks at: every part's (a day, a team) for a question asked in parts.
+const answersIn = v => (v && typeof v === 'object' && !isScore(v) && !isTime(v) ? Object.values(v) : [v]).filter(x => x != null && x !== '');
+function dayState(game, answers, questions) {
+  const at = answerOf(questions, answers, ATTENDED), st = answerOf(questions, answers, PLAY);
+  const keys = dayKeys(game);
+  const away = new Set(keys.filter(k => pick(at, k) === 'no'));
+  const noPlay = new Set(keys.filter(k => !away.has(k) && pick(st, k) === NO_PLAY));
+  return { keys, away, noPlay, allAway: away.size === keys.length, noPlayAtAll: keys.every(k => away.has(k) || noPlay.has(k)) };
 }
-
-// A day with no play (said so, or not there): only the yes/no and play-status questions are still asked for it.
-function dayOff(questions, answers, dayKey) {
-  const st = questions.find(x => x.bank === 'playStatus');
-  const at = questions.find(x => x.bank === 'attended');
-  const v = (q) => q && (answers || {})[q.id];
-  const pv = x => (x && typeof x === 'object' ? x[dayKey] : x);
-  return (st && pv(v(st)) === NO_PLAY) || (at && pv(v(at)) === 'no');
+// The parts of q still asked (an array), the whole question (null), or not asked at all (false).
+export function shownParts(q, game, answers, questions, _seen = new Set()) {
+  if (q.bank === ATTENDED) return questionParts(q, game);
+  const d = dayState(game, answers, questions);
+  if (d.allAway) return false;
+  if (d.noPlayAtAll && !q.noPlay && q.bank !== PLAY) return false;
+  const c = conditionOf(q);
+  if (c && !_seen.has(q.id)) {
+    const by = (questions || []).find(x => x.id === c.q || x.bank === c.q);
+    if (by && by.id !== q.id) {
+      const byShown = shownParts(by, game, answers, questions, new Set([..._seen, q.id])) !== false;
+      const hit = byShown && answersIn((answers || {})[by.id]).some(v => (c.values || []).includes(v));
+      if (c.not ? hit : !hit) return false;
+    }
+  }
+  const parts = questionParts(q, game);
+  if (!(q.perDay && parts)) return parts;
+  const left = parts.filter(p => !d.away.has(p.key) && (q.noPlay || q.bank === PLAY || !d.noPlay.has(p.key)));
+  return left.length ? left : false;
+}
+export const isHidden = (q, answers, questions, game) => shownParts(q, game || {}, answers, questions) === false;
+// Only the answers to what is still asked (a changed answer can leave others that no longer apply).
+export function askedAnswers(questions, game, answers) {
+  const out = {};
+  for (const q of questions) {
+    const parts = shownParts(q, game, answers, questions);
+    if (parts === false) continue;
+    const v = (answers || {})[q.id];
+    if (parts && v && typeof v === 'object' && !isScore(v) && !isTime(v)) { const o = Object.fromEntries(parts.filter(p => v[p.key] !== undefined).map(p => [p.key, v[p.key]])); if (Object.keys(o).length) out[q.id] = o; }
+    else if (v !== undefined) out[q.id] = v;
+    if (q.type === 'yesno' && q.detail && answersIn(out[q.id]).includes('yes') && answers[q.id + '__detail']) out[q.id + '__detail'] = answers[q.id + '__detail'];
+  }
+  return out;
 }
 const empty = (type, v) => {
   if (v == null || v === '') return true;
@@ -129,15 +182,12 @@ const empty = (type, v) => {
 // What is still needed before a report can be sent: one line per missing answer.
 export function missingAnswers(form, game, answers) {
   const qs = form.questions, out = [];
-  const allOff = (game.days || []).length > 0 && (game.days || []).every((d, i) => dayOff(qs, answers, String(d.day || i + 1)));
   for (const q of qs) {
-    if (isHidden(q, answers, qs)) continue;
-    const parts = questionParts(q, game);
-    const keepDay = p => !(q.perDay && !['attended', 'playStatus'].includes(q.bank) && dayOff(qs, answers, p.key));
+    const parts = shownParts(q, game, answers, qs);
+    if (parts === false) continue;
     if (q.required) {
-      if (allOff && ['score', 'team', 'time'].includes(q.type)) continue;          // nothing was played
-      if (parts) { for (const p of parts.filter(keepDay)) if (empty(q.type, partValue(answers, q, p.key))) out.push(`${q.label} (${p.label})`); }
-      else if (!(q.perDay && dayOff(qs, answers, '1') && !['attended', 'playStatus'].includes(q.bank)) && empty(q.type, (answers || {})[q.id])) out.push(q.label);
+      if (parts) { for (const p of parts) if (empty(q.type, partValue(answers, q, p.key))) out.push(`${q.label} (${p.label})`); }
+      else if (empty(q.type, (answers || {})[q.id])) out.push(q.label);
     }
     if (q.type === 'yesno' && q.detail) {
       const yes = parts ? parts.some(p => partValue(answers, q, p.key) === 'yes') : (answers || {})[q.id] === 'yes';
