@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   QUESTION_BANK, DEFAULT_QUESTIONS, optionsFor, isTwoDay, dueText, reportForm, cleanQuestion, questionProblem, questionParts, missingAnswers, needsAttention,
-  answerLines, weekOf, weekLabel, appointedUmpires, reportWeeks, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, isHidden, shownParts, askedAnswers, meansNoPlay,
+  answerLines, weekOf, weekLabel, appointedUmpires, reportWeeks, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, reportOpen, isHidden, shownParts, askedAnswers, meansNoPlay,
 } from '../js/reports.js';
 
 const two = { id: 'g1', grade: 'A Grade', home: { name: 'Riverbend' }, away: { name: 'Oakfield' },
@@ -170,4 +170,16 @@ test('no play is recognised whatever the association calls it', () => {
   for (const o of ['Played', 'Shortened', 'Abandoned, part play', 'Play delayed']) assert.equal(meansNoPlay(o), false, o);
   const qs = form.questions;
   assert.equal(shownParts(Q('times'), one, { attended: 'yes', playStatus: 'No Play' }, qs), false);
+});
+
+test('a report opens when the game starts: the last day\'s start time, or midnight with none', () => {
+  const t = { ...two, days: [{ day: 1, date: '2026-12-05', time: '10:00' }, { day: 2, date: '2026-12-12', time: '09:30' }] };
+  assert.equal(reportOpen(t, '2026-12-12', '09:29'), false);
+  assert.equal(reportOpen(t, '2026-12-12', '09:30'), true);
+  assert.equal(reportOpen(t, '2026-12-11', '23:59'), false, 'day 1 having been played is not enough for a two-day game');
+  assert.equal(reportOpen(t, '2026-12-13', '00:00'), true);
+  assert.equal(reportOpen(one, '2026-12-05', '00:00'), true, 'no start time: from midnight');
+  const lines = [{ pid: 'p1', g: t }];
+  assert.equal(reportGamesFor(lines, 'p1', '2026-12-12', { now: '08:00' }).length, 0);
+  assert.equal(reportGamesFor(lines, 'p1', '2026-12-12', { now: '09:30' }).length, 1);
 });

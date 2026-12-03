@@ -1281,8 +1281,9 @@ dialog.rep-pop[open] { display: flex; }
 /* the umpire's side */
 .rep-due-sec { margin: 0 0 1rem; }
 .rep-due-list { display: flex; flex-direction: column; gap: .6rem; }
-.rep-due { background: #fff; border: 2px solid var(--royal); border-radius: 12px; padding: .8rem .9rem; display: flex; flex-direction: column; gap: .2rem; }
-.rep-due.sent { border: 1px solid var(--line); }
+.plain > li.rep-due, .rep-due { background: #fff; border: 2px solid var(--royal); border-radius: 12px; padding: .9rem 1rem; display: flex; flex-direction: column; gap: .2rem; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+.plain > li.rep-due { border-top: 2px solid var(--royal); padding: .9rem 1rem; }
+.plain > li.rep-due.sent, .rep-due.sent { border: 1px solid var(--line); }
 .rep-due-title { font-size: 1.05rem; color: var(--royal-d); }
 .rep-due-go { margin-top: .5rem; text-align: center; min-height: 2.75rem; display: flex; align-items: center; justify-content: center; }
 .rep-fill .rep-game h1 { margin: .2rem 0; font-size: 1.3rem; }

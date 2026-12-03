@@ -193,6 +193,8 @@ def run(width, height, label):
         shot(pg, f"{label}-umpire-form")
         pg.click(".rep-send button"); pg.wait_for_selector(".appts-page")
         check(pg.locator(".rep-due.sent").count() >= 1, "after sending, the game shows as submitted")
+        check(pg.locator(".rep-due.sent").first.evaluate("e => parseFloat(getComputedStyle(e).paddingLeft)") >= 12, "the report card has padding inside it")
+        shot(pg, f"{label}-umpire-appointments")
         pg.locator(".rep-due.sent a:has-text('Edit my report')").first.click(); pg.wait_for_selector(".rep-questions .rep-qbox")
         check(pg.locator(".rep-qbox", has_text="Any Incidents").locator("textarea").input_value().startswith("Dissent"), "editing opens the report with its answers")
         pg.locator(".rep-qbox", has_text="Any Incidents").locator("textarea").fill("Dissent after an lbw decision. Edited later.")

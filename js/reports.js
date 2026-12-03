@@ -292,9 +292,20 @@ export function reportWeeks(lines, today, weekStart = 1) {
 export const inWeek = (l, start, weekStart = 1) => weekOf(lastDayOf(l.g), weekStart) === start;
 
 // An umpire's games that want a report: published, theirs, and played (by today), newest first.
-export function reportGamesFor(lines, pid, today, { sinceDays = 120 } = {}) {
+// A report opens when the game's last day starts (the first day's start for a one-day game): its start time, or midnight with none.
+// now: 'HH:MM' on `today`; left out, any time on the day counts.
+export function startOfLastDay(g) {
+  const d = lastDayOf(g);
+  const day = (g.days || []).filter(x => x.date === d).sort((a, b) => String(a.time || '').localeCompare(String(b.time || '')))[0];
+  return { date: d, time: (day && /^\d{1,2}:\d{2}/.test(day.time || '') ? day.time.padStart(5, '0').slice(0, 5) : '') };
+}
+export function reportOpen(g, today, now) {
+  const s = startOfLastDay(g);
+  return !!s.date && (s.date < today || (s.date === today && (!now || !s.time || s.time <= now)));
+}
+export function reportGamesFor(lines, pid, today, { sinceDays = 120, now } = {}) {
   const from = addDays(today, -sinceDays);
-  return lines.filter(l => String(l.pid) === String(pid) && lastDayOf(l.g) <= today && lastDayOf(l.g) >= from)
+  return lines.filter(l => String(l.pid) === String(pid) && reportOpen(l.g, today, now) && lastDayOf(l.g) >= from)
     .sort((a, b) => lastDayOf(b.g).localeCompare(lastDayOf(a.g)));
 }
 

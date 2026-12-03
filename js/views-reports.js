@@ -1,11 +1,11 @@
 // Match reports: the admin's Reports page (who has sent theirs, a week at a time, as a list or one table), the form's
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
-import { h, setChildren, toast, busy, ask, todayLocal } from './ui.js';
+import { h, setChildren, toast, busy, ask, todayLocal, nowLocal } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
-  missingAnswers, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, inWeek, reportGamesFor,
+  missingAnswers, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, inWeek, reportGamesFor, reportOpen, startOfLastDay,
   detailColumns, csvOf, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
 
@@ -369,7 +369,7 @@ export async function reportsDueSection(ctx) {
     if (!form.enabled || !x.sv.listMyReports) continue;
     try {
       const { rounds, by } = await gamesOf(x.sv);
-      const mine = reportGamesFor(appointedUmpires({ rounds, gamesByRound: by, allocOf: publishedAllocFor }), x.pid, today);
+      const mine = reportGamesFor(appointedUmpires({ rounds, gamesByRound: by, allocOf: publishedAllocFor }), x.pid, today, { now: nowLocal() });
       if (!mine.length) continue;
       const sent = new Map((await x.sv.listMyReports(S.user.email)).map(r => [r.gameId, r]));
       for (const l of mine) {
@@ -405,7 +405,7 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   const line = g && appointedUmpires({ rounds: [round], gamesByRound: new Map([[round.id, [g]]]), allocOf: publishedAllocFor }).find(l => String(l.pid) === String(x.pid));
   if (!line) return nope('This game is not one of yours.');
   const today = todayLocal();
-  if (lastDayOf(g) > today) return nope(`You can fill in this report once the game has been played (${fmtDay(lastDayOf(g))}).`);
+  if (!reportOpen(g, today, nowLocal())) { const o = startOfLastDay(g); return nope(`You can fill in this report once the game starts (${fmtDay(o.date)}${o.time ? ' at ' + o.time : ''}).`); }
   const had = (await x.sv.listMyReports(S.user.email)).find(r => r.gameId === g.id) || null;
   return renderReport(ctx, { x, orgId, form, round, g, line, had, today, back });
 }
