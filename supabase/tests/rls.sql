@@ -175,6 +175,7 @@ insert into games (association_id,id,round_id) values ('pdca','g-rep','r-pub');
 insert into rounds (association_id,id,published) values ('pdca','r-rdraft',false);
 insert into games (association_id,id,round_id) values ('pdca','g-rdraft','r-rdraft');
 insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-rep','2026-11-28',0,'p1'),('pdca','g-rdraft','2026-11-28',0,'p2');
+insert into game_days (association_id,game_id,day_no,date) values ('pdca','g-rep',1,(now() at time zone 'Australia/Sydney')::date - 1), ('pdca','g-rdraft',1,(now() at time zone 'Australia/Sydney')::date - 1);
 set role authenticated;
 select as_user('u1@x.test');
 insert into match_reports (association_id,game_id,pid,email,game_date,data) values ('pdca','g-rep','p1','u1@x.test','2026-11-29','{"answers":{"attended":"yes"}}');
@@ -194,3 +195,38 @@ select expect('the admin reads every report', rows_visible($$select 1 from match
 select denied('an admin cannot write a report for an umpire', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','off@x.test')$$);
 select as_user('o2@x.test');
 select expect('an admin of another association reads none', rows_visible($$select 1 from match_reports$$) = 0);
+
+-- Reports lock after the due date (0012): 2 days after the game's last day unless the form says otherwise; an admin can reopen one for 24 hours.
+reset role;
+insert into games (association_id,id,round_id) values ('pdca','g-old','r-pub');
+insert into game_days (association_id,game_id,day_no,date) values ('pdca','g-old',1,(now() at time zone 'Australia/Sydney')::date - 30);
+insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-old','2026-11-01',0,'p1');
+set role authenticated;
+select as_user('u1@x.test');
+select denied('a report cannot be sent after its due date', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-old','p1','u1@x.test')$$);
+select as_user('off@x.test');
+select denied('a reopening cannot run longer than a day', $$insert into report_reopens (association_id,game_id,pid,until) values ('pdca','g-old','p1', now() + interval '3 days')$$);
+insert into report_reopens (association_id,game_id,pid,until,by_email) values ('pdca','g-old','p1', now() + interval '24 hours', 'off@x.test');
+select as_user('u1@x.test');
+select expect('an umpire sees their own reopening', rows_visible($$select 1 from report_reopens$$) = 1);
+insert into match_reports (association_id,game_id,pid,email,game_date,data) values ('pdca','g-old','p1','u1@x.test',(now() at time zone 'Australia/Sydney')::date - 30,'{"answers":{}}');
+select expect('a reopened report can be sent', exists (select 1 from match_reports where game_id='g-old'));
+select denied('an umpire cannot reopen their own report', $$insert into report_reopens (association_id,game_id,pid,until) values ('pdca','g-old','p1', now() + interval '1 hour')$$);
+select as_user('u2@x.test');
+select expect('another umpire cannot see it', rows_visible($$select 1 from report_reopens$$) = 0);
+select as_user('off@x.test');
+update report_reopens set until = now() - interval '1 minute' where game_id = 'g-old';
+select as_user('u1@x.test');
+do $$ declare n int; begin
+  update match_reports set data = '{"answers":{"attended":"yes"}}' where game_id = 'g-old'; get diagnostics n = row_count;
+  perform expect('once the 24 hours are up it is locked again', n = 0); end $$;
+reset role;
+update associations set config = jsonb_set(config, '{reportForm}', '{"dueDays":null}') where id = 'pdca';
+set role authenticated;
+select as_user('u1@x.test');
+do $$ declare n int; begin
+  update match_reports set data = '{"answers":{"attended":"yes"}}' where game_id = 'g-old'; get diagnostics n = row_count;
+  perform expect('with no due date a report is never locked', n = 1); end $$;
+reset role;
+update associations set config = config - 'reportForm' where id = 'pdca';
+set role authenticated;

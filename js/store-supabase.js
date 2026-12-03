@@ -16,6 +16,7 @@ import { wantsInPageGoogle, mountGoogleButton } from './google-signin.js';
 const PAGE = 1000;
 // A match report row (migration 0011) as the app reads it.
 const rowToReport = r => ({ ...(r.data || {}), gameId: r.game_id, pid: r.pid, email: r.email, roundId: r.round_id || '', date: r.game_date || '', submittedAt: r.submitted_at, updatedAt: r.updated_at });
+const rowToReopen = r => ({ gameId: r.game_id, pid: r.pid, until: r.until });
 const reportRow = (aid, r) => { const { gameId, pid, email, roundId, date, submittedAt, updatedAt, ...data } = r; return { association_id: aid, game_id: gameId, pid: String(pid), email: String(email).toLowerCase(), round_id: roundId || null, game_date: date || null, data, submitted_at: submittedAt || new Date().toISOString(), updated_at: new Date().toISOString() }; };                                              // PostgREST returns at most 1000 rows a call
 const fail = ({ error }) => { if (error) throw Object.assign(new Error(error.message), { code: error.code }); };
 
@@ -79,6 +80,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // Their own match reports there, and sending one (the database checks it is theirs and they were on the game).
     async listMyReports(email) { return (await ok(sb.from('match_reports').select('*').eq('association_id', id).eq('email', email))).map(rowToReport); },
     async saveReport(r) { await ok(sb.from('match_reports').upsert(reportRow(id, r))); },
+    // Reports an admin has opened again for 24 hours (migration 0012).
+    async listMyReopens() { return (await ok(sb.from('report_reopens').select('*').eq('association_id', id))).map(rowToReopen); },
   });
   const flagsOf = async id => {
     const [defs, own] = await Promise.all([
@@ -339,6 +342,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     listMyReports: email => view(A()).listMyReports(email),
     saveReport: r => view(A()).saveReport(r),
+    async listReopens() { return (await all(() => sb.from('report_reopens').select('*').eq('association_id', A()))).map(rowToReopen); },
+    listMyReopens: () => view(A()).listMyReopens(),
+    async reopenReport(gameId, pid, until, by) { await ok(sb.from('report_reopens').upsert({ association_id: A(), game_id: gameId, pid: String(pid), until, by_email: by || null })); },
+    async closeReport(gameId, pid) { await ok(sb.from('report_reopens').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
     async deleteReport(gameId, pid) { await ok(sb.from('match_reports').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
     async getSettings() { const r = await one(sb.from('association_settings').select('data').eq('association_id', A())); return (r && r.data) || {}; },
     async saveSettings(s) {
@@ -374,7 +381,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 // empties it, so the person's own changes always show straight away; other people's changes appear within TTL.
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
 const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
-  'listGames', 'gamesByRound', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports'];
+  'listGames', 'gamesByRound', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens'];
 // A read answered from a list already in memory (one member, or one umpire's availability, from the whole list).
 const FROM_LIST = {
   getUmpireByPid: { list: 'listUmpires', args: () => [], pick: (all, [pid]) => all.find(u => String(u.pid) === String(pid)) || null },

@@ -146,6 +146,7 @@ export function createDemoStore() {
         async saveWithdrawal(w) { (x().withdrawals ||= {})[w.id] = clone(w); save(); },
         async queueMail(m) { (x().mail ||= {})['m' + Date.now().toString(36)] = clone(m); save(); },
         async listMyReports(email) { return Object.values(clone(x().reports || {})).filter(r => r.email === email); },
+        async listMyReopens() { return Object.values(clone(x().reopens || {})); },
         async saveReport(r) { const k = `${r.gameId}__${r.pid}`, had = (x().reports ||= {})[k]; x().reports[k] = { ...clone(r), submittedAt: (had && had.submittedAt) || r.submittedAt || new Date().toISOString(), updatedAt: new Date().toISOString() }; save(); },
       };
     },
@@ -198,6 +199,10 @@ export function createDemoStore() {
     async listReports(from, to) { return Object.values(clone(o().reports || {})).filter(r => (!from || r.date >= from) && (!to || r.date <= to)); },
     async listMyReports(email) { return this.memberView(cur).listMyReports(email); },
     async saveReport(r) { return this.memberView(cur).saveReport(r); },
+    async listReopens() { return Object.values(clone(o().reopens || {})); },
+    async listMyReopens() { return this.memberView(cur).listMyReopens(); },
+    async reopenReport(gameId, pid, until) { (o().reopens ||= {})[`${gameId}__${pid}`] = { gameId, pid: String(pid), until }; save(); },
+    async closeReport(gameId, pid) { delete (o().reopens || {})[`${gameId}__${pid}`]; save(); },
     async deleteReport(gameId, pid) { delete (o().reports || {})[`${gameId}__${pid}`]; save(); },
 
     async getSettings() { return clone(o().settings); },

@@ -256,6 +256,16 @@ export const firstDayOf = g => ((g.days || []).map(d => d.date).sort()[0]) || ''
 // '' when the association has set no due date: then a report is never overdue.
 export const dueDate = (game, form) => (form.dueDays == null ? '' : addDays(lastDayOf(game), form.dueDays));
 export const isOverdue = (game, form, today) => !!lastDayOf(game) && !!dueDate(game, form) && today > dueDate(game, form);
+// ----- the lock: a report can be sent or changed until its due date has passed, then an admin can open it again for 24 hours -----
+export const SENT_TILE_DAYS = 4;                       // a sent report's card stays on My Appointments this long after the game
+export const REOPEN_HOURS = 24;
+export const reopenUntil = (reopens, gameId, pid, nowMs = Date.now()) => {
+  const r = (reopens || []).find(x => String(x.gameId) === String(gameId) && String(x.pid) === String(pid));
+  const t = r && Date.parse(r.until);
+  return t && t > nowMs ? r.until : '';
+};
+// Past its due date (the date itself still counts), with no due date never.
+export const isClosed = (game, form, today, reopenedUntil = '') => !reopenedUntil && isOverdue(game, form, today);
 export const dueText = form => (form.dueDays == null ? 'No due date' : form.dueDays === 0 ? 'On the day of the game' : `${form.dueDays} day${form.dueDays > 1 ? 's' : ''} after the game`);
 
 // ----- who was appointed, from the published rounds -----

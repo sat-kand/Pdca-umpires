@@ -8,6 +8,8 @@ import { playerUmpireAllowed } from './player-umpire.js';
 import { emailKey, joinSettings, JOIN_FIELDS, JOIN_LEVELS, QUESTION_TYPES, customQuestions, COMPS, DEFAULT_GROUPS, guessGroup, groupKeyOf, suggestGroupName, suggestUmpires, suggestGroups, compareGrades, gradeShort } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { isAppMode, ICONS } from './app-shell.js';
+import { viewReportForm } from './views-reports.js';
+import { reportForm } from './reports.js';
 
 // Used when the tool's owner sets up an association; it then edits its own list in Settings.
 export const DEFAULT_TYPES = [
@@ -393,6 +395,7 @@ export async function viewOrgSettings(ctx, section) {
     { key: 'groups', title: 'Availability Sheet', icon: '🗂', app: 'sheet', tint: 'blue' },
     { key: 'new-umpires', title: 'New Umpires', icon: '✉️', app: 'mail', tint: 'amber' },
     { key: 'player-umpires', title: 'Player Umpires', icon: '🙋', app: 'player', tint: 'purple' },
+    { key: 'match-reports', title: 'Match Reports', icon: '📝', app: 'sheet', tint: 'green' },
   ];
 
   async function build() {
@@ -410,6 +413,7 @@ export async function viewOrgSettings(ctx, section) {
       membership: types.length ? `${types.length} type${types.length === 1 ? '' : 's'}` : 'No types yet',
       'new-umpires': !join.open ? 'Closed to new members' : join.membershipRequired ? 'Open · you approve' : 'Open · no approval',
       'player-umpires': pu.enabled ? 'On' : 'Off',
+      'match-reports': (rf => rf.enabled ? `On · ${rf.questions.length} questions` : 'Off')(reportForm(org)),
     };
 
     const body = {
@@ -455,6 +459,7 @@ export async function viewOrgSettings(ctx, section) {
           h('button', { class: 'btn', type: 'button', onclick: async () => { const ok = await copyText(link); toast(ok ? 'Link copied' : 'Could not copy', ok ? 'ok' : 'err'); } }, 'Copy link')),
         joiningCard()],
       'player-umpires': () => playerUmpireCard(),
+      'match-reports': () => viewReportForm(ctx, { embedded: true }),
     };
 
     const nav = h('nav', { class: 'settings-nav', 'aria-label': 'Settings sections' },
