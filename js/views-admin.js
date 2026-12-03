@@ -115,7 +115,7 @@ async function openGradesModal({ store, round, chosenGames = new Set(), onDone }
   const cancel = h('button', { class: 'btn', type: 'button', onclick: () => { dlg.close(); dlg.remove(); } }, 'Cancel');
   dlg.append(
     h('h2', {}, `${compLabel(round.comp || firstGroup())} · ${round.title}`),
-    h('p', { class: 'muted' }, 'Tick the grades that need umpires.'),
+    h('p', { class: 'muted' }, 'Tick the grades that need umpires.', games.some(g => !g.removed && g.puOnly) && ' A game a player umpire chose stays on the board until they withdraw.'),
     h('div', { class: 'row-between' }, total, h('span', {}, h('button', { class: 'link', type: 'button', onclick: () => setAll(true) }, 'All'), ' · ', h('button', { class: 'link', type: 'button', onclick: () => setAll(false) }, 'None'))),
     h('div', { class: 'grade-list' }, rows.map(r => r.row), !grades.length && h('p', { class: 'muted' }, 'No games in this round.')),
     h('div', { class: 'modal-actions' }, cancel, done));
@@ -521,7 +521,7 @@ export async function viewBoard(ctx, rid) {
   function gameRow(g, busyMap, loads) {
     const n = slotCount(g);
     return h('tr', { class: (g.removed ? 'removed ' : '') + (gradeShort(g.grade).length > 3 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
-      h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
+      h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.puOnly && h('span', { class: 'chip pu', title: 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' }, 'Player umpire game')),
       h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
         (g.changeNote || seenNotes.get(g.id)) && h('div', { class: 'change' }, '✎ ', g.changeNote || seenNotes.get(g.id), ' ',
           h('button', { class: 'link', type: 'button', onclick: guard(async () => { seenNotes.delete(g.id); if (g.changeNote) await writeGame(g, { changeNote: '' }); draw(); }) }, 'dismiss'))),
@@ -613,7 +613,7 @@ export async function viewBoard(ctx, rid) {
       return h('label', { class: 'toggle' }, cb, h('span', {}, h('strong', {}, label), h('small', { class: 'muted' }, hint)));
     };
 
-    const nGrades = new Set(visible().map(g => g.grade)).size;
+    const nGrades = new Set(visible().filter(g => !g.puOnly).map(g => g.grade)).size;      // grades ticked: a game kept only for a player umpire is not a ticked grade
     const gradesBtn = h('button', { class: 'btn', type: 'button', 'data-act': 'grades', onclick: () => openGradesModal({ store, round: B.round, chosenGames, onDone: async () => { B.games = overlay(await store.listGames(rid)); B.settings = await store.getSettings(); B.round = await store.getRound(rid); draw(); } }) },
       'Select grades', nGrades > 0 && h('span', { class: 'count' }, String(nGrades)));
 
