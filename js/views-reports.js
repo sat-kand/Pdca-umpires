@@ -5,7 +5,7 @@ import { h, setChildren, toast, busy, ask, todayLocal, nowLocal } from './ui.js'
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
-  missingAnswers, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, SENT_TILE_DAYS, REOPEN_HOURS,
+  missingAnswers, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
   detailColumns, csvOf, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
 
@@ -36,7 +36,7 @@ const chip = s => h('span', { class: `chip rep-st ${STATUS[s][0]}` }, STATUS[s][
 export async function viewReports(ctx) {
   const { store } = ctx;
   const form = reportForm(store.org);
-  const today = todayLocal();
+  const today = nowIn(orgZone(store.org)).date;
   const weekStart = Number.isInteger(store.org && store.org.weekStart) ? store.org.weekStart : 1;
   const off = !form.enabled;                              // off: no new reports are asked for, but the ones sent stay here
   const head = h('div', { class: 'page-head rep-head' }, h('h1', {}, 'Match Reports'));
@@ -210,7 +210,8 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
     form = next;
     draw();
     try {
-      await store.saveOrg({ reportForm: { enabled: form.enabled, dueDays: form.dueDays, questions: form.questions.map(cleanQuestion) } });
+      await store.saveOrg({ reportForm: { enabled: form.enabled, dueDays: form.dueDays, questions: form.questions.map(cleanQuestion) },
+        ...(store.org.timezone ? {} : { timezone: orgZone(store.org) }) });          // the time zone is kept once match reports are set up (Settings > Association changes it)
       toast(msg, 'ok');
     } catch (e) { form = prev; draw(); toast(e.message || 'Could not save that. Please try again.', 'err'); }
   };
@@ -372,65 +373,63 @@ async function gamesOf(sv) {
 }
 
 // My Appointments: the reports that want attention (not sent yet and still open, opened again by an admin, or sent in the last
-// few days) as cards at the top, and every game they have played with its report status in the Past Appointments list.
-// Returns { top, past }: the cards (or null) and the button that opens the list (or null).
+// few days) as cards at the top. Every other game is in Past Appointments on My Profile, with its report status.
 export async function reportsDueSection(ctx) {
   const { S } = ctx;
-  const today = todayLocal(), now = nowLocal();
-  const cards = [], past = [];
-  const link = (x, l) => `/report/${encodeURIComponent(x.id)}/${encodeURIComponent(l.r.id)}/${encodeURIComponent(l.g.id)}`;
-  const multi = x => x.id !== (ctx.store.org && ctx.store.org.id) ? x.org.name : '';
+  const cards = [];
   for (const x of await readers(ctx)) {
     try {
+      const { date: today, time: now } = nowIn(orgZone(x.org));         // each association's own clock
       const form = reportForm(x.org);
+      if (!form.enabled || !x.sv.listMyReports) continue;
       const { rounds, by } = await gamesOf(x.sv);
       const mine = reportGamesFor(appointedUmpires({ rounds, gamesByRound: by, allocOf: publishedAllocFor }), x.pid, today, { now });
       if (!mine.length) continue;
-      const asking = form.enabled && x.sv.listMyReports;
-      const sent = asking ? new Map((await x.sv.listMyReports(S.user.email)).map(r => [r.gameId, r])) : new Map();
+      const sent = new Map((await x.sv.listMyReports(S.user.email)).map(r => [r.gameId, r]));
       let reopens = [];
-      if (asking && x.sv.listMyReopens) { try { reopens = await x.sv.listMyReopens(); } catch { /* table not there yet */ } }
+      if (x.sv.listMyReopens) { try { reopens = await x.sv.listMyReopens(); } catch { /* table not there yet */ } }
       for (const l of mine) {
         const rep = sent.get(l.g.id);
         const ru = reopenUntil(reopens, l.g.id, x.pid);
         const closed = isClosed(l.g, form, today, ru);
         const recent = lastDayOf(l.g) >= addDays(today, -SENT_TILE_DAYS);
-        const st = !asking ? null : rep ? (ru ? 'reopened' : closed ? 'sent-closed' : 'sent') : ru ? 'reopened' : closed ? 'closed' : 'due';
-        past.push({ l, x, rep, ru, st, closed });
-        if (!asking || !(st === 'due' || st === 'reopened' || (rep && recent))) continue;
+        if (!(ru || (!rep && !closed) || (rep && recent))) continue;
         cards.push(h('li', { class: 'rep-due' + (rep ? ' sent' : ''), 'data-sort': lastDayOf(l.g) },
-          h('div', { class: 'row-between' }, h('span', { class: 'muted small' }, `${dates(l.g)} · ${gradeShort(l.g.grade)}${multi(x) ? ' · ' + multi(x) : ''}`),
+          h('div', { class: 'row-between' }, h('span', { class: 'muted small' }, `${dates(l.g)} · ${gradeShort(l.g.grade)}${x.id !== (ctx.store.org && ctx.store.org.id) ? ' · ' + x.org.name : ''}`),
             ru ? h('span', { class: 'chip warn' }, `Open until ${fmtWhen(ru)}`) : rep ? h('span', { class: 'chip ok' }, '✓ Submitted') : h('span', { class: 'chip warn' }, dueDate(l.g, form) ? `Due ${fmtDay(dueDate(l.g, form))}` : 'Report Due')),
           h('strong', { class: 'rep-due-title' }, gameTitle(l.g)),
           h('span', { class: 'muted small' }, venue(l.g), l.partners.length ? ` · With ${l.partners.join(', ')}` : ''),
-          h('a', { class: 'btn ' + (rep ? '' : 'primary') + ' rep-due-go', href: link(x, l) }, rep ? (closed ? 'View my report' : 'Edit my report') : 'Fill in report')));
+          h('a', { class: 'btn ' + (rep ? '' : 'primary') + ' rep-due-go', href: `/report/${encodeURIComponent(x.id)}/${encodeURIComponent(l.r.id)}/${encodeURIComponent(l.g.id)}` },
+            rep ? (closed ? 'View my report' : 'Edit my report') : 'Fill in report')));
       }
     } catch (e) { console.warn('reports due', x.id, e); }
   }
+  if (!cards.length) return null;
   cards.sort((a, b) => (a.classList.contains('sent') - b.classList.contains('sent')) || b.dataset.sort.localeCompare(a.dataset.sort));
-  const top = cards.length ? h('section', { class: 'rep-due-sec' }, h('h2', { class: 'page-h' }, 'Match Reports'), h('ul', { class: 'plain rep-due-list' }, cards)) : null;
-  past.sort((a, b) => lastDayOf(b.l.g).localeCompare(lastDayOf(a.l.g)));
-  const btn = past.length ? h('button', { type: 'button', class: 'btn wide rep-past-btn', onclick: () => pastAppointments(ctx, past, today, link, multi) }, `Past Appointments · ${past.length}`) : null;
-  return { top, past: btn };
+  return h('section', { class: 'rep-due-sec' }, h('h2', { class: 'page-h' }, 'Match Reports'), h('ul', { class: 'plain rep-due-list' }, cards));
 }
 
-// Every game they have played, newest first, with where the match report stands.
-const PAST_ST = { sent: ['ok', '✓ Submitted'], 'sent-closed': ['ok', '✓ Submitted'], reopened: ['warn', 'Open for Edit'], due: ['warn', 'Report Due'], closed: ['no', 'Closed'] };
-function pastAppointments(ctx, past, today, link, multi) {
-  let pop;
-  const rows = past.map(({ l, x, rep, ru, st, closed }) => {
-    const form = reportForm(x.org);
-    const act = st === 'due' || st === 'reopened' ? (rep ? 'Edit report' : 'Fill in report') : rep ? (closed ? 'View report' : 'Edit report') : null;
-    return h('li', { class: 'rep-past' },
-      h('div', { class: 'row-between' }, h('span', { class: 'muted small' }, `${dates(l.g)} · ${gradeShort(l.g.grade)}${multi(x) ? ' · ' + multi(x) : ''}`),
-        st && (st === 'reopened' && rep ? h('span', { class: 'chip ok' }, '✓ Submitted') : h('span', { class: `chip ${PAST_ST[st][0]}` }, PAST_ST[st][1]))),
-      h('strong', {}, gameTitle(l.g)),
-      h('span', { class: 'muted small' }, venue(l.g), l.partners.length ? ` · With ${l.partners.join(', ')}` : ''),
-      st === 'reopened' && h('span', { class: 'muted small' }, `You can edit until ${fmtWhen(ru)}`),
-      st === 'closed' && h('span', { class: 'muted small' }, `Not sent. It was due ${fmtDay(dueDate(l.g, form))}. Ask your admin to open it again.`),
-      act && h('a', { class: 'btn small', href: link(x, l), onclick: () => pop.close() }, act));
-  });
-  pop = popup('rep-past-pop', 'Past Appointments', h('ul', { class: 'plain rep-past-list' }, rows));
+// Past Appointments on My Profile: where the match report for each game stands, with a way to fill it in, change it or read it.
+// Load once for an association (the person's own reports and any reopenings), then ask for each game.
+export async function loadReportStates(sv, org, email, pid) {
+  const form = reportForm(org);
+  if (!form.enabled || !sv.listMyReports) return null;
+  let sent = [], reopens = [];
+  try { sent = await sv.listMyReports(email); } catch { return null; }
+  if (sv.listMyReopens) { try { reopens = await sv.listMyReopens(); } catch { /* table not there yet */ } }
+  return { form, pid, orgId: org.id, zone: orgZone(org), sent: new Map(sent.map(r => [r.gameId, r])), reopens };
+}
+export function reportBadge(states, roundId, g) {
+  if (!states) return null;
+  const { date: today, time: now } = nowIn(states.zone);
+  if (!reportOpen(g, today, now)) return null;
+  const rep = states.sent.get(g.id), ru = reopenUntil(states.reopens, g.id, states.pid), closed = isClosed(g, states.form, today, ru);
+  const [cls, text, act] = ru ? (rep ? ['ok', '✓ Submitted', 'Edit report'] : ['warn', 'Open for Edit', 'Fill in report'])
+    : rep ? ['ok', '✓ Submitted', closed ? 'View report' : 'Edit report']
+    : closed ? ['no', 'Report Closed', null] : ['warn', 'Report Due', 'Fill in report'];
+  const href = `/report/${encodeURIComponent(states.orgId)}/${encodeURIComponent(roundId)}/${encodeURIComponent(g.id)}`;
+  return h('span', { class: 'rep-badge' }, h('span', { class: `chip ${cls}` }, text), ru && !closed ? h('span', { class: 'muted small' }, ` until ${fmtWhen(ru)}`) : null,
+    act && h('a', { class: 'btn small', href }, act));
 }
 
 // The report form for one game.
@@ -446,8 +445,8 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   const g = round && (await x.sv.listGames(round.id)).find(y => y.id === gameId);
   const line = g && appointedUmpires({ rounds: [round], gamesByRound: new Map([[round.id, [g]]]), allocOf: publishedAllocFor }).find(l => String(l.pid) === String(x.pid));
   if (!line) return nope('This game is not one of yours.');
-  const today = todayLocal();
-  if (!reportOpen(g, today, nowLocal())) { const o = startOfLastDay(g); return nope(`You can fill in this report once the game starts (${fmtDay(o.date)}${o.time ? ' at ' + o.time : ''}).`); }
+  const { date: today, time: nowT } = nowIn(orgZone(x.org));
+  if (!reportOpen(g, today, nowT)) { const o = startOfLastDay(g); return nope(`You can fill in this report once the game starts (${fmtDay(o.date)}${o.time ? ' at ' + o.time : ''}).`); }
   const had = (await x.sv.listMyReports(S.user.email)).find(r => r.gameId === g.id) || null;
   let reopens = [];
   try { reopens = x.sv.listMyReopens ? await x.sv.listMyReopens() : []; } catch { /* table not there yet */ }
@@ -459,11 +458,11 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
 export async function viewReportPreview(ctx, days) {
   const form = reportForm(ctx.store.org);
   const two = String(days) === '2';
-  const d = n => addDays(todayLocal(), -n);
+  const d = n => addDays(nowIn(orgZone(ctx.store.org)).date, -n);
   const g = { id: 'preview', grade: 'Senior B1', home: { name: 'Hillcrest' }, away: { name: 'Stonegate' }, ground: 'Sample Oval', matchType: two ? 'Two Day' : 'One Day',
     days: two ? [{ day: 1, date: d(8) }, { day: 2, date: d(7) }] : [{ day: 1, date: d(7) }] };
   const back = h('a', { href: '/admin/settings/match-reports', class: 'small' }, '‹ Match Reports Settings');
-  return renderReport(ctx, { x: { id: ctx.store.org.id, org: ctx.store.org, pid: 'preview' }, orgId: 'preview', form, round: { id: 'preview' }, g, line: { partners: ['Sam Rivers'], player: false }, had: null, today: todayLocal(), back, preview: two ? 'two' : 'one' });
+  return renderReport(ctx, { x: { id: ctx.store.org.id, org: ctx.store.org, pid: 'preview' }, orgId: 'preview', form, round: { id: 'preview' }, g, line: { partners: ['Sam Rivers'], player: false }, had: null, today: nowIn(orgZone(ctx.store.org)).date, back, preview: two ? 'two' : 'one' });
 }
 
 function renderReport(ctx, { x, orgId, form, round, g, line, had, today, back, preview, ru = '', closed = false }) {

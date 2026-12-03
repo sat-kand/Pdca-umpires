@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   QUESTION_BANK, DEFAULT_QUESTIONS, optionsFor, isTwoDay, dueText, reportForm, cleanQuestion, questionProblem, questionParts, missingAnswers, needsAttention,
-  answerLines, weekOf, weekLabel, appointedUmpires, reportWeeks, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, reportOpen, isHidden, shownParts, askedAnswers, meansNoPlay,
+  answerLines, weekOf, weekLabel, appointedUmpires, reportWeeks, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, reportOpen, nowIn, orgZone, isHidden, shownParts, askedAnswers, meansNoPlay,
 } from '../js/reports.js';
 
 const two = { id: 'g1', grade: 'A Grade', home: { name: 'Riverbend' }, away: { name: 'Oakfield' },
@@ -182,4 +182,12 @@ test('a report opens when the game starts: the last day\'s start time, or midnig
   const lines = [{ pid: 'p1', g: t }];
   assert.equal(reportGamesFor(lines, 'p1', '2026-12-12', { now: '08:00' }).length, 0);
   assert.equal(reportGamesFor(lines, 'p1', '2026-12-12', { now: '09:30' }).length, 1);
+});
+
+test('a day starts in the association\'s own time zone', () => {
+  const a = nowIn('Pacific/Kiritimati'), b = nowIn('Pacific/Pago_Pago');           // 25 hours apart: always different dates
+  assert.match(a.date, /^\d{4}-\d\d-\d\d$/); assert.match(a.time, /^\d\d:\d\d$/);
+  assert.notEqual(a.date, b.date);
+  assert.deepEqual(nowIn('Not/AZone').date.length, 10, 'an unknown zone falls back to the device');
+  assert.equal(orgZone({ timezone: 'Australia/Perth' }), 'Australia/Perth');
 });

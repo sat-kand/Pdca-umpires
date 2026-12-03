@@ -1,6 +1,6 @@
 -- Match reports lock after their due date. An admin can open one report again for 24 hours (to correct a mistake).
 -- Safe to run again. The due date is the game's last day plus reportForm.dueDays (no dueDays: never locks), counted in the
--- association's time zone (config.timezone, Australia/Sydney if not set).
+-- association's time zone (config.timezone, set in Settings; Australia/Sydney only for one that has not set it yet).
 
 create table if not exists report_reopens (
   association_id text not null references associations(id) on delete cascade,

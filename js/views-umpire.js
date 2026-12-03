@@ -866,10 +866,9 @@ async function appointmentsPage(ctx, host) {
   host.after = n => { empty.hidden = n > 0; };
   try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
   host.render();
-  // Games played that want a match report from them (and the ones they sent this past week), above the games to come.
-  let reports = { top: null, past: null };
+  // Games played that want a match report from them (and the ones sent in the last few days), above the games to come. Older ones are in Past Appointments on My Profile.
+  let reports = null;
   try { reports = await reportsDueSection(ctx); } catch (e) { console.warn('match reports', e); }
-  if (reports.top) empty.hidden = true;
-  else if (reports.past) empty.querySelector('h2').textContent = 'No Upcoming Appointments';
-  return h('div', { class: 'narrow-page appts-page' }, installBanner(), h('h1', {}, 'My Appointments'), reports.top, reports.top && host.list.children.length ? h('h2', { class: 'page-h' }, 'Coming Up') : null, host.list, empty, reports.past);
+  if (reports) empty.hidden = true;
+  return h('div', { class: 'narrow-page appts-page' }, installBanner(), h('h1', {}, 'My Appointments'), reports, reports && host.list.children.length ? h('h2', { class: 'page-h' }, 'Coming Up') : null, host.list, empty);
 }

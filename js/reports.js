@@ -256,6 +256,23 @@ export const firstDayOf = g => ((g.days || []).map(d => d.date).sort()[0]) || ''
 // '' when the association has set no due date: then a report is never overdue.
 export const dueDate = (game, form) => (form.dueDays == null ? '' : addDays(lastDayOf(game), form.dueDays));
 export const isOverdue = (game, form, today) => !!lastDayOf(game) && !!dueDate(game, form) && today > dueDate(game, form);
+// ----- the association's time zone: when a day starts and ends is theirs (Perth is not Sydney), not the device's -----
+export const TIME_ZONES = [
+  ['Australia/Sydney', 'Sydney, Melbourne, Canberra, Hobart'], ['Australia/Brisbane', 'Brisbane'], ['Australia/Adelaide', 'Adelaide'],
+  ['Australia/Darwin', 'Darwin'], ['Australia/Perth', 'Perth'], ['Pacific/Auckland', 'Auckland'],
+];
+export const deviceZone = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { return ''; } };
+export const orgZone = org => (org && org.timezone) || deviceZone();                 // not set yet: the device's
+// Today's date and the time now ('HH:MM') in that zone.
+export function nowIn(zone) {
+  const at = z => {
+    const f = new Intl.DateTimeFormat('en-CA', { timeZone: z || undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const p = Object.fromEntries(f.formatToParts(new Date()).map(x => [x.type, x.value]));
+    return { date: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+  };
+  try { return at(zone); } catch { return at(''); }
+}
+
 // ----- the lock: a report can be sent or changed until its due date has passed, then an admin can open it again for 24 hours -----
 export const SENT_TILE_DAYS = 4;                       // a sent report's card stays on My Appointments this long after the game
 export const REOPEN_HOURS = 24;

@@ -9,7 +9,7 @@ import { emailKey, joinSettings, JOIN_FIELDS, JOIN_LEVELS, QUESTION_TYPES, custo
 import { applyOrg } from './org-setup.js';
 import { isAppMode, ICONS } from './app-shell.js';
 import { viewReportForm } from './views-reports.js';
-import { reportForm } from './reports.js';
+import { reportForm, TIME_ZONES, orgZone } from './reports.js';
 
 // Used when the tool's owner sets up an association; it then edits its own list in Settings.
 export const DEFAULT_TYPES = [
@@ -421,10 +421,13 @@ export async function viewOrgSettings(ctx, section) {
       groups: () => groupsCard(),
       _assoc: () => {
         const name = h('input', { required: true, value: org.name || '' });
+        const zone = orgZone(org);
+        const zones = TIME_ZONES.some(([k]) => k === zone) ? TIME_ZONES : [...TIME_ZONES, [zone, zone]];
+        const tz = h('select', { 'aria-label': 'Time zone' }, zones.map(([k, t]) => h('option', { value: k, selected: k === zone }, t)));
         const save = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
         return saveButton(h('form', { class: 'card assoc-card', onsubmit: busy(save, async e => {
           e.preventDefault();
-          await store.saveOrg({ name: name.value.trim(), updatedAt: new Date().toISOString() });
+          await store.saveOrg({ name: name.value.trim(), timezone: tz.value, updatedAt: new Date().toISOString() });
           saved.add('assoc');
           await ctx.refreshUser(); ctx.redrawHeader();
           toast('Saved', 'ok');
@@ -432,6 +435,7 @@ export async function viewOrgSettings(ctx, section) {
         }) },
         h('h2', {}, 'Association'),
         h('label', {}, 'Name', name),
+        h('label', {}, 'Time Zone', tz, h('span', { class: 'muted small' }, 'Where your grounds are. It decides when a game starts and when a match report is due.')),
         live && !org.playhqOrgId && h('p', { class: 'muted small' }, 'Your PlayHQ link has not been set up yet. Contact Third Umpire to connect your fixtures.'),
         save), save, 'assoc');
       },

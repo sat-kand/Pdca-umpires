@@ -8,6 +8,7 @@ import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask 
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, isActiveUmpire, joinSettings } from './logic.js';
 import { feeFor, money, membershipTypes } from './views-org.js';
 import { myAssociationsList } from './views-join.js';
+import { loadReportStates, reportBadge } from './views-reports.js';
 import { phoneFrom } from './import-members.js';
 
 // What other associations may see of this membership. Written whenever an officer saves or opens a member.
@@ -382,6 +383,7 @@ async function membershipSection(org, view, u, today) {
   appts.sort((a, b) => b.d.date.localeCompare(a.d.date));
   const past = appts.filter(a => a.d.date < today);
   const gamesUmpired = new Set(past.map(a => a.g.id)).size;
+  const reports = await loadReportStates(view, org, u.email, u.pid);       // where each game's match report stands (null when reports are off)
   const pulls = ((avail && avail.declined) || []).map(x => ({ ...x, g: gameById.get(x.gameId) })).sort((a, b) => b.date.localeCompare(a.date));
   const rate = gameCount(appts) + gameCount(pulls) ? gameCount(appts) / (gameCount(appts) + gameCount(pulls)) : null;
   const status = [STATUS_LABEL[memberStatus(u, avail)], STATUS_CHIP[memberStatus(u, avail)]];
@@ -400,8 +402,12 @@ async function membershipSection(org, view, u, today) {
       stat(rate === null ? '—' : pct(rate), 'Fulfilment Rate')),
     h('details', {},
       h('summary', {}, `Past Appointments (${gamesUmpired})`),
-      past.length ? h('ul', { class: 'plain appt-list' }, byGame(past).map(a => h('li', { class: 'row-between' },
-        h('span', {}, h('strong', {}, a.dates.map(fmtDay).join(' & ')), ' ', gameText(a)), a.pu && h('span', { class: 'chip pu' }, 'Player Umpire'))))
+      past.length ? h('ul', { class: 'plain appt-list' }, byGame(past).map(a => {
+        const badge = reportBadge(reports, a.r.id, a.g);
+        return h('li', { class: 'appt-past' },
+          h('div', { class: 'row-between' }, h('span', {}, h('strong', {}, a.dates.map(fmtDay).join(' & ')), ' ', gameText(a)), a.pu && h('span', { class: 'chip pu' }, 'Player Umpire')),
+          badge);
+      }))
         : h('p', { class: 'muted' }, 'None yet.')),
     pulls.length > 0 && h('details', {},
       h('summary', {}, `Games I said I couldn't do (${gameCount(pulls)})`),

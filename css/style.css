@@ -1337,8 +1337,6 @@ dialog.rep-pop[open] { display: flex; }
 .rep-off-note p { margin: .2rem 0 0; }
 .rep-lock { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; padding: .7rem .8rem; border-radius: 10px; background: #f3f4f6; margin-top: .8rem; }
 .rep-lock.open { background: #fff7e0; }
-.rep-past-btn { margin-top: 1.2rem; }
-.rep-past-list { display: flex; flex-direction: column; }
-.rep-past { display: flex; flex-direction: column; gap: .2rem; align-items: flex-start; }
-.rep-past .row-between { align-self: stretch; }
-.rep-past .btn { margin-top: .4rem; }
+.appt-past { display: flex; flex-direction: column; gap: .35rem; }
+.rep-badge { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.rep-badge .btn { margin-left: auto; }
