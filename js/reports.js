@@ -21,6 +21,8 @@ export const REPORT_TYPES = [
 export const typeLabel = t => (REPORT_TYPES.find(x => x[0] === t) || [, t])[1];
 
 const NO_PLAY = 'Abandoned, no play';
+// A play-status choice that means nothing was played that day, whatever the association calls it (No Play, Washed out, Abandoned, no play).
+export const meansNoPlay = o => !/part/i.test(o || '') && /\bno[\s-]?play\b|wash(ed)?[\s-]?out|^abandoned$|^no result$/i.test(String(o || '').trim());
 const NO_WINNER = ['Draw', 'Tie', 'No result', 'Abandoned'];
 
 // Every question an association can pick from. The first eight are on a new form (PDCA's own list); the rest are there to add.
@@ -135,7 +137,7 @@ function dayState(game, answers, questions) {
   const at = answerOf(questions, answers, ATTENDED), st = answerOf(questions, answers, PLAY);
   const keys = dayKeys(game);
   const away = new Set(keys.filter(k => pick(at, k) === 'no'));
-  const noPlay = new Set(keys.filter(k => !away.has(k) && pick(st, k) === NO_PLAY));
+  const noPlay = new Set(keys.filter(k => !away.has(k) && meansNoPlay(pick(st, k))));
   return { keys, away, noPlay, allAway: away.size === keys.length, noPlayAtAll: keys.every(k => away.has(k) || noPlay.has(k)) };
 }
 // The parts of q still asked (an array), the whole question (null), or not asked at all (false).

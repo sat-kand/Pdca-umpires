@@ -287,7 +287,7 @@ export async function viewReportForm(ctx) {
     whenQ.onchange = () => drawVals([]);
     drawVals(condSrc ? cond.values || [] : []);
     const noPlay = h('input', { type: 'checkbox', checked: !!q.noPlay });
-    const whenBox = builtIn ? h('p', { class: 'muted small rep-when' }, 'Attended and Play Status decide which other questions are asked: an umpire who was not there, or a day with no play, skips that day\'s questions.')
+    const whenBox = builtIn ? h('p', { class: 'muted small rep-when' }, 'Attended and Play Status decide which other questions are asked: an umpire who was not there, or a day with no play, skips that day\'s questions. A Play Status choice such as No Play, Washed out or Abandoned, no play counts as no play.')
       : h('div', { class: 'rep-when' }, h('span', { class: 'rep-lab' }, 'When It Is Asked'),
         h('span', { class: 'muted small' }, 'Not asked for a day the umpire wasn\'t there. Not asked for a day with no play unless ticked below.'),
         sources.length ? whenQ : null, whenNot, whenVals,

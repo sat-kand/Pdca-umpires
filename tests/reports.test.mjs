@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   QUESTION_BANK, DEFAULT_QUESTIONS, optionsFor, isTwoDay, dueText, reportForm, cleanQuestion, questionProblem, questionParts, missingAnswers, needsAttention,
-  answerLines, weekOf, weekLabel, appointedUmpires, reportWeeks, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, isHidden, shownParts, askedAnswers,
+  answerLines, weekOf, weekLabel, appointedUmpires, reportWeeks, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, isHidden, shownParts, askedAnswers, meansNoPlay,
 } from '../js/reports.js';
 
 const two = { id: 'g1', grade: 'A Grade', home: { name: 'Riverbend' }, away: { name: 'Oakfield' },
@@ -158,4 +158,11 @@ test('a form saved before conditions keeps working: Who Won\'s old rule and the 
   assert.equal(old.questions[0].noPlay, true);
   assert.deepEqual(old.questions[1].when, { q: 'result', values: ['Draw'], not: true });
   assert.equal(cleanQuestion({ ...old.questions[0], noPlay: false }).noPlay, false, 'an admin can untick it on a bank question');
+});
+
+test('no play is recognised whatever the association calls it', () => {
+  for (const o of ['No Play', 'no-play', 'Abandoned, no play', 'Washed out', 'Abandoned']) assert.equal(meansNoPlay(o), true, o);
+  for (const o of ['Played', 'Shortened', 'Abandoned, part play', 'Play delayed']) assert.equal(meansNoPlay(o), false, o);
+  const qs = form.questions;
+  assert.equal(shownParts(Q('times'), one, { attended: 'yes', playStatus: 'No Play' }, qs), false);
 });
