@@ -1339,3 +1339,27 @@ dialog.rep-pop[open] { display: flex; }
 .appt-past { display: flex; flex-direction: column; gap: .35rem; }
 .rep-badge { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 .rep-badge .btn { margin-left: auto; }
+
+/* Reports: one Filter button (pop-up with counted pills) and a Detailed View switch */
+.rep-filter-btn { display: inline-flex; align-items: center; gap: .45rem; }
+.rep-filter-btn.on { border-color: var(--royal); color: var(--royal); font-weight: 600; }
+.rep-filter-n { background: var(--royal); color: #fff; border-radius: 999px; font-size: .78rem; min-width: 1.3rem; height: 1.3rem; display: inline-grid; place-items: center; padding: 0 .3rem; }
+.rep-pill-n { margin-left: .4rem; font-size: .8rem; opacity: .7; font-variant-numeric: tabular-nums; }
+.rep-pop.rep-filter h3 { font-size: .85rem; color: var(--muted, #667); margin: .2rem 0 .5rem; font-weight: 600; }
+.rep-pop.rep-filter .rep-pills + h3 { margin-top: 1rem; }
+.rep-filter-clear { margin-top: 1rem; }
+.rep-dv { display: inline-flex; align-items: center; gap: .5rem; cursor: pointer; font-size: .92rem; user-select: none; min-height: 2.2rem; }
+.rep-dv input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.rep-dv-track { width: 2.3rem; height: 1.35rem; border-radius: 999px; background: #C9CFDA; position: relative; transition: background .15s; flex: none; }
+.rep-dv-track::after { content: ''; position: absolute; top: 2px; left: 2px; width: calc(1.35rem - 4px); height: calc(1.35rem - 4px); border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.rep-dv input:checked + .rep-dv-track { background: var(--royal); }
+.rep-dv input:checked + .rep-dv-track::after { transform: translateX(.95rem); }
+.rep-dv input:focus-visible + .rep-dv-track { outline: 2px solid var(--royal); outline-offset: 2px; }
+.rep-shown { font-size: .95rem; }
+@media (max-width: 640px) {
+  .rep-bar { flex-direction: row; align-items: center; }
+  .rep-bar .rep-week { flex: 1; min-width: 0; }
+  .rep-card-head .row-gap { width: auto; } .rep-card-head .row-gap .btn { flex: none; }
+}
+.rep-head-l { display: flex; align-items: center; gap: .5rem .8rem; flex-wrap: wrap; }
+@media (max-width: 640px) { .rep-head-l { flex-direction: column; align-items: flex-start; } .rep-card-head { flex-wrap: nowrap; } }

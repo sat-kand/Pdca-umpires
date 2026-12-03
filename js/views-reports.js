@@ -6,7 +6,7 @@ import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllo
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
   missingAnswers, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, weekOf, inWeek, reportGamesFor, reportOpen, startOfLastDay, isClosed, reopenUntil, SENT_TILE_DAYS, REOPEN_HOURS, nowIn, orgZone,
-  detailColumns, csvOf, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
+  detailColumns, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
 
 const ui = { week: '', comp: '', status: 'all', mode: 'summary' };
@@ -90,7 +90,6 @@ export async function viewReports(ctx) {
     const match = (x, s) => s === 'all' ? true : s === 'sent' ? !!x.rep : s === 'missing' ? !x.rep : x.status === 'attention';
     const count = s => inComp.filter(x => match(x, s)).length;
     const shown = inComp.filter(x => match(x, ui.status));
-    const nSent = count('sent'), nAll = count('all');
     keepUi();
     const redraw = () => { keepUi(); root.classList.add('busy'); return draw().catch(e => toast(e.message || String(e), 'err')).finally(() => root.classList.remove('busy')); };
 
@@ -99,31 +98,40 @@ export async function viewReports(ctx) {
       h('button', { type: 'button', class: 'btn rep-arrow', 'aria-label': 'Earlier week', disabled: i >= weeks.length - 1, onclick: () => { ui.week = weeks[i + 1]; redraw(); } }, '\u2039'),
       h('div', { class: 'rep-week-label' }, h('span', { class: 'muted small' }, i === 0 ? 'Latest Week' : 'Week'), h('strong', {}, weekLabel(ui.week))),
       h('button', { type: 'button', class: 'btn rep-arrow', 'aria-label': 'Later week', disabled: i <= 0, onclick: () => { ui.week = weeks[i - 1]; redraw(); } }, '\u203a'));
-    const toggle = h('div', { class: 'rep-toggle', role: 'group', 'aria-label': 'View' },
-      [['summary', 'Summary'], ['detail', 'Detail']].map(([k, t]) => h('button', { type: 'button', class: ui.mode === k ? 'on' : '', 'aria-pressed': String(ui.mode === k),
-        onclick: () => { if (ui.mode !== k) { ui.mode = k; redraw(); } } }, t)));
-    const pill = (on, label, fn) => h('button', { type: 'button', class: 'rep-pill' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: fn }, label);
-    const compPills = comps.length > 1 && h('div', { class: 'rep-pills' },
-      pill(!ui.comp, 'All Competitions', () => { ui.comp = ''; redraw(); }),
-      comps.map(c => pill(ui.comp === c, compLabel(c), () => { ui.comp = c; redraw(); })));
-    const statusPills = h('div', { class: 'rep-pills' },
-      [['all', 'All'], ['sent', 'Submitted'], ['missing', 'Not Submitted'], ['attention', 'Needs Attention']].filter(([k]) => !(off && k === 'missing')).map(([k, t]) => pill(ui.status === k, t, () => { ui.status = k; redraw(); })));
+    const detailed = ui.mode === 'detail';
+    const toggle = h('label', { class: 'rep-dv' },
+      h('input', { type: 'checkbox', role: 'switch', checked: detailed, onchange: e => { ui.mode = e.target.checked ? 'detail' : 'summary'; redraw(); } }),
+      h('span', { class: 'rep-dv-track', 'aria-hidden': 'true' }), 'Detailed View');
+    const statusList = [['all', 'All'], ['sent', 'Submitted'], ['missing', 'Not Submitted'], ['attention', 'Needs Attention']].filter(([k]) => !(off && k === 'missing'));
+    const nActive = (ui.comp ? 1 : 0) + (ui.status !== 'all' ? 1 : 0);
+    const filterLabel = [ui.comp && compLabel(ui.comp), ui.status !== 'all' && statusList.find(([k]) => k === ui.status)?.[1]].filter(Boolean).join(' · ');
+    const openFilter = () => {
+      const pill = (on, label, n, fn) => h('button', { type: 'button', class: 'rep-pill' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { pop.close(); fn(); redraw(); } },
+        label, h('span', { class: 'rep-pill-n' }, String(n)));
+      const inC = c => week.filter(x => !c || x.comp === c);
+      const pop = popup('rep-filter', 'Filter',
+        comps.length > 1 && h('h3', {}, 'Competition'),
+        comps.length > 1 && h('div', { class: 'rep-pills' },
+          pill(!ui.comp, 'All Competitions', week.length, () => { ui.comp = ''; }),
+          comps.map(c => pill(ui.comp === c, compLabel(c), inC(c).length, () => { ui.comp = c; }))),
+        h('h3', {}, 'Status'),
+        h('div', { class: 'rep-pills' }, statusList.map(([k, t]) => pill(ui.status === k, t, count(k), () => { ui.status = k; }))),
+        nActive > 0 && h('button', { type: 'button', class: 'btn small rep-filter-clear', onclick: () => { pop.close(); ui.comp = ''; ui.status = 'all'; redraw(); } }, 'Clear filters'));
+    };
+    const filterBtn = h('button', { type: 'button', class: 'btn rep-filter-btn' + (nActive ? ' on' : ''), onclick: openFilter },
+      'Filter', nActive ? h('span', { class: 'rep-filter-n' }, String(nActive)) : null);
 
     const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email).map(x => x.u.email))];
     const mailBtn = missingEmails.length > 0 && h('a', { class: 'btn small', href: `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Third Umpire (My Appointments).\n\nThanks')}` }, `Email ${missingEmails.length} not submitted`);
     const cols = detailColumns(form, reports);
-    const csvBtn = h('button', { class: 'btn small', type: 'button', onclick: () => downloadCsv(shown, cols, ui.week) }, 'Download CSV');
-    const progress = h('div', { class: 'rep-progress' },
-      off ? h('span', {}, h('strong', {}, String(nSent)), ' submitted')
-        : [h('span', {}, h('strong', {}, `${nSent} of ${nAll}`), ' submitted'), h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${nAll ? Math.round(100 * nSent / nAll) : 0}%` }))]);
+    const shownWhat = h('span', { class: 'rep-shown' }, h('strong', {}, String(shown.length)), shown.length === 1 ? ' umpire' : ' umpires', filterLabel && h('span', { class: 'muted' }, ` · ${filterLabel}`));
 
     const body = !shown.length ? h('p', { class: 'muted rep-none' }, 'Nothing to show for this filter.')
-      : ui.mode === 'detail' ? detailTable(shown, cols) : summaryList(ctx, shown, form, today);
+      : detailed ? detailTable(shown, cols) : summaryList(ctx, shown, form, today);
     setChildren(root, head, offNote,
       tableMissing && h('p', { class: 'notice warn' }, 'The reports table is not set up in the database yet (migration 0011), so no reports can be sent or shown. Until then this shows who was appointed.'),
-      h('div', { class: 'rep-bar' }, nav, toggle),
-      h('div', { class: 'rep-filters' }, compPills, statusPills),
-      h('div', { class: 'card rep-card' + (ui.mode === 'detail' ? ' wide' : '') }, h('div', { class: 'rep-card-head' }, progress, h('div', { class: 'row-gap' }, mailBtn, csvBtn)), body));
+      h('div', { class: 'rep-bar' }, nav, filterBtn),
+      h('div', { class: 'card rep-card' + (detailed ? ' wide' : '') }, h('div', { class: 'rep-card-head' }, h('div', { class: 'rep-head-l' }, shownWhat, mailBtn), toggle), body));
   }
   await draw();
   return root;
@@ -191,14 +199,6 @@ function detailTable(rows, cols) {
         return h('td', { class: 'ans' + (q.type === 'longtext' || q.detail ? ' long' : '') + (q.type === 'yesno' && q.detail && ls[0] === 'Yes' ? ' flag' : '') }, ls.length ? ls.map(t => h('div', {}, t)) : h('span', { class: 'muted' }, '—'));
       }))))));
 }
-function downloadCsv(rows, cols, week) {
-  const head = [...APPT_COLS, ...cols.map(q => q.label)];
-  const body = rows.map(x => [...apptCells(x), ...cols.map(q => x.rep && !isHidden(q, x.rep.answers, x.rep.questions || cols, x.g) ? answerLines(q, x.rep.answers, x.g).join('; ') : '')]);
-  const blob = new Blob(['﻿' + csvOf([head, ...body])], { type: 'text/csv;charset=utf-8' });
-  const a = h('a', { href: URL.createObjectURL(blob), download: `match-reports-${week}.csv` });
-  document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-}
-
 // ======================= the questions (admin) =======================
 const qSub = q => [typeLabel(q.type) === q.label ? '' : typeLabel(q.type), q.perDay && 'Each Day', q.perTeam && 'Each Team', q.required && 'Required', q.type === 'choice' && `${(q.options || []).length} choices`, q.type === 'choice' && Object.keys(q.optionFormats || {}).length > 0 && 'Some Depend on the Game', q.type === 'yesno' && q.detail && 'Asks for Details on Yes', conditionOf(q) && 'Depends on an Answer', q.noPlay && !['attended', 'playStatus'].includes(q.bank) && 'Asked When Abandoned']
   .filter(Boolean).join(' · ');
