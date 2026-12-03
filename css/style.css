@@ -1367,3 +1367,47 @@ dialog.rep-pop[open] { display: flex; }
 .rep-pill-tick { margin-right: .35rem; font-weight: 700; }
 .rep-filter-hint { margin: .9rem 0 0; }
 .rep-filter-foot { display: flex; justify-content: space-between; gap: .6rem; margin-top: 1rem; }
+/* Lists with their tools on a row above the card (Availabilities, Members): search, Filter, then actions on the right */
+.page-title h1 { margin: 2px 0 .4rem; }
+.page-tools { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin: .8rem 0 .7rem; }
+.page-tools .btn { background: #fff; }
+.page-tools input[type=search] { width: 16rem; max-width: 100%; margin: 0; }
+.page-tools .tools-gap { flex: 1; }
+.page-tools .tools-more { display: none; min-width: 2.75rem; font-size: 1.2rem; line-height: 1; }
+.season-card { padding: 0; overflow: hidden; }
+.season-card > .muted { padding: 1rem; }
+.grid-hint { margin-top: .5rem; }
+.menu-list { display: flex; flex-direction: column; margin: -.3rem -1rem -1rem; }
+.menu-item { font: inherit; text-align: left; background: #fff; border: 0; border-top: 1px solid #EEF1F8; padding: .9rem 1rem; cursor: pointer; min-height: 2.9rem; }
+.menu-item:first-child { border-top: 0; }
+.menu-item:hover { background: #F5F7FC; }
+dialog.avail-import-pop { width: min(46rem, calc(100vw - 2rem)); }
+@media (max-width: 640px) {
+  .page-tools { flex-wrap: nowrap; }
+  .page-tools input[type=search] { flex: 1; min-width: 0; width: auto; }
+  .page-tools .tools-wide { display: none; }
+  .page-tools .tools-more { display: inline-block; }
+  .page-tools .tools-gap { display: none; }
+}
+.season-card .season-grid { padding: .3rem .6rem .6rem; }
+/* Members: compact join requests (Review opens the pop-up); on a phone they fold into one bar */
+.join-requests .request { align-items: center; padding: .6rem 0; }
+.join-requests h2 { display: flex; align-items: center; gap: .4rem; }
+.join-bar { display: none; width: 100%; align-items: center; gap: .6rem; font: inherit; text-align: left; background: var(--amber-l); color: #5a3d00; border: 1px solid #F1D79A; border-radius: var(--radius); padding: .8rem 1rem; min-height: 3.2rem; cursor: pointer; margin-bottom: .2rem; }
+.join-bar-names { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .9rem; }
+.req-pop { margin: -.8rem -1rem -1rem; }
+.req-one { display: flex; align-items: center; justify-content: space-between; gap: .6rem; width: 100%; font: inherit; text-align: left; background: #fff; border: 0; border-top: 1px solid #EEF1F8; padding: .85rem 1rem; cursor: pointer; min-height: 3rem; }
+.req-one:first-child { border-top: 0; }
+.req-one.open { display: block; cursor: default; background: #FAFBFE; }
+.req-name { display: flex; align-items: baseline; justify-content: space-between; gap: .6rem; font-weight: 600; }
+.req-acts { display: flex; gap: .6rem; margin-top: .9rem; }
+.req-acts .btn { flex: 1; }
+.member-card { padding-top: .4rem; }
+.rep-filter .only-phone { display: none; }
+@media (max-width: 640px) {
+  .join-requests { display: none; }
+  .join-bar { display: flex; }
+  .rep-filter .only-phone { display: block; }
+  .rep-filter .rep-pills.only-phone { display: flex; }
+}
+.avail-import-pop .import-step { border-top: 0; margin-top: 0; padding-top: 0; }

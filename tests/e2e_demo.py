@@ -152,14 +152,27 @@ def check(cond, msg):
         print("  ok:", msg)
 
 
+FILTER_GROUP = {"umpiring": "Umpiring", "membership": "Membership", "type": "Membership Type"}
+FILTER_LABEL = {"active": "Active Umpires", "inactive": "Inactive Umpires", "member": "Member", "applied": "Waiting for Approval", "suspended": "Suspended",
+                "rejected": "Rejected", "nonmember": "Non-member", "__none": "No Type"}
+
+
+def filter_pills(page, group):
+    """The pills of one group in the open Filter pop-up."""
+    return page.locator(f"dialog.rep-filter h3:text-is('{group}') + .rep-pills .rep-pill")
+
+
 def col_filter(page, col, value):
-    """Laptop: show only `value` in a Members column (or everyone when value is ""): funnel, tick, Apply."""
-    page.click(f"th [data-filter={col}]")
-    for box in page.locator(".col-pop input[type=checkbox]:checked").all():
-        box.uncheck()
+    """Show only `value` in a Members group (or everyone in that group when value is ""): Filter, tick, Done."""
+    page.click(".page-tools .rep-filter-btn"); page.wait_for_selector("dialog.rep-filter[open]")
+    pills = filter_pills(page, FILTER_GROUP[col])
+    for i in range(pills.count()):
+        if pills.nth(i).get_attribute("aria-pressed") == "true":
+            pills.nth(i).click()
     if value:
-        page.check(f".col-pop input[type=checkbox][value='{value}']")
-    page.click(".col-pop button:has-text('Apply')")
+        label = FILTER_LABEL.get(value, value)
+        pills.filter(has_text=re.compile(r"^(✓)?" + re.escape(label) + r"\s*\d*$")).first.click()
+    page.click("dialog.rep-filter button:has-text('Done')"); page.wait_for_selector("dialog.rep-filter", state="detached")
 
 def sign_in(page, email, open_form=True, stay=False):
     """Signs in. Umpires land on My Appointments; most checks are about availability, so unless stay=True this
@@ -930,7 +943,11 @@ with sync_playwright() as p:
     page.wait_for_selector("table.board")
     check(page.locator("h1").first.inner_text() == "Members", "the Umpires page is now called Members")
     check(page.locator(".join-requests .request").count() == 5, "a Join requests card lists everyone waiting")
-    check("0400 111 222" in page.locator(".join-requests .request:has-text('newbie@demo.test')").inner_text(), "it shows the details they gave when they asked to join")
+    page.locator(".join-requests .request:has-text('newbie@demo.test') button:has-text('Review')").click(); page.wait_for_selector("dialog.req-popup[open]")
+    check("0400 111 222" in page.locator("dialog.req-popup .req-one.open").inner_text() and "\u2014" not in page.locator("dialog.req-popup .req-one.open").inner_text(),
+          "Review shows the details they gave when they asked to join (blank ones are left out)")
+    check(page.locator("dialog.req-popup .req-one:not(.open)").count() == 4, "the other requests are a tap away in the same pop-up")
+    page.keyboard.press("Escape"); page.wait_for_selector("dialog.req-popup", state="detached")
     check([re.sub(r"[^A-Za-z ]", "", t).strip() for t in page.locator("table.members thead th").all_inner_texts()][:5] == ["FIRST NAME", "LAST NAME", "UMPIRING", "MEMBERSHIP", "MEMBERSHIP TYPE"],
           "the Members list: first name, last name, umpiring, membership and membership type (each heading sorts)")
     u1 = row_of(page, "umpire1@demo.test")
@@ -965,32 +982,30 @@ with sync_playwright() as p:
     real = [u for u in ump if u not in ("", "\u2014")]
     check(real == sorted(real, key=str.lower, reverse=True) and (ump[len(real):] == [u for u in ump if u in ("", "\u2014")]), "Umpiring sorts Z to A with the blank '\u2014' rows kept at the end")
     page.set_viewport_size({"width": 390, "height": 844})
-    check(page.locator(".panel-btn").is_visible() and page.locator("table.members thead").is_hidden() and page.locator(".member-tools select:visible").count() == 0,
-          "on a phone the headings and drop-downs are replaced by one Sort and filter button")
-    page.click(".panel-btn")
-    check(page.locator(".member-panel").is_visible(), "it opens a panel with sort and filter choices")
+    check(page.locator(".page-tools .rep-filter-btn").is_visible() and page.locator("table.members thead").is_hidden() and page.locator(".join-bar").is_visible()
+          and page.locator(".join-requests").is_hidden(), "on a phone: no headings, one Filter button, and the join requests fold into one bar")
+    page.click(".page-tools .rep-filter-btn"); page.wait_for_selector("dialog.rep-filter[open]")
+    check(page.locator("dialog.rep-filter h3:text-is('Sort By')").is_visible(), "on a phone the Filter pop-up also sorts")
     page.screenshot(path="/tmp/mobile/members-panel.png", full_page=False)
-    page.click(".member-panel [data-sort-opt=last]"); page.click(".member-panel button:has-text('Show ')")
+    filter_pills(page, "Sort By").filter(has_text="Last Name").click()
     l = [x for x in col("m-last") if x]
-    check(l == sorted(l, key=str.lower), "Sort by Last Name, then Show, sorts A to Z")
-    page.click(".panel-btn"); page.click(".member-panel [data-sort-opt=last]"); page.click(".member-panel button:has-text('Show ')")
+    check(l == sorted(l, key=str.lower), "Sort By Last Name sorts A to Z straight away")
+    filter_pills(page, "Sort By").filter(has_text="Last Name").click()
     l = [x for x in col("m-last") if x]
     check(l == sorted(l, key=str.lower, reverse=True), "tapping it again flips it to Z to A")
-    page.click(".panel-btn")
-    before = page.locator("table.members tbody tr").count()
-    page.click(".member-panel [data-key=mship][data-value=member]")
-    page.click(".member-panel [data-key=mship][data-value=applied]")
-    check(page.locator("table.members tbody tr").count() == before and page.locator(".member-panel [data-key=mship][aria-pressed=true]").count() == 2,
-          "on a phone you can tick several choices; the list waits until you press Show")
-    page.click(".member-panel button:has-text('Show ')")
+    filter_pills(page, "Membership").filter(has_text=re.compile(r"^✓?Member\s*\d")).click()
+    filter_pills(page, "Membership").filter(has_text="Waiting for Approval").click()
+    check(filter_pills(page, "Membership").locator("xpath=.").evaluate_all("els => els.filter(e => e.getAttribute('aria-pressed') === 'true').length") == 2,
+          "on a phone you can tick several choices")
+    page.click("dialog.rep-filter button:has-text('Done')")
     st = set(page.locator("table.members tbody tr td:nth-child(4)").all_inner_texts())
-    check(page.locator(".panel-btn .badge").inner_text() == "2" and {s.strip() for s in st} <= {"Member", "Waiting for Approval"} and len(st) == 2,
-          f"Show applies both: members and people waiting for approval ({sorted(st)})")
-    page.click(".panel-btn")
-    page.click(".member-panel button:has-text('Clear all')")
-    page.click(".member-panel button:has-text('Show ')")
-    check(page.locator(".panel-btn .badge").count() == 0, "Clear all, then Show, turns the filters off")
-    check(page.locator(".member-panel").count() == 0, "Show N closes the panel")
+    check(page.locator(".rep-filter-n").inner_text() == "2" and {s.strip() for s in st} <= {"Member", "Waiting for Approval"} and len(st) == 2,
+          f"both apply: members and people waiting for approval ({sorted(st)})")
+    page.click(".page-tools .rep-filter-btn"); page.click("dialog.rep-filter button:has-text('Clear all')"); page.click("dialog.rep-filter button:has-text('Done')")
+    check(page.locator(".rep-filter-n").count() == 0, "Clear all turns the filters off")
+    page.click(".join-bar"); page.wait_for_selector("dialog.req-popup[open]")
+    check(page.locator("dialog.req-popup .req-one").count() == 5, "the bar opens all the join requests")
+    page.keyboard.press("Escape")
     page.set_viewport_size({"width": 1280, "height": 900})
     reload(page); page.wait_for_selector("table.members")
     check(row_of(page, "newbie@demo.test").locator("button").count() == 0 and "Waiting for Approval" in row_of(page, "newbie@demo.test").locator("td").nth(3).inner_text(),
@@ -1171,28 +1186,24 @@ with sync_playwright() as p:
     check(page.locator(".value-map[data-field=membership]").count() == 0, "when every membership type in the sheet is already one of theirs, the Membership types card is not shown")
     page.evaluate("t => { const k = 'pdca-umpires-demo-v2'; const d = JSON.parse(localStorage.getItem(k)); d.orgs.pdca.org.membership = JSON.parse(t); localStorage.setItem(k, JSON.stringify(d)); }", types_before)   # the Settings checks below start from the seeded types
     page.reload()
-    page.click("th [data-filter=umpiring]")
-    check(page.locator(".col-pop").count() == 1 and page.locator("th [data-filter=umpiring]").get_attribute("aria-expanded") == "true", "the funnel beside Umpiring opens a short list of choices")
+    check(page.locator("th [data-filter]").count() == 0, "the column headings only sort: no funnels")
+    page.click(".page-tools .rep-filter-btn"); page.wait_for_selector("dialog.rep-filter[open]")
+    check(page.locator("dialog.rep-filter h3:text-is('Sort By')").is_hidden() and filter_pills(page, "Umpiring").count() == 2
+          and all(re.search(r"\d+$", t.strip()) for t in filter_pills(page, "Umpiring").all_inner_texts()), "on a laptop one Filter pop-up: each choice with its count (sorting stays on the headings)")
     page.screenshot(path="/tmp/laptop/members-filter-open.png")
     page.mouse.click(5, 5)
-    check(page.locator(".col-pop").count() == 0, "a tap elsewhere closes the list without changing anything")
-    page.click("th [data-filter=umpiring]"); page.keyboard.press("Escape")
-    check(page.locator(".col-pop").count() == 0 and page.evaluate("document.activeElement.dataset.filter") == "umpiring", "Escape closes it and puts you back on the funnel")
-    check(page.locator(".member-tools select.filter-select:visible").count() == 0, "on a laptop the three drop-downs are gone: the filters are on the headings")
-    col_filter(page, "umpiring", "inactive")
-    check(page.locator("th [data-filter=umpiring].on").count() == 1 and "Clear filters" in page.inner_text(".member-count") and " of " in page.inner_text(".member-count"),
-          "a filtered heading's funnel turns green, and the count says how many of how many with a Clear filters link")
-    page.click(".member-count button:has-text('Clear filters')")
-    check(page.locator("th [data-filter].on").count() == 0 and "Clear filters" not in page.inner_text(".member-count"), "Clear filters turns them all off")
+    check(page.locator("dialog.rep-filter").count() == 0, "a tap outside closes it")
     n_all = page.locator("table.members tbody tr").count()
-    page.click("th [data-filter=umpiring]")
-    page.check(".col-pop input[value=active]"); page.check(".col-pop input[value=inactive]")
-    check(page.locator("table.members tbody tr").count() == n_all and page.locator(".col-pop").count() == 1, "ticking boxes does not filter yet; the list stays open")
-    page.click(".col-pop button:has-text('Apply')")
+    col_filter(page, "umpiring", "inactive")
+    check(page.locator(".rep-filter-n").inner_text() == "1" and page.locator("table.members tbody tr").count() < n_all, "a filter on: the Filter button says 1")
+    page.click(".page-tools .rep-filter-btn")
+    filter_pills(page, "Umpiring").filter(has_text=re.compile(r"^✓?Active")).click()
+    check(page.locator("dialog.rep-filter[open]").count() == 1, "ticking keeps the pop-up open")
+    page.click("dialog.rep-filter button:has-text('Done')")
     ump = {c.strip() for c in page.locator("table.members tbody tr td:nth-child(3)").all_inner_texts()}
-    check(page.locator(".col-pop").count() == 0 and ump == {"Active Umpire", "Inactive Umpire"}, f"Apply shows both active and inactive umpires ({sorted(ump)})")
-    page.click("th [data-filter=umpiring]"); page.click(".col-pop button:has-text('Clear')")
-    check(page.locator("th [data-filter].on").count() == 0, "Clear in the list turns that filter off")
+    check(ump == {"Active Umpire", "Inactive Umpire"}, f"ticking both shows active and inactive umpires ({sorted(ump)})")
+    page.click(".page-tools .rep-filter-btn"); page.click("dialog.rep-filter button:has-text('Clear all')"); page.click("dialog.rep-filter button:has-text('Done')")
+    check(page.locator(".rep-filter-n").count() == 0, "Clear all turns them off")
     col_filter(page, "umpiring", "inactive")
     check(row_of(page, "quiet@example.com").count() == 1 and row_of(page, "umpire1@demo.test").count() == 0, "the Umpiring filter lists Inactive umpires")
     check(page.locator("table.members input[type=checkbox]").count() == 0 and page.locator(".bulk-bar").count() == 0
@@ -1231,12 +1242,12 @@ with sync_playwright() as p:
     # Filters: umpiring, membership and membership type, and the Email button follows them.
     col_filter(page, "type", "Junior member")
     check(row_of(page, "umpire1@demo.test").count() == 1 and page.locator("table.members tbody tr").count() == 1, "the Membership type filter lists only that type")
-    check("Email these (1)" in page.locator(".member-email .btn").inner_text(), "and the Email button counts just them")
+    check("Email these (1)" in page.locator(".page-tools .tools-wide").inner_text(), "and the Email button counts just them")
     col_filter(page, "type", "")
     col_filter(page, "membership", "applied")
     check(page.locator("table.members tbody tr").count() == page.locator("table.members tbody tr.needs").count() > 0, "the Membership filter lists people waiting for approval")
     n_wait = page.locator("table.members tbody tr").count()
-    check(f"Email these ({n_wait})" in page.locator(".member-email .btn").inner_text(), "the Email button follows it")
+    check(f"Email these ({n_wait})" in page.locator(".page-tools .tools-wide").inner_text(), "the Email button follows it")
     col_filter(page, "membership", "member")
     col_filter(page, "umpiring", "active")
     check(page.locator("table.members tbody tr").count() > 0 and page.locator("table.members tbody tr .chip:has-text('Inactive Umpire')").count() == 0, "filters combine: Member + Active umpire")
@@ -1247,7 +1258,9 @@ with sync_playwright() as p:
     page.click(".nav-link:has-text('Availabilit')")
     page.wait_for_selector(".season-grid")
     before_rows = page.locator(".season-grid tbody tr").count()
-    page.click(".import-card summary")
+    check(page.locator(".page-tools .rep-filter-btn").count() == 1 and page.locator(".import-card").count() == 0 and page.locator(".season-card .summary").count() == 0,
+          "Availabilities: search, Filter and the actions sit above the grid; Bulk upload is a button")
+    page.click(".page-tools button.tools-wide:has-text('Bulk upload')"); page.wait_for_selector("dialog.avail-import-pop[open]")
     cal = page.evaluate("() => JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.season.calendar.filter(e => (e.comp || 'senior') === 'senior').slice(0, 2)")
     def heading(entry):
         ds = [date.fromisoformat(x) for x in entry["dates"]]
@@ -1259,7 +1272,7 @@ with sync_playwright() as p:
     check(page.locator(".avail-import .paste-rows").count() == 0 and "paste the rows" not in page.inner_text(".avail-import"), "no 'Or paste the rows from your sheet' option")
     open("/tmp/avail-sheet.tsv", "w").write(sheet)
     page.set_input_files(".avail-import input[type=file]", "/tmp/avail-sheet.tsv")
-    page.wait_for_selector(".import-card .import-map .map-row")
+    page.wait_for_selector(".avail-import .import-map .map-row")
     cols = page.evaluate("() => [...document.querySelectorAll('.avail-import .import-map > .map-list > .map-row')].map(r => [r.querySelector('.map-from strong').textContent, r.querySelector('select').selectedOptions[0].textContent])")
     check(cols[0] == ["Name", "Full Name"] and cols[1] == ["Email", "Email"] and all(c[1].startswith(cal[k].get("label", "")) for k, c in enumerate(cols[2:4])),
           f"Match Your Columns guesses who and which round each column is: {cols}")
@@ -1285,7 +1298,12 @@ with sync_playwright() as p:
     page.wait_for_selector(".season-grid tr.nonmember")
     check(page.locator(".season-grid tbody tr").count() == before_rows + 1 and page.locator("tr.nonmember:has-text('Sam Casual')").count() == 1,
           "the new person is in the sheet, marked Non-member")
-    check("2 non-members" in page.inner_text(".summary"), "the summary counts non-members separately (the sample applicant and the new person)")
+    page.keyboard.press("Escape")
+    page.click(".page-tools .rep-filter-btn"); page.wait_for_selector("dialog.rep-filter[open]")
+    nm = filter_pills(page, "Membership").all_inner_texts()
+    check(any(re.match(r"^Not a Member\s*1$", t.strip()) for t in nm) and any(re.match(r"^Waiting for Approval\s*1$", t.strip()) for t in nm),
+          f"the Filter counts non-members separately (the sample applicant and the new person): {nm}")
+    page.keyboard.press("Escape")
     d1 = date.fromisoformat(cal[0]["dates"][0]).strftime("%-d")
     imported = page.evaluate("""() => {
         const db = JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca;
@@ -1832,7 +1850,9 @@ with sync_playwright() as p:
     page.click(".nav-link:has-text('Availabilit')")
     page.wait_for_selector(".season-grid")
     page.click(".tabs button.tab:has-text('Junior')")
-    check("R Dryburgh" not in page.evaluate("() => document.body.innerText.split('Copy emails')[0]"), "the officer's Junior count does not chase someone who doesn't do Junior")
+    page.click(".page-tools .rep-filter-btn"); filter_pills(page, "Answers").filter(has_text=re.compile(r"^✓?Not Answered")).click(); page.click("dialog.rep-filter button:has-text('Done')")
+    check(page.locator(".season-grid tbody tr:has-text('R Dryburgh')").count() == 0, "the officer's Junior Not Answered list does not chase someone who doesn't do Junior")
+    page.click(".page-tools .rep-filter-btn"); page.click("dialog.rep-filter button:has-text('Clear all')"); page.click("dialog.rep-filter button:has-text('Done')")
 
     print("Admin: fixtures load automatically (mocked service)")
     API_DOWN = False
@@ -2498,9 +2518,11 @@ with sync_playwright() as p:
     sign_in(page, "founder@demo.test", open_form=False)
     goto(page, BASE + "admin/members")
     page.wait_for_selector(".join-requests")
-    req = page.locator(".join-requests .request:has-text('umpire2@demo.test')")
+    page.locator(".join-requests .request:has-text('umpire2@demo.test') button:has-text('Review')").click(); page.wait_for_selector("dialog.req-popup[open]")
+    req = page.locator("dialog.req-popup .req-one.open")
     check("1 May 1990" in req.inner_text() and "0400 777 888" in req.inner_text() and "Address" not in req.inner_text(), "the officer sees the details Hills asked for, and nothing it did not")
     check("Shirt size" in req.inner_text() and "M" in req.locator("dd").all_inner_texts() and "Yes" in req.locator("dd").all_inner_texts(), "and the answers to its own questions")
+    page.keyboard.press("Escape")
 
     # Not listed: an association can stop taking new requests
     sign_out(page)

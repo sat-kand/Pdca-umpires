@@ -1,7 +1,7 @@
 // Match reports: the admin's Reports page (who has sent theirs, a week at a time, as a list or one table), the form's
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
-import { h, setChildren, toast, busy, ask, todayLocal, nowLocal } from './ui.js';
+import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
@@ -16,16 +16,6 @@ delete ui.comp; delete ui.status;
 const keepUi = () => { try { sessionStorage.setItem('tu-reports-ui', JSON.stringify(ui)); } catch { /* private mode */ } };
 
 // A window that closes with its cross, a tap outside it or Escape (the page behind does not scroll).
-function popup(cls, label, ...body) {
-  const dlg = h('dialog', { class: `modal rep-pop ${cls}`, 'aria-label': label });
-  const close = () => { if (dlg.open) dlg.close(); dlg.remove(); };
-  dlg.append(h('div', { class: 'rep-pop-head' }, h('h2', {}, label), h('button', { type: 'button', class: 'todo-x', 'aria-label': 'Close', onclick: close }, '×')),
-    h('div', { class: 'rep-pop-body' }, ...body));
-  dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
-  dlg.addEventListener('close', () => dlg.remove());
-  document.body.append(dlg); dlg.showModal();
-  return { dlg, close };
-}
 const dates = g => (g.days || []).map(d => fmtDay(d.date)).join(' + ');
 const venue = g => g.ground || 'Ground TBC';
 const statusOf = (rep, g, form, today, reopen = '') => !rep ? (isClosed(g, form, today, reopen) ? 'overdue' : 'due') : needsAttention(rep) ? 'attention' : 'sent';
@@ -108,25 +98,13 @@ export async function viewReports(ctx) {
       h('input', { type: 'checkbox', role: 'switch', checked: detailed, onchange: e => { ui.mode = e.target.checked ? 'detail' : 'summary'; redraw(); } }),
       h('span', { class: 'rep-dv-track', 'aria-hidden': 'true' }), 'Detailed View');
     const nActive = ui.comps.length + ui.statuses.length;
-    const openFilter = () => {
-      const toggleIn = (list, k) => { const at = list.indexOf(k); if (at >= 0) list.splice(at, 1); else list.push(k); };
-      const pill = (on, label, n, fn) => h('button', { type: 'button', class: 'rep-pill' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { fn(); fill(); redraw(); } },
-        on && h('span', { class: 'rep-pill-tick', 'aria-hidden': 'true' }, '✓'), label, h('span', { class: 'rep-pill-n' }, String(n)));
-      const box = h('div', {});
-      const fill = () => setChildren(box,
-        comps.length > 1 && h('h3', {}, 'Competition'),
-        comps.length > 1 && h('div', { class: 'rep-pills' }, comps.map(c => pill(ui.comps.includes(c), compLabel(c), week.filter(x => x.comp === c && inStatuses(x)).length, () => toggleIn(ui.comps, c)))),
-        h('h3', {}, 'Status'),
-        h('div', { class: 'rep-pills' }, statusList.map(([k, t]) => pill(ui.statuses.includes(k), t, week.filter(x => x.status === k && inComps(x)).length, () => toggleIn(ui.statuses, k)))),
-        h('p', { class: 'muted small rep-filter-hint' }, 'Pick one or more. Nothing picked shows everyone.'),
-        h('div', { class: 'rep-filter-foot' },
-          h('button', { type: 'button', class: 'btn small', disabled: !(ui.comps.length + ui.statuses.length), onclick: () => { ui.comps = []; ui.statuses = []; fill(); redraw(); } }, 'Clear all'),
-          h('button', { type: 'button', class: 'btn small primary', onclick: () => pop.close() }, 'Done')));
-      fill();
-      const pop = popup('rep-filter', 'Filter', box);
-    };
-    const filterBtn = h('button', { type: 'button', class: 'btn rep-filter-btn' + (nActive ? ' on' : ''), onclick: openFilter },
-      'Filter', nActive ? h('span', { class: 'rep-filter-n' }, String(nActive)) : null);
+    const toggleIn = (list, k) => { const at = list.indexOf(k); if (at >= 0) list.splice(at, 1); else list.push(k); };
+    const openFilter = () => filterPopup({
+      groups: () => [
+        comps.length > 1 && { title: 'Competition', items: comps.map(c => ({ label: compLabel(c), n: week.filter(x => x.comp === c && inStatuses(x)).length, on: ui.comps.includes(c), toggle: () => toggleIn(ui.comps, c) })) },
+        { title: 'Status', items: statusList.map(([k, t]) => ({ label: t, n: week.filter(x => x.status === k && inComps(x)).length, on: ui.statuses.includes(k), toggle: () => toggleIn(ui.statuses, k) })) }],
+      onChange: redraw, onClear: () => { ui.comps = []; ui.statuses = []; } });
+    const filterBtn = filterButton(nActive, openFilter);
 
     const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email).map(x => x.u.email))];
     const mailBtn = missingEmails.length > 0 && h('a', { class: 'btn small', href: `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Third Umpire (My Appointments).\n\nThanks')}` }, `Email ${missingEmails.length} not submitted`);

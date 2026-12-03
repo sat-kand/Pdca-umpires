@@ -132,3 +132,43 @@ export function ask(message, { ok = 'OK', cancel = 'Cancel', danger = false, tit
     requestAnimationFrame(() => { back.classList.add('in'); okBtn.focus({ preventScroll: true }); });
   });
 }
+
+// A dismissable pop-up (tap outside, ×, or Escape closes it).
+export function popup(cls, label, ...body) {
+  const dlg = h('dialog', { class: `modal rep-pop ${cls}`, 'aria-label': label });
+  const close = () => { if (dlg.open) dlg.close(); dlg.remove(); };
+  dlg.append(h('div', { class: 'rep-pop-head' }, h('h2', {}, label), h('button', { type: 'button', class: 'todo-x', 'aria-label': 'Close', onclick: close }, '×')),
+    h('div', { class: 'rep-pop-body' }, ...body));
+  dlg.addEventListener('click', e => { if (e.target === dlg) close(); });
+  dlg.addEventListener('close', () => dlg.remove());
+  document.body.append(dlg); dlg.showModal();
+  return { dlg, close };
+}
+
+// The Filter button used above lists: shows how many filters are on.
+export function filterButton(nOn, onclick, label = 'Filter') {
+  return h('button', { type: 'button', class: 'btn rep-filter-btn' + (nOn ? ' on' : ''), onclick }, label, nOn ? h('span', { class: 'rep-filter-n' }, String(nOn)) : null);
+}
+
+// One Filter pop-up for a list: groups of pills, each with its count; tick as many as you like (nothing ticked = everyone).
+// groups() is asked again after every tick, so the counts follow the other choices. A group with single: true is a
+// pick-one (e.g. a sort order). onChange redraws the list behind the pop-up as the person ticks.
+export function filterPopup({ title = 'Filter', groups, onChange, onClear, hint = 'Pick one or more. Nothing picked shows everyone.' }) {
+  const box = h('div', {});
+  const fill = () => {
+    const gs = groups().filter(g => g && g.items && g.items.length);
+    const anyOn = gs.some(g => !g.single && g.items.some(i => i.on));
+    setChildren(box,
+      gs.map(g => [h('h3', { class: g.cls || null }, g.title),
+        h('div', { class: 'rep-pills' + (g.cls ? ' ' + g.cls : '') }, g.items.map(i => h('button', { type: 'button', class: 'rep-pill' + (i.on ? ' on' : ''), 'aria-pressed': String(!!i.on),
+          onclick: () => { i.toggle(); onChange(); fill(); } },
+          i.on && h('span', { class: 'rep-pill-tick', 'aria-hidden': 'true' }, '✓'), i.label, i.n != null && h('span', { class: 'rep-pill-n' }, String(i.n)))))]),
+      hint && h('p', { class: 'muted small rep-filter-hint' }, hint),
+      h('div', { class: 'rep-filter-foot' },
+        h('button', { type: 'button', class: 'btn small', disabled: !anyOn, onclick: () => { onClear(); onChange(); fill(); } }, 'Clear all'),
+        h('button', { type: 'button', class: 'btn small primary', onclick: () => pop.close() }, 'Done')));
+  };
+  fill();
+  const pop = popup('rep-filter', title, box);
+  return pop;
+}
