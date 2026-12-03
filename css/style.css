@@ -1150,3 +1150,38 @@ dialog.todo-pop[open] { display: flex; }
 html:has(dialog[open]), html:has(.ask-back) { overflow: hidden; }
 dialog.modal, .todo-list, .ask-sheet { overscroll-behavior: contain; }
 .todo-on { color: #667085; font-size: .82rem; }
+
+/* ── Theme G · Royal and mint: on the Allocate and Assign screens first (the header and app bar follow while you are on them) ── */
+html:has(.alloc-home), html:has(.assign-board) {
+  --royal: #1638A8; --royal-d: #0B2A6E; --royal-l: #DDE4F6; --mint: #3EE6B0; --mint-d: #24C996; --mint-l: #D2F8EA; --mint-ink: #0B5C42;
+  --green: var(--royal); --green-d: var(--royal-d); --green-l: #E8EDFB; --bg: #EDF1FB;
+}
+html:has(.alloc-home) #top, html:has(.assign-board) #top { background: var(--royal); }
+html:has(.alloc-home) .nav-link, html:has(.assign-board) .nav-link { color: #DCE4FA; }
+html:has(.alloc-home) .who .muted, html:has(.alloc-home) .who-name, html:has(.assign-board) .who .muted, html:has(.assign-board) .who-name { color: #C9D5F7; }
+html.app:has(.alloc-home) .tabbar .tab.on, html.app:has(.assign-board) .tabbar .tab.on { color: var(--royal); background: var(--royal-l); }
+/* the main action is mint with navy writing */
+.alloc-home .btn.primary, .assign-board .btn.primary, html:has(.assign-board) dialog.modal .btn.primary { background: var(--mint); border-color: var(--mint); color: var(--royal-d); font-weight: 600; }
+.alloc-home .btn.primary:hover, .assign-board .btn.primary:hover, html:has(.assign-board) dialog.modal .btn.primary:hover { background: var(--mint-d); border-color: var(--mint-d); color: var(--royal-d); }
+.alloc-home .btn:not(.primary):hover, .assign-board .btn:not(.primary):hover { border-color: var(--royal); color: var(--royal); }
+.alloc-home .btn.danger:hover, .assign-board .btn.danger:hover { border-color: var(--red); color: var(--red); }
+/* tiles: a mint edge, royal headings and bars */
+.alloc-home { --blue: var(--royal); --line: #D9E0F0; }
+.alloc-home .comp-tile { border-left: 5px solid var(--mint); }
+.alloc-home .comp-tile.empty { border-left-color: var(--royal-l); }
+.alloc-home .comp-tile:hover { border-color: #B9C6EA; border-left-color: var(--mint); }
+.alloc-home .comp-tile h2, .alloc-home .week-head h2, .alloc-home .home-head h1 { color: var(--royal-d); }
+.alloc-home .pbar, .assign-board .pbar { background: var(--royal-l); }
+.alloc-home .tag.warn { background: var(--mint-l); color: var(--mint-ink); }
+.alloc-home .tag.info { background: var(--royal-l); color: var(--royal); }
+.alloc-home .tile-choose { border-color: #B9C6EA; background: #F6F8FE; }
+/* the board */
+.assign-board { --blue: var(--royal); --line: #D9E0F0; }
+.assign-board .board-head h1, .assign-board .sec-head h2 { color: var(--royal-d); }
+.assign-board .tabs .tab.active { color: var(--royal-d); border-bottom-color: var(--mint); border-bottom-width: 3px; }
+.assign-board .board-sec { border-top: 4px solid var(--royal); }
+.assign-board .alloc-board .chip.grade { background: var(--royal); color: #fff; }
+.assign-board .slot-face .ini { background: var(--mint-l); color: var(--mint-ink); }
+.assign-board .slot-face:focus-within { border-color: var(--royal); box-shadow: 0 0 0 3px rgba(22,56,168,.15); }
+.assign-board .slot-add:hover, .assign-board .slot-add:focus-visible { border-color: var(--royal); background: #F3F6FE; color: var(--royal); }
+.assign-board .chip.pu { background: var(--mint-l); color: var(--mint-ink); }
