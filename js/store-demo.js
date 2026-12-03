@@ -11,7 +11,7 @@ import { newPid } from './logic.js';
 
 const KEY = 'pdca-umpires-demo-v2';
 const clone = x => (x === undefined ? x : JSON.parse(JSON.stringify(x)));
-const blank = org => ({ org, admins: [], umpires: {}, rounds: {}, games: {}, availability: {}, settings: {}, season: null, withdrawals: {}, mail: {}, fixtures: {} });
+const blank = org => ({ org, admins: [], umpires: {}, rounds: {}, games: {}, availability: {}, settings: {}, season: null, withdrawals: {}, mail: {}, fixtures: {}, reports: {} });
 
 export function createDemoStore() {
   let db = null;
@@ -145,6 +145,8 @@ export function createDemoStore() {
         async saveAvailability(a) { x().availability[`${a.seasonId}__${a.email}`] = clone(a); save(); },
         async saveWithdrawal(w) { (x().withdrawals ||= {})[w.id] = clone(w); save(); },
         async queueMail(m) { (x().mail ||= {})['m' + Date.now().toString(36)] = clone(m); save(); },
+        async listMyReports(email) { return Object.values(clone(x().reports || {})).filter(r => r.email === email); },
+        async saveReport(r) { const k = `${r.gameId}__${r.pid}`, had = (x().reports ||= {})[k]; x().reports[k] = { ...clone(r), submittedAt: (had && had.submittedAt) || r.submittedAt || new Date().toISOString(), updatedAt: new Date().toISOString() }; save(); },
       };
     },
     async getUmpire(email) { return clone(o().umpires[email]) || null; },
@@ -191,6 +193,12 @@ export function createDemoStore() {
     async seedOtherMemberships(map) { fresh(); db.otherMemberships = clone(map); save(); },
 
     async listFixtureLists() { return Object.values(clone(o().fixtures || {})); },
+
+    // Match reports: one per umpire per game, kept by game and member id.
+    async listReports(from, to) { return Object.values(clone(o().reports || {})).filter(r => (!from || r.date >= from) && (!to || r.date <= to)); },
+    async listMyReports(email) { return this.memberView(cur).listMyReports(email); },
+    async saveReport(r) { return this.memberView(cur).saveReport(r); },
+    async deleteReport(gameId, pid) { delete (o().reports || {})[`${gameId}__${pid}`]; save(); },
 
     async getSettings() { return clone(o().settings); },
     async saveSettings(s) { o().settings = { ...o().settings, ...clone(s) }; save(); },

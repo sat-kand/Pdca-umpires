@@ -100,6 +100,15 @@ Do this once per environment (dev, staging, prod), each with its own Supabase pr
 5. **Fixtures:** deploy `supabase/functions/playhq` (see its README) and add the secrets `PLAYHQ_API_KEY` and `PLAYHQ_TENANT` (`ca`) under Edge Functions → Secrets. The PlayHQ key is never put in the repo, in chat, or in the browser.
 6. **Make yourself the product owner:** add your email to `platform_admins`. Then create the first association as described above, open the site, sign in, and send umpires the link from Settings.
 
+## Match reports
+
+After each game, every umpire on a published round fills in a short **match report**. Admins turn this on under **Reports → Report questions**.
+
+- **Questions:** a new form has PDCA's eight: Attended the Game, Start and End Time, Play Status, Scores, Match Result, Who Won, Any Incidents to Report? and General Comments. More wait in the **Question Bank** (pitch, outfield, spirit of cricket, captains, lost time, scorer provided). Admins add or remove bank questions, change their wording, reorder them, and write their own. Answer types: yes or no, a list, start and end time, score, a team, a number, a rating from 1 to 5, and short or long text. A question can be **asked for each day** (two-day games ask Day 1 and Day 2, one-day games once) or **for each team**. A yes/no question can ask for details when the answer is Yes. Grade, game, venue, date, player umpire and partner come from the appointment and are never asked.
+- **Umpires** see *Match Reports* at the top of My Appointments once a game is over: *Fill in report*, due a set number of days after the game (2 by default). Answers are kept on the device until sent, and a sent report can be changed until it is due. A day with no play does not ask its times, and a draw does not ask who won.
+- **Admins** open **Reports**: a week at a time (Monday to Sunday; a two-day game counts in the week it finishes), every competition together with a competition filter, and *Submitted / Not Submitted / Needs Attention* (an incident reported). **Summary** lists each umpire (tap for their answers); **Detail** is one table with one row per umpire: the appointment, then a column per question. *Download CSV* and *Email … not submitted* (BCC) are there too.
+- Reports are kept in the `match_reports` table (migration `0011_match_reports.sql`): an umpire can write only their own report, only for a published game they were on; admins read every report in their association. The questions are kept on the association (`config.reportForm`).
+
 ## Notes
 
 - **Fixtures** come from the PlayHQ API, through the `playhq` Edge Function: it checks the caller is an officer of the association, reads the association's PlayHQ organisation ID from the database, and answers in the shape the app reads. The browser never sees the key. The app asks for all of an association's grades in one request, and the PlayHQ seasons and grades are cached for five minutes.
@@ -112,6 +121,7 @@ Do this once per environment (dev, staging, prod), each with its own Supabase pr
 ```
 npm test                   # unit tests for the allocation logic, fixture import, PlayHQ function and Supabase mapping (Node 20+, no dependencies)
 python3 tests/e2e_demo.py  # browser test of the whole flow in demo mode (needs python playwright + Chrome)
+python3 tests/e2e_reports.py [shots-dir]   # match reports: questions, an umpire's report, Summary and Detail, on laptop and phone
 python3 tests/mobile_check.py   # every page at phone size (390px): saves screenshots and reports anything cut off or off screen
 supabase/tests/run-rls.sh  # the row-level security rules, against a local Postgres
 ```

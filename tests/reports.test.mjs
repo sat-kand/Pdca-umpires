@@ -1,0 +1,99 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  QUESTION_BANK, DEFAULT_QUESTIONS, reportForm, cleanQuestion, questionProblem, questionParts, missingAnswers, needsAttention,
+  answerLines, weekOf, weekLabel, appointedUmpires, reportWeeks, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, isHidden,
+} from '../js/reports.js';
+
+const two = { id: 'g1', grade: 'A Grade', home: { name: 'Riverbend' }, away: { name: 'Oakfield' },
+  days: [{ day: 1, date: '2026-12-05' }, { day: 2, date: '2026-12-12' }] };
+const one = { id: 'g2', grade: 'B Grade', home: { name: 'Hillcrest' }, away: { name: 'Stonegate' }, days: [{ day: 1, date: '2026-12-05' }] };
+const form = reportForm({ reportForm: { enabled: true } });
+const Q = id => form.questions.find(q => q.bank === id);
+
+test('a new form has PDCA\'s eight questions, is off until turned on, and is due two days after the game', () => {
+  const f = reportForm({});
+  assert.equal(f.enabled, false);
+  assert.equal(f.dueDays, 2);
+  assert.deepEqual(f.questions.map(q => q.bank), ['attended', 'times', 'playStatus', 'scores', 'result', 'winner', 'incidents', 'comments']);
+  assert.ok(QUESTION_BANK.length > f.questions.length, 'the bank has more to add');
+  assert.notEqual(DEFAULT_QUESTIONS()[0], DEFAULT_QUESTIONS()[0], 'each call gives its own copy');
+});
+
+test('per-day questions ask each day of a two-day game and once for a one-day game; per-team ones ask each team', () => {
+  assert.deepEqual(questionParts(Q('times'), two).map(p => p.label), ['Day 1', 'Day 2']);
+  assert.equal(questionParts(Q('times'), one), null);
+  assert.deepEqual(questionParts(Q('scores'), one).map(p => p.label), ['Hillcrest', 'Stonegate']);
+  assert.equal(questionParts(Q('result'), two), null);
+});
+
+const full = {
+  attended: { 1: 'yes', 2: 'yes' }, times: { 1: { start: '13:00', end: '18:30' }, 2: { start: '13:00', end: '17:45' } },
+  playStatus: { 1: 'Played', 2: 'Played' }, scores: { home: { runs: '312', wickets: '8', declared: true }, away: { runs: '198', wickets: '10' } },
+  result: 'First innings win', winner: 'home', incidents: 'no',
+};
+test('missing answers: required ones, by day and team, and the description after a Yes', () => {
+  assert.deepEqual(missingAnswers(form, two, full), []);
+  assert.deepEqual(missingAnswers(form, two, { ...full, times: { 1: { start: '13:00', end: '18:30' } } }), ['Start and End Time (Day 2)']);
+  assert.deepEqual(missingAnswers(form, two, { ...full, incidents: 'yes' }), ['Describe what happened']);
+  assert.deepEqual(missingAnswers(form, two, { ...full, incidents: 'yes', incidents__detail: 'Dissent' }), []);
+  assert.ok(missingAnswers(form, one, {}).includes('Attended the Game'));
+});
+
+test('a day with no play does not ask its times; a draw does not ask who won', () => {
+  const rained = { ...full, playStatus: { 1: 'Played', 2: 'Abandoned, no play' }, times: { 1: { start: '13:00', end: '18:30' } } };
+  assert.deepEqual(missingAnswers(form, two, rained), []);
+  const draw = { ...full, result: 'Draw', winner: undefined };
+  assert.deepEqual(missingAnswers(form, two, draw), []);
+  assert.equal(isHidden(Q('winner'), draw, form.questions), true);
+  const washout = { attended: 'yes', playStatus: 'Abandoned, no play', result: 'Abandoned', incidents: 'no' };
+  assert.deepEqual(missingAnswers(form, one, washout), [], 'nothing played: no times, scores or winner');
+});
+
+test('answers read as text, a line per day or team', () => {
+  assert.deepEqual(answerLines(Q('times'), full, two), ['Day 1 1:00pm–6:30pm', 'Day 2 1:00pm–5:45pm']);
+  assert.deepEqual(answerLines(Q('scores'), full, two), ['Riverbend 312/8 dec', 'Oakfield 198']);
+  assert.deepEqual(answerLines(Q('winner'), full, two), ['Riverbend']);
+  assert.deepEqual(answerLines(Q('incidents'), { incidents: 'yes', incidents__detail: 'Dissent' }, two), ['Yes', 'Dissent']);
+  assert.equal(needsAttention({ questions: form.questions, answers: { incidents: 'yes' } }), true);
+  assert.equal(needsAttention({ questions: form.questions, answers: { incidents: 'no' } }), false);
+});
+
+test('questions are cleaned and checked before saving', () => {
+  assert.deepEqual(cleanQuestion({ id: 'c1', label: ' Ground ', type: 'choice', options: ['A', ' ', 'B', 'A'], perTeam: true, perDay: true }),
+    { id: 'c1', label: 'Ground', type: 'choice', perDay: true, options: ['A', 'B'] });
+  assert.equal(questionProblem({ id: 'c1', label: '', type: 'text' }), 'Give the question a name.');
+  assert.equal(questionProblem({ id: 'c1', label: 'X', type: 'choice', options: ['A'] }), 'A list needs at least two choices.');
+  assert.equal(questionProblem({ id: 'c9', label: 'scores', type: 'text' }, form.questions), 'There is already a question with that name.');
+});
+
+test('weeks run Monday to Sunday, and a two-day game belongs to the week it finishes', () => {
+  assert.equal(weekOf('2026-12-05'), '2026-11-30');
+  assert.equal(weekOf('2026-11-30'), '2026-11-30');
+  assert.equal(weekOf('2026-12-06'), '2026-11-30');
+  assert.equal(weekLabel('2026-11-30'), 'Mon 30 Nov – Sun 6 Dec');
+  const rounds = [{ id: 'r1', published: true }, { id: 'r2', published: false }];
+  const a = (p, n, pu) => ({ p, n, ...(pu ? { pu: true } : {}) });
+  const games = new Map([['r1', [
+    { ...two, alloc: { '2026-12-05': [a('u1', 'Kiran'), a('u2', 'Liam')], '2026-12-12': [a('u1', 'Kiran'), a('u2', 'Liam')] } },
+    { ...one, alloc: { '2026-12-05': [a('u3', 'Mo', true)] } },
+    { ...one, id: 'g3', removed: true, alloc: { '2026-12-05': [a('u4', 'X')] } },
+  ]], ['r2', [{ ...one, id: 'g9', alloc: { '2026-12-05': [a('u5', 'Y')] } }]]]);
+  const lines = appointedUmpires({ rounds, gamesByRound: games, allocOf: (r, g, d) => g.alloc[d] });
+  assert.deepEqual(lines.map(l => [l.g.id, l.pid, l.dates.length, l.partners.join(), l.player]),
+    [['g1', 'u1', 2, 'Liam', false], ['g1', 'u2', 2, 'Kiran', false], ['g2', 'u3', 1, '', true]]);
+  assert.deepEqual(reportWeeks(lines, '2026-12-08'), ['2026-11-30'], 'the two-day game is not finished yet');
+  assert.deepEqual(reportWeeks(lines, '2026-12-13'), ['2026-12-07', '2026-11-30']);
+  assert.equal(inWeek(lines[0], '2026-12-07'), true);
+  assert.deepEqual(reportGamesFor(lines, 'u1', '2026-12-08').length, 0);
+  assert.deepEqual(reportGamesFor(lines, 'u3', '2026-12-08').map(l => l.g.id), ['g2']);
+  assert.equal(dueDate(two, form), '2026-12-14');
+  assert.equal(isOverdue(two, form, '2026-12-14'), false);
+  assert.equal(isOverdue(two, form, '2026-12-15'), true);
+});
+
+test('the detail table keeps columns for questions only older reports have, and CSV quotes what it must', () => {
+  const old = { questions: [{ id: 'pitch', label: 'Pitch Condition', type: 'rating' }] };
+  assert.equal(detailColumns(form, [old]).at(-1).label, 'Pitch Condition');
+  assert.equal(csvOf([['a', 'b,c'], ['say "hi"', 'two\nlines']]), 'a,"b,c"\r\n"say ""hi""","two\nlines"');
+});

@@ -13,7 +13,10 @@ import {
 import { newPid } from './logic.js';
 import { wantsInPageGoogle, mountGoogleButton } from './google-signin.js';
 
-const PAGE = 1000;                                              // PostgREST returns at most 1000 rows a call
+const PAGE = 1000;
+// A match report row (migration 0011) as the app reads it.
+const rowToReport = r => ({ ...(r.data || {}), gameId: r.game_id, pid: r.pid, email: r.email, roundId: r.round_id || '', date: r.game_date || '', submittedAt: r.submitted_at, updatedAt: r.updated_at });
+const reportRow = (aid, r) => { const { gameId, pid, email, roundId, date, submittedAt, updatedAt, ...data } = r; return { association_id: aid, game_id: gameId, pid: String(pid), email: String(email).toLowerCase(), round_id: roundId || null, game_date: date || null, data, submitted_at: submittedAt || new Date().toISOString(), updated_at: new Date().toISOString() }; };                                              // PostgREST returns at most 1000 rows a call
 const fail = ({ error }) => { if (error) throw Object.assign(new Error(error.message), { code: error.code }); };
 
 const LINK_MESSAGE = 'This sign-in link cannot be used. It may have been used already, be more than an hour old, or have been opened in a different browser from the one you asked for it in. Get a new link below and open it in this same browser.';
@@ -73,6 +76,9 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async saveAvailability(a) { await ok(sb.from('availability').upsert({ association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() })); },
     async saveWithdrawal(w) { await ok(sb.from('withdrawals').insert(withdrawalToRow(id, w))); },
     async queueMail(m) { await ok(sb.from('mail_queue').insert({ association_id: id, to_email: m.to, message: m.message })); },
+    // Their own match reports there, and sending one (the database checks it is theirs and they were on the game).
+    async listMyReports(email) { return (await ok(sb.from('match_reports').select('*').eq('association_id', id).eq('email', email))).map(rowToReport); },
+    async saveReport(r) { await ok(sb.from('match_reports').upsert(reportRow(id, r))); },
   });
   const flagsOf = async id => {
     const [defs, own] = await Promise.all([
@@ -327,6 +333,13 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       else await ok(sb.from('withdrawals').insert(row));
     },
     async queueMail(m) { await ok(sb.from('mail_queue').insert({ association_id: A(), to_email: m.to, message: m.message })); },
+    // ----- match reports (migration 0011): every umpire's, for the games that finished between two dates -----
+    async listReports(from, to) {
+      return (await all(() => sb.from('match_reports').select('*').eq('association_id', A()).gte('game_date', from).lte('game_date', to).order('game_date'))).map(rowToReport);
+    },
+    listMyReports: email => view(A()).listMyReports(email),
+    saveReport: r => view(A()).saveReport(r),
+    async deleteReport(gameId, pid) { await ok(sb.from('match_reports').delete().eq('association_id', A()).eq('game_id', gameId).eq('pid', String(pid))); },
     async getSettings() { const r = await one(sb.from('association_settings').select('data').eq('association_id', A())); return (r && r.data) || {}; },
     async saveSettings(s) {
       const cur = await this.getSettings();
@@ -361,7 +374,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 // empties it, so the person's own changes always show straight away; other people's changes appear within TTL.
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
 const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
-  'listGames', 'gamesByRound', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists'];
+  'listGames', 'gamesByRound', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports'];
 // A read answered from a list already in memory (one member, or one umpire's availability, from the whole list).
 const FROM_LIST = {
   getUmpireByPid: { list: 'listUmpires', args: () => [], pick: (all, [pid]) => all.find(u => String(u.pid) === String(pid)) || null },

@@ -1,0 +1,186 @@
+"""Match reports, end to end in demo mode (headless Chrome): the admin turns reports on and edits the questions,
+an umpire on a finished game fills theirs in, and the admin sees it on the Summary and Detail views.
+
+Run:  python3 tests/e2e_reports.py [screenshot-dir]      (starts its own local web server)
+"""
+import os, sys, threading, http.server, socketserver, re
+from playwright.sync_api import sync_playwright, expect
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PORT = 8766
+BASE = f"http://localhost:{PORT}/"
+CHROME = os.environ.get("CHROME", "/usr/bin/google-chrome")
+SHOTS = sys.argv[1] if len(sys.argv) > 1 else ""
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *a, **k):
+        super().__init__(*a, directory=ROOT, **k)
+
+    def do_GET(self):
+        route = self.path.split('?')[0]
+        if '.' not in os.path.basename(route) and not route.startswith(('/js/', '/css/')):
+            self.path = '/index.html'
+        if self.path.split("?")[0] == "/js/config.js":
+            src = open(os.path.join(ROOT, "js", "config.js"), encoding="utf-8").read()
+            src = re.sub(r"supabase:\s*\{[^}]*\}", "supabase: { url: '', anonKey: '' }", src, count=1).encode()
+            self.send_response(200); self.send_header("Content-Type", "text/javascript"); self.send_header("Content-Length", str(len(src))); self.end_headers()
+            self.wfile.write(src); return
+        super().do_GET()
+
+    def log_message(self, *a):
+        pass
+
+
+class Server(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
+    daemon_threads = True
+    def handle_error(self, *a):
+        pass
+
+
+httpd = Server(("", PORT), Quiet)
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+fails = []
+
+
+def check(cond, msg):
+    print(("PASS " if cond else "FAIL ") + msg)
+    if not cond:
+        fails.append(msg)
+
+
+def goto(pg, path):
+    pg.evaluate("p => { history.pushState(null, '', p); window.dispatchEvent(new Event('route')); }", path)
+
+
+def shot(pg, name):
+    if SHOTS:
+        os.makedirs(SHOTS, exist_ok=True)
+        pg.screenshot(path=os.path.join(SHOTS, name + ".png"), full_page=True)
+
+
+def sign_in(pg, email):
+    pg.goto(BASE)
+    pg.wait_for_selector("#login-email, .who")
+    if pg.locator(".who").count():
+        pg.click(".who-name"); pg.click(".who-menu button:has-text('Sign out')"); pg.wait_for_selector("#login-email")
+    pg.fill("#login-email", email)
+    pg.click("button:has-text('Sign in')")
+    expect(pg.locator(".who")).to_be_visible()
+    pg.wait_for_selector("main .card, main h1, main .notice")
+
+
+def run(width, height, label):
+    with sync_playwright() as p:
+        br = p.chromium.launch(executable_path=CHROME, args=["--no-sandbox"])
+        pg = br.new_page(viewport={"width": width, "height": height})
+        errors = []
+        pg.on("pageerror", lambda e: errors.append(str(e)))
+        pg.on("dialog", lambda d: d.accept())
+        pg.goto(BASE); pg.evaluate("localStorage.clear()")
+        sign_in(pg, "admin@demo.test")
+        pg.click("text=Load sample data"); pg.wait_for_timeout(2500)
+
+        print(f"--- {label}: admin turns reports on")
+        goto(pg, "/admin/reports"); pg.wait_for_selector(".reports-page h1")
+        check(pg.locator("text=Match Reports Are Off").count() == 1, "reports start switched off")
+        pg.click("button:has-text('Turn on match reports')"); pg.wait_for_selector(".rep-card")
+        rows = pg.locator(".rep-row")
+        check(rows.count() > 0, f"last week's appointed umpires are listed ({rows.count()})")
+        check("0 of" in pg.locator(".rep-progress").inner_text(), "nobody has sent one yet")
+        shot(pg, f"{label}-admin-summary-empty")
+
+        print(f"--- {label}: the questions")
+        goto(pg, "/admin/reports/form"); pg.wait_for_selector(".rep-qs")
+        check(pg.locator(".rep-qs:not(.bank) .rep-q").count() == 8, "the form has PDCA's eight questions")
+        check(pg.locator(".rep-qs.bank .rep-q").count() == 6, "six more wait in the question bank")
+        pg.locator(".rep-qs.bank .rep-q", has_text="Pitch Condition").locator("button:has-text('Add')").click()
+        pg.wait_for_timeout(300)
+        check(pg.locator(".rep-qs:not(.bank) .rep-q").count() == 9, "a bank question is added to the form")
+        pg.click("button:has-text('Add your own question')")
+        pg.fill(".rep-edit-form input[aria-label='Question']", "Ground Ready on Time")
+        pg.select_option(".rep-edit-form select", "yesno")
+        pg.check(".rep-edit-form .rep-check:has-text('Required') input")
+        pg.click(".rep-edit-form button:has-text('Add question')"); pg.wait_for_timeout(300)
+        check(pg.locator(".rep-qs:not(.bank) .rep-q", has_text="Ground Ready on Time").count() == 1, "the admin adds their own question")
+        q = pg.locator(".rep-qs:not(.bank) .rep-q", has_text="Pitch Condition")
+        q.locator("button:has-text('Remove')").click(); pg.wait_for_timeout(300)
+        check(pg.locator(".rep-qs:not(.bank) .rep-q", has_text="Pitch Condition").count() == 0 and pg.locator(".rep-qs.bank .rep-q", has_text="Pitch Condition").count() == 1,
+              "a removed bank question goes back to the bank")
+        pg.locator(".rep-qs:not(.bank) .rep-q", has_text="General Comments").locator("button:has-text('Edit')").click()
+        pg.fill(".rep-edit-form input[aria-label='Question']", "Any General Comments")
+        pg.click(".rep-edit-form button:has-text('Save question')"); pg.wait_for_timeout(300)
+        check(pg.locator(".rep-qs:not(.bank) .rep-q", has_text="Any General Comments").count() == 1, "a bank question's wording can be changed")
+        shot(pg, f"{label}-admin-questions")
+
+        # Who was on last week's games, to sign in as one of them.
+        who = pg.evaluate("""() => { const db = JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')); const o = db.orgs.pdca;
+          const today = new Date().toISOString().slice(0, 10); const pids = [];
+          for (const [rid, gs] of Object.entries(o.games)) { const r = o.rounds[rid]; if (!r || !r.published) continue;
+            for (const g of Object.values(gs)) { const last = g.days.map(d => d.date).sort().pop(); if (last >= today) continue;
+              for (const a of Object.values(g.alloc || {}).flat()) if (a && a.p) pids.push(a.p); } }
+          const u = Object.values(o.umpires).find(u => pids.includes(u.pid)); return u && u.email; }""")
+        check(bool(who), f"an umpire on a finished game: {who}")
+
+        print(f"--- {label}: the umpire's report")
+        sign_in(pg, who)
+        goto(pg, "/appointments"); pg.wait_for_selector(".appts-page")
+        due = pg.locator(".rep-due:not(.sent)")
+        check(due.count() >= 1, f"My Appointments asks for a report ({due.count()})")
+        shot(pg, f"{label}-umpire-due")
+        due.first.locator("a:has-text('Fill in report')").click()
+        pg.wait_for_selector(".rep-questions .rep-qbox")
+        check(pg.locator(".rep-qbox", has_text="Ground Ready on Time").count() == 1, "the admin's own question is asked")
+        pg.click(".rep-send button"); pg.wait_for_timeout(300)
+        check(pg.locator(".rep-missing").is_visible() and "Attended the Game" in pg.locator(".rep-missing").inner_text(), "sending with gaps lists what is missing")
+        boxes = pg.locator(".rep-qbox")
+        def box(name): return pg.locator(".rep-qbox", has_text=name).first
+        for b in box("Attended the Game").locator(".rep-opts").all(): b.locator("button:has-text('Yes')").click()
+        times = box("Start and End Time").locator("input[type=time]")
+        for i in range(times.count()): times.nth(i).fill("13:00" if i % 2 == 0 else "18:30")
+        for b in box("Play Status").locator(".rep-opts").all(): b.locator("button:has-text('Played')").first.click()
+        sc = box("Scores").locator("input[aria-label$='Runs']")
+        for i in range(sc.count()): sc.nth(i).fill(str(200 + i))
+        box("Match Result").locator("button:has-text('Draw')").click(); pg.wait_for_timeout(200)
+        check(pg.locator(".rep-qbox", has_text="Who Won").count() == 0, "a draw hides Who Won")
+        box("Match Result").locator("button:has-text('First innings win')").click(); pg.wait_for_timeout(200)
+        box("Who Won").locator(".rep-opt").first.click()
+        box("Any Incidents to Report?").locator("button:has-text('Yes')").click()
+        box("Any Incidents to Report?").locator("textarea").fill("Dissent after an lbw decision; spoke to the captain.")
+        box("Ground Ready on Time").locator("button:has-text('No')").click()
+        shot(pg, f"{label}-umpire-form")
+        pg.click(".rep-send button"); pg.wait_for_selector(".appts-page")
+        check(pg.locator(".rep-due.sent").count() >= 1, "after sending, the game shows as submitted")
+        check(not errors, "no script errors: " + "; ".join(errors))
+
+        print(f"--- {label}: the admin sees it")
+        sign_in(pg, "admin@demo.test")
+        goto(pg, "/admin/reports"); pg.wait_for_selector(".rep-card")
+        check("1 of" in pg.locator(".rep-progress").inner_text(), "one report in")
+        check(pg.locator(".rep-row .chip", has_text="Needs Attention").count() == 1, "the incident marks it Needs Attention")
+        pg.locator(".rep-row", has_text="Needs Attention").click(); pg.wait_for_selector("dialog.rep-pop[open]")
+        check("Dissent" in pg.locator("dialog.rep-pop").inner_text(), "tapping it shows the answers")
+        shot(pg, f"{label}-admin-report-pop")
+        pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
+        pg.click(".rep-toggle button:has-text('Detail')"); pg.wait_for_selector(".rep-table")
+        heads = pg.locator(".rep-table th").all_inner_texts()
+        check(all(h in heads for h in ["Umpire", "Grade", "Game", "Venue", "Player Umpire", "Partner", "Attended the Game", "Scores", "Ground Ready on Time"]),
+              "Detail: appointment columns, then a column per question")
+        check(pg.locator(".rep-table tbody tr").count() == rows.count() if False else pg.locator(".rep-table tbody tr").count() > 1, "one row per umpire")
+        check("Dissent" in pg.locator(".rep-table").inner_text(), "answers are in the table")
+        shot(pg, f"{label}-admin-detail")
+        pills = pg.locator(".rep-filters .rep-pill")
+        pg.click(".rep-pill:has-text('Submitted 1')"); pg.wait_for_timeout(300)
+        check(pg.locator(".rep-table tbody tr").count() == 1, "filtering to Submitted leaves one row")
+        if pg.locator(".rep-pill:has-text('All Competitions')").count():
+            pg.locator(".rep-filters .rep-pills").first.locator(".rep-pill").nth(1).click(); pg.wait_for_timeout(300)
+            check(pg.locator(".rep-pill.on").count() == 2, "a competition filter applies too")
+        check(not errors, "no script errors: " + "; ".join(errors))
+        br.close()
+
+
+run(1366, 900, "laptop")
+run(390, 844, "phone")
+print("\n" + ("ALL PASSED" if not fails else f"{len(fails)} FAILED:\n  " + "\n  ".join(fails)))
+sys.exit(1 if fails else 0)

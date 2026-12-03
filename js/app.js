@@ -10,6 +10,7 @@ import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { membershipOf } from './logic.js';
+import { viewReports, viewReportForm, viewUmpireReport } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
 
 const S = { store: null, user: null, org: null, isAdmin: false, umpire: null };
@@ -156,6 +157,9 @@ const ROUTES = [
   [/^\/profile\/edit$/, () => viewProfile(ctx)],
   [/^\/admin$/, () => viewAdminHome(ctx), true],
   [/^\/admin\/past$/, () => viewPastAllocations(ctx), true],
+  [/^\/admin\/reports$/, () => viewReports(ctx), true],
+  [/^\/admin\/reports\/form$/, () => viewReportForm(ctx), true],
+  [/^\/report\/([^/]+)\/([^/]+)\/([^/]+)$/, (o, r, g) => viewUmpireReport(ctx, o, r, g)],
   [/^\/admin\/availability$/, () => viewSeasonAvailability(ctx), true],
   [/^\/admin\/(?:members|umpires)$/, () => viewUmpires(ctx), true],   // the old /umpires link still works
   [/^\/admin\/settings(?:\/([a-z-]+))?$/, section => viewOrgSettings(ctx, section), true],
@@ -192,7 +196,7 @@ function drawHeader() {
         ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
       // Umpires: their appointments and their availability, two pages.
       !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'), link('/my', 'My Availability')),
-      S.isAdmin && h('nav', { class: 'nav' }, link('/admin', 'Allocate'), link('/admin/availability', 'Availabilities'),
+      S.isAdmin && h('nav', { class: 'nav' }, link('/admin', 'Allocate'), link('/admin/availability', 'Availabilities'), link('/admin/reports', 'Reports'),
         // Members, Settings and the association picker sit together, out of the way of the weekly work.
         h('details', { class: 'menu' }, h('summary', { class: 'nav-link' }, 'My Organisation', S.pending > 0 && h('span', { class: 'badge', 'aria-label': `${S.pending} waiting to join` }, S.pending)),
           h('div', { class: 'menu-items' }, S.org && h('div', { class: 'menu-head' }, h('strong', { class: 'menu-org' }, S.org.name)),
@@ -250,7 +254,7 @@ for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListen
 const touchedSince = t => lastTouch > t;
 
 // Every tab's first page is built quietly once the app is open, so tapping a tab shows it at once.
-const TAB_HOMES = isAdmin => isAdmin ? ['/admin', '/admin/availability', '/admin/members', '/more'] : ['/appointments', '/my', '/profile'];
+const TAB_HOMES = isAdmin => isAdmin ? ['/admin', '/admin/availability', '/admin/reports', '/admin/members', '/more'] : ['/appointments', '/my', '/profile'];
 let warming = null;
 function prewarmTabs() {
   if (warming || !isAppMode() || !S.user || !S.org || typeof S.store.dataVersion !== 'number') return warming || Promise.resolve();
@@ -285,7 +289,7 @@ async function buildPage(path) {
   }
   return null;
 }
-const PAGE_KEEP = /^\/(?:admin(?:\/(?:members|availability|past|member\/[^/]+|round\/[^/]+(?:\/(?:availability|report))?))?|my|appointments|profile|more)$/;
+const PAGE_KEEP = /^\/(?:admin(?:\/(?:members|availability|past|reports|member\/[^/]+|round\/[^/]+(?:\/(?:availability|report))?))?|my|appointments|profile|more)$/;
 const pages = new Map();
 // Something is loading: after a moment a small spinner shows in the app's top bar (and the page dims on the
 // website), and the tapped link or row stays marked, so a tap never goes unanswered.

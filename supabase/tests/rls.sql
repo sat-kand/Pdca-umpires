@@ -168,3 +168,29 @@ select denied('a member on a game cannot be deleted (their appointments stay)', 
 select as_user('o2@x.test');
 delete from memberships where association_id='pdca' and email='u1@x.test';
 reset role; select expect('an admin of another association cannot delete', exists (select 1 from memberships where association_id='pdca' and email='u1@x.test')); set role authenticated;
+
+-- Match reports (0011): an umpire writes only their own, only for a published game they were on; admins read them all.
+reset role;
+insert into games (association_id,id,round_id) values ('pdca','g-rep','r-pub');
+insert into rounds (association_id,id,published) values ('pdca','r-rdraft',false);
+insert into games (association_id,id,round_id) values ('pdca','g-rdraft','r-rdraft');
+insert into appointments (association_id,game_id,date,slot_index,pid) values ('pdca','g-rep','2026-11-28',0,'p1'),('pdca','g-rdraft','2026-11-28',0,'p2');
+set role authenticated;
+select as_user('u1@x.test');
+insert into match_reports (association_id,game_id,pid,email,game_date,data) values ('pdca','g-rep','p1','u1@x.test','2026-11-29','{"answers":{"attended":"yes"}}');
+select expect('an umpire sends a report for their game', rows_visible($$select 1 from match_reports$$) = 1);
+update match_reports set data = '{"answers":{"attended":"no"}}' where game_id = 'g-rep' and pid = 'p1';
+select expect('an umpire changes their own report', (select data #>> '{answers,attended}' from match_reports where pid='p1') = 'no');
+select denied('an umpire cannot report as someone else', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','u1@x.test')$$);
+select as_user('u2@x.test');
+select denied('an umpire cannot report on a game they were not on', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','u2@x.test')$$);
+select denied('nor on a round not yet published', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rdraft','p2','u2@x.test')$$);
+select expect('an umpire cannot read another umpire''s report', rows_visible($$select 1 from match_reports$$) = 0);
+do $$ declare n int; begin
+  update match_reports set data = '{}' where pid = 'p1'; get diagnostics n = row_count;
+  perform expect('an umpire cannot change another umpire''s report', n = 0); end $$;
+select as_user('off@x.test');
+select expect('the admin reads every report', rows_visible($$select 1 from match_reports where association_id='pdca'$$) = 1);
+select denied('an admin cannot write a report for an umpire', $$insert into match_reports (association_id,game_id,pid,email) values ('pdca','g-rep','p2','off@x.test')$$);
+select as_user('o2@x.test');
+select expect('an admin of another association reads none', rows_visible($$select 1 from match_reports$$) = 0);

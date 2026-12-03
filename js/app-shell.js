@@ -59,7 +59,7 @@ export const ICONS = {
 };
 
 // The tabs: officers get Allocate, Availability, Members and More; umpires get Availability and Profile.
-const TOP_ADMIN = { '/admin': 1, '/admin/availability': 1, '/admin/members': 1, '/admin/umpires': 1, '/more': 1 };
+const TOP_ADMIN = { '/admin': 1, '/admin/availability': 1, '/admin/reports': 1, '/admin/members': 1, '/admin/umpires': 1, '/more': 1 };
 const TOP_UMPIRE = { '/': 1, '/appointments': 1, '/my': 1, '/profile': 1 };
 export const isTopPage = (path, isAdmin) => !!(isAdmin ? TOP_ADMIN : TOP_UMPIRE)[path];
 
@@ -68,6 +68,8 @@ export function parentOf(path, isAdmin) {
   if (/^\/admin\/member\//.test(path)) return '/admin/members';
   if (/^\/admin\/round\//.test(path)) return '/admin';              // a round's board, its Availability and its Report: back to Allocate
   if (/^\/admin\/settings\/./.test(path)) return '/admin/settings';
+  if (/^\/admin\/reports\//.test(path)) return '/admin/reports';
+  if (/^\/report\//.test(path)) return '/appointments';
   if (/^\/admin\/(settings|past)$/.test(path) || (['/my', '/profile', '/appointments'].includes(path) && isAdmin)) return '/more';
   if (/^\/admin\//.test(path)) return '/admin';
   if (path === '/profile/edit') return '/profile';
@@ -78,9 +80,9 @@ export function parentOf(path, isAdmin) {
 // Each tab remembers the page it was left on; tapping the tab you are already on goes back to its home.
 const lastIn = new Map();
 const tabsFor = isAdmin => isAdmin
-  ? [['/admin', /^\/admin(\/round\/|\/past$|$)/], ['/admin/availability', /^\/admin\/availability$/], ['/admin/members', /^\/admin\/(members|umpires|member\/)/],
-    ['/more', /^\/(more|admin\/settings|admin\/past|my|profile|appointments)(\/|$)/]]
-  : [['/appointments', /^\/appointments$/], ['/my', /^\/(my)?$/], ['/profile', /^\/profile/]];
+  ? [['/admin', /^\/admin(\/round\/|\/past$|$)/], ['/admin/availability', /^\/admin\/availability$/], ['/admin/reports', /^\/admin\/reports(\/|$)/], ['/admin/members', /^\/admin\/(members|umpires|member\/)/],
+    ['/more', /^\/(more|admin\/settings|admin\/past|my|profile|appointments|report)(\/|$)/]]
+  : [['/appointments', /^\/(appointments$|report\/)/], ['/my', /^\/(my)?$/], ['/profile', /^\/profile/]];
 export function rememberTab(path, isAdmin) {
   const t = tabsFor(isAdmin).find(([, re]) => re.test(path));
   if (t) lastIn.set(t[0], path + location.search);
@@ -95,6 +97,7 @@ export function tabBar({ path, isAdmin, pending, go }) {
   const tabs = isAdmin
     ? [tab('/admin', 'Allocate', ICONS.allocate, on('/admin')),
       tab('/admin/availability', 'Availabilities', ICONS.availability, on('/admin/availability')),
+      tab('/admin/reports', 'Reports', ICONS.sheet, on('/admin/reports')),
       tab('/admin/members', 'Members', ICONS.members, on('/admin/members'), pending),
       tab('/more', 'More', ICONS.more, on('/more'))]
     : [tab('/appointments', 'Appointments', ICONS.allocate, on('/appointments')),

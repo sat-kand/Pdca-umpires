@@ -1,5 +1,6 @@
 // Screens for umpires: sign-in, profile, availability, my appointments.
 
+import { reportsDueSection } from './views-reports.js';
 import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
 import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask } from './ui.js';
@@ -865,5 +866,9 @@ async function appointmentsPage(ctx, host) {
   host.after = n => { empty.hidden = n > 0; };
   try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
   host.render();
-  return h('div', { class: 'narrow-page appts-page' }, installBanner(), h('h1', {}, 'My Appointments'), host.list, empty);
+  // Games played that want a match report from them (and the ones they sent this past week), above the games to come.
+  let reports = null;
+  try { reports = await reportsDueSection(ctx); } catch (e) { console.warn('match reports', e); }
+  if (reports) empty.hidden = true;
+  return h('div', { class: 'narrow-page appts-page' }, installBanner(), h('h1', {}, 'My Appointments'), reports, reports && host.list.children.length ? h('h2', { class: 'page-h' }, 'Coming Up') : null, host.list, empty);
 }
