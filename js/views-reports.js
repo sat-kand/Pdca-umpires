@@ -9,8 +9,10 @@ import {
   detailColumns, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
 
-const ui = { week: '', comp: '', status: 'all', mode: 'summary' };
+const ui = { week: '', comps: [], statuses: [], mode: 'summary' };
 try { Object.assign(ui, JSON.parse(sessionStorage.getItem('tu-reports-ui') || '{}')); } catch { /* fresh */ }
+if (!Array.isArray(ui.comps)) ui.comps = []; if (!Array.isArray(ui.statuses)) ui.statuses = [];
+delete ui.comp; delete ui.status;
 const keepUi = () => { try { sessionStorage.setItem('tu-reports-ui', JSON.stringify(ui)); } catch { /* private mode */ } };
 
 // A window that closes with its cross, a tap outside it or Escape (the page behind does not scroll).
@@ -85,11 +87,14 @@ export async function viewReports(ctx) {
     }).filter(x => !off || x.rep).sort((a, b) => firstDayOf(a.g).localeCompare(firstDayOf(b.g)) || gradeShort(a.g.grade).localeCompare(gradeShort(b.g.grade), undefined, { numeric: true })
       || gameTitle(a.g).localeCompare(gameTitle(b.g)) || compareMembers(a.u || { name: a.name }, b.u || { name: b.name }));
     const comps = [...new Set(week.map(x => x.comp))].sort((a, b) => COMPS.findIndex(c => c.key === a) - COMPS.findIndex(c => c.key === b));
-    if (ui.comp && !comps.includes(ui.comp)) ui.comp = '';
-    const inComp = week.filter(x => !ui.comp || x.comp === ui.comp);
-    const match = (x, s) => s === 'all' ? true : s === 'sent' ? !!x.rep : s === 'missing' ? !x.rep : x.status === 'attention';
-    const count = s => inComp.filter(x => match(x, s)).length;
-    const shown = inComp.filter(x => match(x, ui.status));
+    // Statuses do not overlap (a report needing attention is not also "Submitted"), so ticking several simply adds them together.
+    const statusList = [['sent', 'Submitted'], ['attention', 'Needs Attention'], ['due', 'Not Submitted'], ['overdue', 'Overdue']].filter(([k]) => !(off && (k === 'due' || k === 'overdue')));
+    ui.comps = ui.comps.filter(c => comps.includes(c));
+    ui.statuses = ui.statuses.filter(k => statusList.some(([s]) => s === k));
+    const inComps = x => !ui.comps.length || ui.comps.includes(x.comp);
+    const inStatuses = x => !ui.statuses.length || ui.statuses.includes(x.status);
+    const inComp = week.filter(inComps);
+    const shown = inComp.filter(inStatuses);
     keepUi();
     const redraw = () => { keepUi(); root.classList.add('busy'); return draw().catch(e => toast(e.message || String(e), 'err')).finally(() => root.classList.remove('busy')); };
 
@@ -102,21 +107,23 @@ export async function viewReports(ctx) {
     const toggle = h('label', { class: 'rep-dv' },
       h('input', { type: 'checkbox', role: 'switch', checked: detailed, onchange: e => { ui.mode = e.target.checked ? 'detail' : 'summary'; redraw(); } }),
       h('span', { class: 'rep-dv-track', 'aria-hidden': 'true' }), 'Detailed View');
-    const statusList = [['all', 'All'], ['sent', 'Submitted'], ['missing', 'Not Submitted'], ['attention', 'Needs Attention']].filter(([k]) => !(off && k === 'missing'));
-    const nActive = (ui.comp ? 1 : 0) + (ui.status !== 'all' ? 1 : 0);
-    const filterLabel = [ui.comp && compLabel(ui.comp), ui.status !== 'all' && statusList.find(([k]) => k === ui.status)?.[1]].filter(Boolean).join(' · ');
+    const nActive = ui.comps.length + ui.statuses.length;
     const openFilter = () => {
-      const pill = (on, label, n, fn) => h('button', { type: 'button', class: 'rep-pill' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { pop.close(); fn(); redraw(); } },
-        label, h('span', { class: 'rep-pill-n' }, String(n)));
-      const inC = c => week.filter(x => !c || x.comp === c);
-      const pop = popup('rep-filter', 'Filter',
+      const toggleIn = (list, k) => { const at = list.indexOf(k); if (at >= 0) list.splice(at, 1); else list.push(k); };
+      const pill = (on, label, n, fn) => h('button', { type: 'button', class: 'rep-pill' + (on ? ' on' : ''), 'aria-pressed': String(on), onclick: () => { fn(); fill(); redraw(); } },
+        on && h('span', { class: 'rep-pill-tick', 'aria-hidden': 'true' }, '✓'), label, h('span', { class: 'rep-pill-n' }, String(n)));
+      const box = h('div', {});
+      const fill = () => setChildren(box,
         comps.length > 1 && h('h3', {}, 'Competition'),
-        comps.length > 1 && h('div', { class: 'rep-pills' },
-          pill(!ui.comp, 'All Competitions', week.length, () => { ui.comp = ''; }),
-          comps.map(c => pill(ui.comp === c, compLabel(c), inC(c).length, () => { ui.comp = c; }))),
+        comps.length > 1 && h('div', { class: 'rep-pills' }, comps.map(c => pill(ui.comps.includes(c), compLabel(c), week.filter(x => x.comp === c && inStatuses(x)).length, () => toggleIn(ui.comps, c)))),
         h('h3', {}, 'Status'),
-        h('div', { class: 'rep-pills' }, statusList.map(([k, t]) => pill(ui.status === k, t, count(k), () => { ui.status = k; }))),
-        nActive > 0 && h('button', { type: 'button', class: 'btn small rep-filter-clear', onclick: () => { pop.close(); ui.comp = ''; ui.status = 'all'; redraw(); } }, 'Clear filters'));
+        h('div', { class: 'rep-pills' }, statusList.map(([k, t]) => pill(ui.statuses.includes(k), t, week.filter(x => x.status === k && inComps(x)).length, () => toggleIn(ui.statuses, k)))),
+        h('p', { class: 'muted small rep-filter-hint' }, 'Pick one or more. Nothing picked shows everyone.'),
+        h('div', { class: 'rep-filter-foot' },
+          h('button', { type: 'button', class: 'btn small', disabled: !(ui.comps.length + ui.statuses.length), onclick: () => { ui.comps = []; ui.statuses = []; fill(); redraw(); } }, 'Clear all'),
+          h('button', { type: 'button', class: 'btn small primary', onclick: () => pop.close() }, 'Done')));
+      fill();
+      const pop = popup('rep-filter', 'Filter', box);
     };
     const filterBtn = h('button', { type: 'button', class: 'btn rep-filter-btn' + (nActive ? ' on' : ''), onclick: openFilter },
       'Filter', nActive ? h('span', { class: 'rep-filter-n' }, String(nActive)) : null);
@@ -124,14 +131,14 @@ export async function viewReports(ctx) {
     const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email).map(x => x.u.email))];
     const mailBtn = missingEmails.length > 0 && h('a', { class: 'btn small', href: `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Third Umpire (My Appointments).\n\nThanks')}` }, `Email ${missingEmails.length} not submitted`);
     const cols = detailColumns(form, reports);
-    const shownWhat = h('span', { class: 'rep-shown' }, h('strong', {}, String(shown.length)), shown.length === 1 ? ' umpire' : ' umpires', filterLabel && h('span', { class: 'muted' }, ` · ${filterLabel}`));
 
     const body = !shown.length ? h('p', { class: 'muted rep-none' }, 'Nothing to show for this filter.')
       : detailed ? detailTable(shown, cols) : summaryList(ctx, shown, form, today);
     setChildren(root, head, offNote,
       tableMissing && h('p', { class: 'notice warn' }, 'The reports table is not set up in the database yet (migration 0011), so no reports can be sent or shown. Until then this shows who was appointed.'),
       h('div', { class: 'rep-bar' }, nav, filterBtn),
-      h('div', { class: 'card rep-card' + (detailed ? ' wide' : '') }, h('div', { class: 'rep-card-head' }, h('div', { class: 'rep-head-l' }, shownWhat, mailBtn), toggle), body));
+      h('div', { class: 'rep-tools' }, mailBtn || h('span', {}), toggle),
+      h('div', { class: 'card rep-card' + (detailed ? ' wide' : '') }, body));
   }
   await draw();
   return root;

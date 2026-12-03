@@ -1347,7 +1347,6 @@ dialog.rep-pop[open] { display: flex; }
 .rep-pill-n { margin-left: .4rem; font-size: .8rem; opacity: .7; font-variant-numeric: tabular-nums; }
 .rep-pop.rep-filter h3 { font-size: .85rem; color: var(--muted, #667); margin: .2rem 0 .5rem; font-weight: 600; }
 .rep-pop.rep-filter .rep-pills + h3 { margin-top: 1rem; }
-.rep-filter-clear { margin-top: 1rem; }
 .rep-dv { display: inline-flex; align-items: center; gap: .5rem; cursor: pointer; font-size: .92rem; user-select: none; min-height: 2.2rem; }
 .rep-dv input { position: absolute; opacity: 0; width: 1px; height: 1px; }
 .rep-dv-track { width: 2.3rem; height: 1.35rem; border-radius: 999px; background: #C9CFDA; position: relative; transition: background .15s; flex: none; }
@@ -1363,3 +1362,8 @@ dialog.rep-pop[open] { display: flex; }
 }
 .rep-head-l { display: flex; align-items: center; gap: .5rem .8rem; flex-wrap: wrap; }
 @media (max-width: 640px) { .rep-head-l { flex-direction: column; align-items: flex-start; } .rep-card-head { flex-wrap: nowrap; } }
+.rep-tools { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; margin: 0 0 .7rem; }
+.rep-tools .btn { background: #fff; }
+.rep-pill-tick { margin-right: .35rem; font-weight: 700; }
+.rep-filter-hint { margin: .9rem 0 0; }
+.rep-filter-foot { display: flex; justify-content: space-between; gap: .6rem; margin-top: 1rem; }
