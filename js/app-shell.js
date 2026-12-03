@@ -108,7 +108,8 @@ export function tabBar({ path, isAdmin, pending, go }) {
 
 export function backButton(path, go, isAdmin) {
   return h('button', { type: 'button', class: 'app-back', 'aria-label': 'Back', onclick: () => {
-    go(parentOf(path, isAdmin));                       // always up to the page above, never into another tab's history
+    // Back is the screen they came from. Only a page the app was opened straight onto (nothing before it) goes up to its parent.
+    if (history.state && history.state.inApp) history.back(); else go(parentOf(path, isAdmin));
   } }, ICONS.back());
 }
 

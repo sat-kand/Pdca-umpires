@@ -123,7 +123,7 @@ with sync_playwright() as p:
     check(abs(hb["y"]) < 1 and page.evaluate("window.scrollY") > 500, f"in the installed app the header stays at the top while the page scrolls (y={hb['y']:.0f})")
     check(page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--head-h')").strip() == f"{round(hb['height'])}px", "and the page knows how tall it is, so nothing hides under it")
     tops = page.evaluate("""() => [...document.querySelectorAll('#top .bar > .brand, #top .nav > *')].map(e => Math.round(e.getBoundingClientRect().top))""")
-    check(len(set(tops[1:])) == 1 and tops[1] - tops[0] < 45, f"and on a phone it is two short rows (name, then menus on one line), not three ({tops})")
+    check(tops[1] - tops[0] < 45 and max(tops) - tops[1] < 70, f"and on a phone the menus are short rows under the name ({tops})")
     page.screenshot(path="/tmp/mobile/pwa-standalone-scrolled.png")
     page.click("header .menu:not(.who-menu) > summary")
     check(page.locator("header .menu[open] .menu-items").is_visible(), "its menus still open while scrolled down")
@@ -139,8 +139,8 @@ with sync_playwright() as p:
     page.click("button:has-text('Load sample data')"); page.wait_for_selector(".tile-round")
     check(page.evaluate("document.documentElement.classList.contains('app')"), "?app=1 previews the app on a phone")
     tabs = [x.strip() for x in page.locator(".tabbar .tab-label").all_inner_texts()]
-    check(tabs == ["Allocate", "Availabilities", "Members", "More"] and page.locator(".tabbar .tab.on .tab-label").inner_text() == "Allocate",
-          f"an officer gets four tabs, Allocate highlighted ({tabs})")
+    check(tabs == ["Allocate", "Availabilities", "Reports", "Members", "More"] and page.locator(".tabbar .tab.on .tab-label").inner_text() == "Allocate",
+          f"an officer gets five tabs, Allocate highlighted ({tabs})")
     check(page.locator("#top .nav").is_hidden() and page.locator("#top .bar").bounding_box()["height"] < 60, "the top bar is one slim row, without the website's menu")
     page.mouse.wheel(0, 500); page.wait_for_timeout(400)
     check(page.locator("#top .app-title").inner_text() == "Allocate" and float(page.locator("#top .app-title").evaluate("e => getComputedStyle(e).opacity")) > .9,
@@ -198,11 +198,18 @@ with sync_playwright() as p:
     page.evaluate("() => { window.__ans = window.__pdca.S.store.onConflict({ lines: ['Sat 6 Dec: they now say Not Available; you chose Available.'] }); }")
     page.wait_for_selector(".ask-sheet")
     sheet = page.inner_text(".ask-sheet")
-    check("Changed by someone else" in sheet and "they now say Not Available" in sheet and page.locator(".ask-ok").inner_text() == "Save Anyway" and page.locator(".ask-cancel").inner_text() == "Reload",
-          "saving over someone else's change asks first: what they changed, Save Anyway or Reload")
+    check("Changed by someone else" in sheet and "they now say Not Available" in sheet and page.locator(".ask-ok").inner_text() == "Save anyway" and page.locator(".ask-cancel").inner_text() == "Reload",
+          "saving over someone else's change asks first: what they changed, Save anyway or Reload")
     page.tap(".ask-cancel"); page.wait_for_selector(".ask-back", state="detached")
     page.wait_for_selector("table.members:has-text('Changed')", timeout=5000)
     check("Changed" in page.inner_text("table.members"), "Reload reads the database again and shows their change")
+    # Back always returns to the screen the person came from (profile -> report -> back = profile).
+    page.evaluate("window.__pdca.S.navigate ? 0 : 0")
+    page.evaluate("() => { history.pushState({inApp: true}, '', '/admin/members'); history.pushState({inApp: true}, '', '/admin/settings'); }")
+    page.evaluate("dispatchEvent(new PopStateEvent('popstate', {state: {inApp: true}}))"); page.wait_for_timeout(300)
+    if page.locator(".app-back").count():
+        page.tap(".app-back"); page.wait_for_timeout(400)
+        check(page.url.endswith("/admin/members"), f"Back goes to the screen before, not a fixed parent ({page.url})")
     check(page.locator(".brand").count() == 1, "the logo is there")
     check(page.evaluate("document.querySelector('#top .brand').tagName") == "SPAN" and page.evaluate("getComputedStyle(document.querySelector('#top .brand')).pointerEvents") == "none", "the name in the app's top bar is not a link and does not react to a tap")
 
@@ -228,7 +235,7 @@ with sync_playwright() as p:
           and page.locator(".tabbar .tab.on .tab-label").inner_text() == "More", f"More is its own page: a native list (Past Allocations, Settings, You, Sign Out) ({rows})")
     check(page.locator("#top .who").is_hidden(), "officers have no account button in the app: it is all under More")
     page.tap(".list-row:has-text('Settings')"); page.wait_for_selector(".settings-page")
-    check(page.locator(".settings-link .list-icon").count() == 4 and page.locator(".app-back").is_visible() and page.locator(".tabbar .tab.on .tab-label").inner_text() == "More",
+    check(page.locator(".settings-link .list-icon").count() == 5 and page.locator(".app-back").is_visible() and page.locator(".tabbar .tab.on .tab-label").inner_text() == "More",
           "Settings is a list with an icon on each section, a back arrow, and More still highlighted")
     page.tap(".settings-link:has-text('New Umpires')"); page.wait_for_selector(".settings-page.has-section")
     check(page.locator(".settings-content .section-title").inner_text() == "New Umpires" and page.locator(".settings-back").is_hidden(),

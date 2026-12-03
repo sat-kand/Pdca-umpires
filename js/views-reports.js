@@ -437,8 +437,7 @@ export function reportBadge(states, roundId, g) {
 export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   const { store, S } = ctx;
   const x = (await readers(ctx)).find(r => r.id === orgId);
-  const back = h('a', { href: '/appointments', class: 'small' }, '‹ My Appointments');
-  const nope = msg => h('div', { class: 'narrow-page' }, back, h('section', { class: 'card' }, h('h2', {}, 'Match Report'), h('p', { class: 'muted' }, msg)));
+  const nope = msg => h('div', { class: 'narrow-page' }, h('section', { class: 'card' }, h('h2', {}, 'Match Report'), h('p', { class: 'muted' }, msg)));
   if (!x) return nope('You are not a member of that association.');
   const form = reportForm(x.org);
   if (!form.enabled) return nope('This association is not asking for match reports.');
@@ -452,7 +451,7 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   let reopens = [];
   try { reopens = x.sv.listMyReopens ? await x.sv.listMyReopens() : []; } catch { /* table not there yet */ }
   const ru = reopenUntil(reopens, g.id, x.pid);
-  return renderReport(ctx, { x, orgId, form, round, g, line, had, today, back, ru, closed: isClosed(g, form, today, ru) });
+  return renderReport(ctx, { x, orgId, form, round, g, line, had, today, ru, closed: isClosed(g, form, today, ru) });
 }
 
 // The admin's preview of the form, as an umpire sees it for a one-day or a two-day game. Nothing is saved.
@@ -462,11 +461,10 @@ export async function viewReportPreview(ctx, days) {
   const d = n => addDays(nowIn(orgZone(ctx.store.org)).date, -n);
   const g = { id: 'preview', grade: 'Senior B1', home: { name: 'Hillcrest' }, away: { name: 'Stonegate' }, ground: 'Sample Oval', matchType: two ? 'Two Day' : 'One Day',
     days: two ? [{ day: 1, date: d(8) }, { day: 2, date: d(7) }] : [{ day: 1, date: d(7) }] };
-  const back = h('a', { href: '/admin/settings/match-reports', class: 'small' }, '‹ Match Reports Settings');
-  return renderReport(ctx, { x: { id: ctx.store.org.id, org: ctx.store.org, pid: 'preview' }, orgId: 'preview', form, round: { id: 'preview' }, g, line: { partners: ['Sam Rivers'], player: false }, had: null, today: nowIn(orgZone(ctx.store.org)).date, back, preview: two ? 'two' : 'one' });
+  return renderReport(ctx, { x: { id: ctx.store.org.id, org: ctx.store.org, pid: 'preview' }, orgId: 'preview', form, round: { id: 'preview' }, g, line: { partners: ['Sam Rivers'], player: false }, had: null, today: nowIn(orgZone(ctx.store.org)).date, preview: two ? 'two' : 'one' });
 }
 
-function renderReport(ctx, { x, orgId, form, round, g, line, had, today, back, preview, ru = '', closed = false }) {
+function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview, ru = '', closed = false }) {
   const { store, S } = ctx;
   const gameId = g.id;
   const qs = form.questions;                          // a sent report can always be edited, against today's questions
@@ -489,9 +487,8 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, back, p
   // After the due date the report is closed: what they sent (if they did) can be read, not changed, unless an admin opens it again.
   if (closed && !preview) {
     const aq = had && had.questions && had.questions.length ? had.questions : qs;
-    return h('div', { class: 'narrow-page rep-fill' }, back, head, h('section', { class: 'card' },
+    return h('div', { class: 'narrow-page rep-fill' }, head, h('section', { class: 'card' },
       h('h2', {}, had ? 'Your Report' : 'Report Closed'),
-      !had && h('p', { class: 'muted' }, 'Ask your admin to open it for you.'),
       had && h('dl', { class: 'rep-answers' }, aq.filter(q => !isHidden(q, had.answers, aq, g)).map(q => {
         const ls = answerLines(q, had.answers, g);
         return [h('dt', {}, q.label), h('dd', {}, ls.length ? ls.map(t => h('div', {}, t)) : h('span', { class: 'muted' }, '—'))];
@@ -589,7 +586,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, back, p
     toast(had ? 'Report updated' : 'Report sent. Thank you!', 'ok');
     ctx.go('/appointments');
   });
-  return h('div', { class: 'narrow-page rep-fill' }, back, head, list, err,
+  return h('div', { class: 'narrow-page rep-fill' }, head, list, err,
     h('div', { class: 'savebar rep-send' }, send, clear, h('p', { class: 'muted small' }, preview ? 'Preview: nothing is saved or sent.' : 'Your answers are kept on this device until you send them.')));
 }
 
