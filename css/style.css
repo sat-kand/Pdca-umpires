@@ -1325,3 +1325,5 @@ dialog.rep-pop[open] { display: flex; }
 }
 .rep-innings + .rep-innings { margin-top: .8rem; }
 .rep-innings .rep-part-label { margin-bottom: .3rem; }
+.rep-preview-btns { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .8rem; padding-top: .8rem; border-top: 1px solid var(--line, #e5e7eb); }
+.rep-preview-btns > span { flex: 1 1 100%; }

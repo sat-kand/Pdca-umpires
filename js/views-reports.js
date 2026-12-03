@@ -215,7 +215,9 @@ export async function viewReportForm(ctx) {
       h('div', { class: 'page-head' }, h('div', {}, h('a', { href: '/admin/reports', class: 'small' }, '‹ Match Reports'), h('h1', {}, 'Report Questions'))),
       h('section', { class: 'card rep-settings' },
         h('label', { class: 'rep-switch' }, enabled, h('span', {}, h('strong', {}, 'Ask Umpires for Match Reports'), h('span', { class: 'muted small' }, 'Every umpire on a published game, once it is over'))),
-        h('label', { class: 'rep-due-set' }, h('span', {}, 'Due'), due)),
+        h('label', { class: 'rep-due-set' }, h('span', {}, 'Due'), due),
+        h('div', { class: 'rep-preview-btns' }, h('span', { class: 'small muted' }, 'Preview as an umpire'),
+          h('a', { class: 'btn small', href: '/admin/reports/form/preview/1' }, 'One-day game'), h('a', { class: 'btn small', href: '/admin/reports/form/preview/2' }, 'Two-day game'))),
       h('section', { class: 'card' },
         h('div', { class: 'row-between' }, h('h2', {}, `Questions on the Form · ${qs.length}`),
           h('button', { class: 'btn primary', type: 'button', onclick: () => editQuestion(null) }, 'Add your own question')),
@@ -375,17 +377,35 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   const today = todayLocal();
   if (lastDayOf(g) > today) return nope(`You can fill in this report once the game has been played (${fmtDay(lastDayOf(g))}).`);
   const had = (await x.sv.listMyReports(S.user.email)).find(r => r.gameId === g.id) || null;
+  return renderReport(ctx, { x, orgId, form, round, g, line, had, today, back });
+}
+
+// The admin's preview of the form, as an umpire sees it for a one-day or a two-day game. Nothing is saved.
+export async function viewReportPreview(ctx, days) {
+  const form = reportForm(ctx.store.org);
+  const two = String(days) === '2';
+  const d = n => addDays(todayLocal(), -n);
+  const g = { id: 'preview', grade: 'Senior B1', home: { name: 'Hillcrest' }, away: { name: 'Stonegate' }, ground: 'Sample Oval', matchType: two ? 'Two Day' : 'One Day',
+    days: two ? [{ day: 1, date: d(8) }, { day: 2, date: d(7) }] : [{ day: 1, date: d(7) }] };
+  const back = h('a', { href: '/admin/reports/form', class: 'small' }, '‹ Report Questions');
+  return renderReport(ctx, { x: { id: ctx.store.org.id, org: ctx.store.org, pid: 'preview' }, orgId: 'preview', form, round: { id: 'preview' }, g, line: { partners: ['Sam Rivers'], player: false }, had: null, today: todayLocal(), back, preview: two ? 'two' : 'one' });
+}
+
+function renderReport(ctx, { x, orgId, form, round, g, line, had, today, back, preview }) {
+  const { store, S } = ctx;
+  const gameId = g.id;
   const qs = form.questions;                          // a sent report can always be edited, against today's questions
   const DRAFT = `tu-report-draft:${orgId}:${gameId}:${x.pid}`;
   let answers = structuredClone((had && had.answers) || {});
-  try { const d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); if (d) answers = { ...answers, ...d }; } catch { /* none */ }
-  const keep = () => { try { localStorage.setItem(DRAFT, JSON.stringify(answers)); } catch { /* full or private */ } };
+  if (!preview) try { const d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); if (d) answers = { ...answers, ...d }; } catch { /* none */ }
+  const keep = () => { if (preview) return; try { localStorage.setItem(DRAFT, JSON.stringify(answers)); } catch { /* full or private */ } };
 
   const head = h('section', { class: 'card rep-game' },
     h('div', { class: 'muted small' }, `${dates(g)} · ${gradeShort(g.grade)}${x.id !== (store.org && store.org.id) ? ' · ' + x.org.name : ''}`),
     h('h1', {}, gameTitle(g)),
     h('div', { class: 'muted small' }, venue(g), line.partners.length ? ` · With ${line.partners.join(', ')}` : '', line.player ? ' · Player umpire game' : ''),
-    h('div', { class: 'small rep-game-due' }, had ? h('span', { class: 'chip ok' }, `✓ Sent ${fmtWhen(had.updatedAt || had.submittedAt)}`) : null,
+    preview && h('div', { class: 'small rep-game-due' }, h('span', { class: 'chip new' }, 'Preview'), h('span', { class: 'muted' }, ' This is how umpires see the form for a ' + (preview === 'two' ? 'two-day' : 'one-day') + ' game. Nothing is saved.')),
+    !preview && h('div', { class: 'small rep-game-due' }, had ? h('span', { class: 'chip ok' }, `✓ Sent ${fmtWhen(had.updatedAt || had.submittedAt)}`) : null,
       had ? h('span', { class: 'muted' }, ' You can edit it and save again at any time.')
         : isOverdue(g, form, today) ? h('span', { class: 'chip no' }, `Overdue: it was due ${fmtDay(dueDate(g, form))}. Please send it now.`)
         : dueDate(g, form) ? h('span', { class: 'muted' }, ` Due ${fmtDay(dueDate(g, form))}.`) : null));
@@ -467,8 +487,9 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
     answers = {}; keep(); try { localStorage.removeItem(DRAFT); } catch { /* fine */ }
     err.hidden = true; drawQs(); window.scrollTo({ top: 0, behavior: 'smooth' });
   };
-  const send = h('button', { class: 'btn primary wide', type: 'button' }, had ? 'Save changes' : 'Submit report');
-  send.onclick = busy(send, async () => {
+  const send = h('button', { class: 'btn primary wide', type: 'button' }, preview ? 'Submit report (preview only)' : had ? 'Save changes' : 'Submit report');
+  if (preview) { send.onclick = () => { showMissing(true); toast('Preview only. Nothing was sent.'); }; }
+  else send.onclick = busy(send, async () => {
     if (showMissing(true)) return;
     const clean = Object.fromEntries(Object.entries(answers).filter(([k, v]) => v !== undefined && v !== '' && (qs.some(q => q.id === k || q.id + '__detail' === k))));
     await x.sv.saveReport({

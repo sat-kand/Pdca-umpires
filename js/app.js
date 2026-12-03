@@ -10,7 +10,7 @@ import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { membershipOf } from './logic.js';
-import { viewReports, viewReportForm, viewUmpireReport } from './views-reports.js';
+import { viewReports, viewReportForm, viewReportPreview, viewUmpireReport } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
 
 const S = { store: null, user: null, org: null, isAdmin: false, umpire: null };
@@ -159,6 +159,7 @@ const ROUTES = [
   [/^\/admin\/past$/, () => viewPastAllocations(ctx), true],
   [/^\/admin\/reports$/, () => viewReports(ctx), true],
   [/^\/admin\/reports\/form$/, () => viewReportForm(ctx), true],
+  [/^\/admin\/reports\/form\/preview\/([12])$/, d => viewReportPreview(ctx, d), true],
   [/^\/report\/([^/]+)\/([^/]+)\/([^/]+)$/, (o, r, g) => viewUmpireReport(ctx, o, r, g)],
   [/^\/admin\/availability$/, () => viewSeasonAvailability(ctx), true],
   [/^\/admin\/(?:members|umpires)$/, () => viewUmpires(ctx), true],   // the old /umpires link still works
