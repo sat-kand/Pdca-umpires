@@ -258,7 +258,7 @@ def run(width, height, label):
         check("Dissent" in pg.locator(".rep-table").inner_text(), "answers are in the table")
         shot(pg, f"{label}-admin-detail")
         pills = pg.locator(".rep-filters .rep-pill")
-        pg.click(".rep-pill:has-text('Submitted 1')"); pg.wait_for_timeout(300)
+        pg.click(".rep-pill:text-is('Submitted')"); pg.wait_for_timeout(300)
         check(pg.locator(".rep-table tbody tr").count() == 1, "filtering to Submitted leaves one row")
         if pg.locator(".rep-pill:has-text('All Competitions')").count():
             pg.locator(".rep-filters .rep-pills").first.locator(".rep-pill").nth(1).click(); pg.wait_for_timeout(300)

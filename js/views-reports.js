@@ -107,14 +107,15 @@ export async function viewReports(ctx) {
       pill(!ui.comp, 'All Competitions', () => { ui.comp = ''; redraw(); }),
       comps.map(c => pill(ui.comp === c, compLabel(c), () => { ui.comp = c; redraw(); })));
     const statusPills = h('div', { class: 'rep-pills' },
-      [['all', 'All'], ['sent', 'Submitted'], ['missing', 'Not Submitted'], ['attention', 'Needs Attention']].filter(([k]) => !(off && k === 'missing')).map(([k, t]) => pill(ui.status === k, `${t} ${count(k)}`, () => { ui.status = k; redraw(); })));
+      [['all', 'All'], ['sent', 'Submitted'], ['missing', 'Not Submitted'], ['attention', 'Needs Attention']].filter(([k]) => !(off && k === 'missing')).map(([k, t]) => pill(ui.status === k, t, () => { ui.status = k; redraw(); })));
 
     const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email).map(x => x.u.email))];
-    const mailBtn = missingEmails.length > 0 && h('a', { class: 'btn', href: `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Third Umpire (My Appointments).\n\nThanks')}` }, `Email ${missingEmails.length} not submitted`);
+    const mailBtn = missingEmails.length > 0 && h('a', { class: 'btn small', href: `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Third Umpire (My Appointments).\n\nThanks')}` }, `Email ${missingEmails.length} not submitted`);
     const cols = detailColumns(form, reports);
-    const csvBtn = h('button', { class: 'btn', type: 'button', onclick: () => downloadCsv(shown, cols, ui.week) }, 'Download CSV');
-    const progress = h('div', { class: 'rep-progress' }, h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${nAll ? Math.round(100 * nSent / nAll) : 0}%` })),
-      off ? h('span', {}, h('strong', {}, String(nSent)), ' Reports Submitted') : h('span', {}, h('strong', {}, `${nSent} of ${nAll}`), ' Reports Submitted', h('span', { class: 'muted' }, ` \u00b7 ${new Set(inComp.map(x => x.g.id)).size} Games \u00b7 ${form.dueDays == null ? 'no due date' : `due ${dueText(form).toLowerCase()}`}`)));
+    const csvBtn = h('button', { class: 'btn small', type: 'button', onclick: () => downloadCsv(shown, cols, ui.week) }, 'Download CSV');
+    const progress = h('div', { class: 'rep-progress' },
+      off ? h('span', {}, h('strong', {}, String(nSent)), ' submitted')
+        : [h('span', {}, h('strong', {}, `${nSent} of ${nAll}`), ' submitted'), h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${nAll ? Math.round(100 * nSent / nAll) : 0}%` }))]);
 
     const body = !shown.length ? h('p', { class: 'muted rep-none' }, 'Nothing to show for this filter.')
       : ui.mode === 'detail' ? detailTable(shown, cols) : summaryList(ctx, shown, form, today);
@@ -490,8 +491,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, back, p
     const aq = had && had.questions && had.questions.length ? had.questions : qs;
     return h('div', { class: 'narrow-page rep-fill' }, back, head, h('section', { class: 'card' },
       h('h2', {}, had ? 'Your Report' : 'Report Closed'),
-      h('p', { class: 'muted' }, had ? 'The due date has passed, so it can no longer be changed. If something needs correcting, ask your admin to open it again for a day.'
-        : 'The due date has passed, so this report can no longer be sent. Ask your admin to open it for you.'),
+      !had && h('p', { class: 'muted' }, 'Ask your admin to open it for you.'),
       had && h('dl', { class: 'rep-answers' }, aq.filter(q => !isHidden(q, had.answers, aq, g)).map(q => {
         const ls = answerLines(q, had.answers, g);
         return [h('dt', {}, q.label), h('dd', {}, ls.length ? ls.map(t => h('div', {}, t)) : h('span', { class: 'muted' }, '—'))];
