@@ -9,15 +9,17 @@ import {
   detailColumns, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
 
-const ui = { week: '', comps: [], statuses: [], mode: 'summary' };
+const ui = { week: '', comps: [], rounds: [], statuses: [], mode: 'summary' };
 try { Object.assign(ui, JSON.parse(sessionStorage.getItem('tu-reports-ui') || '{}')); } catch { /* fresh */ }
-if (!Array.isArray(ui.comps)) ui.comps = []; if (!Array.isArray(ui.statuses)) ui.statuses = [];
+if (!Array.isArray(ui.comps)) ui.comps = []; if (!Array.isArray(ui.statuses)) ui.statuses = []; if (!Array.isArray(ui.rounds)) ui.rounds = [];
 delete ui.comp; delete ui.status;
 const keepUi = () => { try { sessionStorage.setItem('tu-reports-ui', JSON.stringify(ui)); } catch { /* private mode */ } };
 
 // A window that closes with its cross, a tap outside it or Escape (the page behind does not scroll).
 const dates = g => (g.days || []).map(d => fmtDay(d.date)).join(' + ');
 const venue = g => g.ground || 'Ground TBC';
+// The round's name as the fixtures give it ("Round 5", "Semi Finals"); the round's own title when a game has none.
+const roundOf = (g, r) => (g && g.roundName) || (r && r.title) || '';
 const statusOf = (rep, g, form, today, reopen = '') => !rep ? (isClosed(g, form, today, reopen) ? 'overdue' : 'due') : needsAttention(rep) ? 'attention' : 'sent';
 const STATUS = {
   sent: ['ok', '✓ Submitted'], attention: ['warn', '⚑ Needs Attention'], due: ['muted-chip', 'Not Submitted'], overdue: ['no', 'Overdue'],
@@ -72,7 +74,7 @@ export async function viewReports(ctx) {
       const rep = repOf.get(reportKey(l.g.id, l.pid)) || null;
       const comp = compKeyOf(l.g);
       const reopen = reopenUntil(reopens, l.g.id, l.pid);
-      return { ...l, u, rep, comp, reopen, name: (u && (u.name || fullName(u.firstName, u.lastName))) || l.name || 'Unknown umpire', status: statusOf(rep, l.g, form, today, reopen),
+      return { ...l, u, rep, comp, reopen, rnd: roundOf(l.g, l.r), name: (u && (u.name || fullName(u.firstName, u.lastName))) || l.name || 'Unknown umpire', status: statusOf(rep, l.g, form, today, reopen),
         kind: l.player ? 'Player umpire' : u && membershipOf(u) === 'member' ? 'Member' : 'Non-member' };
     }).filter(x => !off || x.rep).sort((a, b) => firstDayOf(a.g).localeCompare(firstDayOf(b.g)) || gradeShort(a.g.grade).localeCompare(gradeShort(b.g.grade), undefined, { numeric: true })
       || gameTitle(a.g).localeCompare(gameTitle(b.g)) || compareMembers(a.u || { name: a.name }, b.u || { name: b.name }));
@@ -81,7 +83,9 @@ export async function viewReports(ctx) {
     const statusList = [['sent', 'Submitted'], ['attention', 'Needs Attention'], ['due', 'Not Submitted'], ['overdue', 'Overdue']].filter(([k]) => !(off && (k === 'due' || k === 'overdue')));
     ui.comps = ui.comps.filter(c => comps.includes(c));
     ui.statuses = ui.statuses.filter(k => statusList.some(([s]) => s === k));
-    const inComps = x => !ui.comps.length || ui.comps.includes(x.comp);
+    const rnds = [...new Set(week.map(x => x.rnd).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    ui.rounds = ui.rounds.filter(r => rnds.includes(r));
+    const inComps = x => (!ui.comps.length || ui.comps.includes(x.comp)) && (!ui.rounds.length || ui.rounds.includes(x.rnd));
     const inStatuses = x => !ui.statuses.length || ui.statuses.includes(x.status);
     const inComp = week.filter(inComps);
     const shown = inComp.filter(inStatuses);
@@ -97,13 +101,14 @@ export async function viewReports(ctx) {
     const toggle = h('label', { class: 'rep-dv' },
       h('input', { type: 'checkbox', role: 'switch', checked: detailed, onchange: e => { ui.mode = e.target.checked ? 'detail' : 'summary'; redraw(); } }),
       h('span', { class: 'rep-dv-track', 'aria-hidden': 'true' }), 'Detailed View');
-    const nActive = ui.comps.length + ui.statuses.length;
+    const nActive = ui.comps.length + ui.rounds.length + ui.statuses.length;
     const toggleIn = (list, k) => { const at = list.indexOf(k); if (at >= 0) list.splice(at, 1); else list.push(k); };
     const openFilter = () => filterPopup({
       groups: () => [
-        comps.length > 1 && { title: 'Competition', items: comps.map(c => ({ label: compLabel(c), n: week.filter(x => x.comp === c && inStatuses(x)).length, on: ui.comps.includes(c), toggle: () => toggleIn(ui.comps, c) })) },
+        comps.length > 1 && { title: 'Competition', items: comps.map(c => ({ label: compLabel(c), n: week.filter(x => x.comp === c && inStatuses(x) && (!ui.rounds.length || ui.rounds.includes(x.rnd))).length, on: ui.comps.includes(c), toggle: () => toggleIn(ui.comps, c) })) },
+        rnds.length > 1 && { title: 'Round', items: rnds.map(r => ({ label: r, n: week.filter(x => x.rnd === r && inStatuses(x) && (!ui.comps.length || ui.comps.includes(x.comp))).length, on: ui.rounds.includes(r), toggle: () => toggleIn(ui.rounds, r) })) },
         { title: 'Status', items: statusList.map(([k, t]) => ({ label: t, n: week.filter(x => x.status === k && inComps(x)).length, on: ui.statuses.includes(k), toggle: () => toggleIn(ui.statuses, k) })) }],
-      onChange: redraw, onClear: () => { ui.comps = []; ui.statuses = []; } });
+      onChange: redraw, onClear: () => { ui.comps = []; ui.rounds = []; ui.statuses = []; } });
     const filterBtn = filterButton(nActive, openFilter);
 
     const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email).map(x => x.u.email))];
@@ -126,14 +131,14 @@ function summaryList(ctx, rows, form, today) {
   return h('ul', { class: 'plain rep-list' }, rows.map(x => h('li', {},
     h('button', { type: 'button', class: 'rep-row', onclick: () => showReport(ctx, x, form, today) },
       h('span', { class: 'rep-who' }, h('strong', {}, x.name), h('span', { class: 'muted small' }, `${gradeShort(x.g.grade)} · ${gameTitle(x.g)}`),
-        h('span', { class: 'muted small' }, `${dates(x.g)} · ${venue(x.g)}${x.player ? ' · Player umpire' : ''}`)),
-      h('span', { class: 'rep-state' }, chip(x.status), h('span', { class: 'muted small' }, x.reopen ? `Edit open until ${fmtWhen(x.reopen)}` : x.rep ? fmtWhen(x.rep.updatedAt || x.rep.submittedAt) : dueDate(x.g, form) ? `Due ${fmtDay(dueDate(x.g, form))}` : 'No due date'))))));
+        h('span', { class: 'muted small' }, [compLabel(x.comp), x.rnd, x.player && 'Player umpire'].filter(Boolean).join(' · '))),
+      h('span', { class: 'rep-state' }, chip(x.status), (t => t && h('span', { class: 'muted small' }, t))(x.reopen ? `Edit open until ${fmtWhen(x.reopen)}` : x.rep ? '' : dueDate(x.g, form) ? `Due ${fmtDay(dueDate(x.g, form))}` : 'No due date'))))));
 }
 
 function showReport(ctx, x, form, today) {
   const qs = x.rep ? (x.rep.questions && x.rep.questions.length ? x.rep.questions : form.questions) : [];
   const facts = h('dl', { class: 'rep-facts' },
-    [['Game', `${gradeShort(x.g.grade)} · ${gameTitle(x.g)}`], ['Date', dates(x.g)], ['Venue', venue(x.g)], ['Umpire', `${x.name} · ${x.kind}`],
+    [['Game', `${gradeShort(x.g.grade)} · ${gameTitle(x.g)}`], ['Competition', compLabel(x.comp)], ...(x.rnd ? [['Round', x.rnd]] : []), ['Date', dates(x.g)], ['Venue', venue(x.g)], ['Umpire', `${x.name} · ${x.kind}`],
       ['Partner', x.partners.join(', ') || '—']].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
   const answers = x.rep
     ? h('dl', { class: 'rep-answers' }, qs.filter(q => !isHidden(q, x.rep.answers, qs, x.g)).map(q => {
@@ -165,16 +170,14 @@ function showReport(ctx, x, form, today) {
     })()));
 }
 
-const APPT_COLS = ['Umpire', 'Report', 'Competition', 'Grade', 'Game', 'Date', 'Venue', 'Player Umpire', 'Partner'];
-const apptCells = x => [x.name, x.rep ? `${STATUS[x.status][1].replace(/^\W+\s/, '')} ${fmtWhen(x.rep.updatedAt || x.rep.submittedAt)}` : STATUS[x.status][1],
-  compLabel(x.comp), x.g.grade || '', gameTitle(x.g), dates(x.g), venue(x.g), x.player ? 'Yes' : 'No', x.partners.join(', ') || '—'];
+const APPT_COLS = ['Umpire', 'Report', 'Competition', 'Round', 'Grade', 'Game', 'Date', 'Venue', 'Player Umpire', 'Partner'];
 function detailTable(rows, cols) {
   return h('div', { class: 'rep-scroll' }, h('table', { class: 'rep-table' },
     h('thead', {}, h('tr', {}, APPT_COLS.map((c, i) => h('th', { class: i === 0 ? 'stick' : '' }, c)), cols.map(q => h('th', { class: 'ans' }, q.label)))),
     h('tbody', {}, rows.map(x => h('tr', { class: x.rep ? '' : 'not-sent' },
       h('td', { class: 'stick' }, h('strong', {}, x.name), h('div', { class: 'muted small' }, x.kind)),
       h('td', {}, chip(x.status), x.rep && h('div', { class: 'muted small' }, fmtWhen(x.rep.updatedAt || x.rep.submittedAt))),
-      h('td', {}, compLabel(x.comp)), h('td', { class: 'nowrap' }, gradeShort(x.g.grade)), h('td', { class: 'wide' }, gameTitle(x.g)), h('td', { class: 'nowrap' }, (x.g.days || []).map(d => h('div', {}, fmtDay(d.date)))),
+      h('td', {}, compLabel(x.comp)), h('td', { class: 'nowrap' }, x.rnd || '\u2014'), h('td', { class: 'nowrap' }, gradeShort(x.g.grade)), h('td', { class: 'wide' }, gameTitle(x.g)), h('td', { class: 'nowrap' }, (x.g.days || []).map(d => h('div', {}, fmtDay(d.date)))),
       h('td', {}, venue(x.g)), h('td', {}, x.player ? 'Yes' : 'No'), h('td', { class: 'nowrap' }, x.partners.join(', ') || '—'),
       cols.map(q => {
         if (!x.rep) return h('td', { class: 'ans muted' }, '—');
@@ -564,7 +567,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
     try { await x.sv.saveReport({
       gameId: g.id, roundId: round.id, pid: x.pid, email: S.user.email, name: (S.umpire && S.umpire.name) || '',
       date: lastDayOf(g), answers: clean, questions: qs.map(cleanQuestion),
-      game: { grade: g.grade, home: g.home && g.home.name, away: g.away && g.away.name, ground: g.ground || '', days: (g.days || []).map(d => d.date) },
+      game: { round: roundOf(g, round), comp: compKeyOf(g), grade: g.grade, home: g.home && g.home.name, away: g.away && g.away.name, ground: g.ground || '', days: (g.days || []).map(d => d.date) },
       submittedAt: had ? had.submittedAt : new Date().toISOString(),
     }); } catch (e) { throw /row-level security|violates/i.test(String(e.message)) ? new Error('This report has closed. Ask your admin to open it again.') : e; }
     try { localStorage.removeItem(DRAFT); } catch { /* fine */ }

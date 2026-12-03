@@ -1411,3 +1411,4 @@ dialog.avail-import-pop { width: min(46rem, calc(100vw - 2rem)); }
   .rep-filter .rep-pills.only-phone { display: flex; }
 }
 .avail-import-pop .import-step { border-top: 0; margin-top: 0; padding-top: 0; }
+.rep-arrow:disabled { opacity: .3; cursor: not-allowed; background: transparent; box-shadow: none; }

@@ -256,7 +256,10 @@ def run(width, height, label):
         shot(pg, f"{label}-admin-report-pop")
         pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
         check(pg.locator(".rep-toggle").count() == 0, "no Summary/Detail tabs")
-        pg.click(".rep-dv"); pg.wait_for_selector(".rep-table"); rows_all = pg.locator(".rep-table tbody tr").count()
+        check(re.search(r"Round \d", pg.locator(".rep-row").first.inner_text()) is not None and "Senior" in pg.locator(".rep-row").first.inner_text(), "the list shows the competition and round, not the date or ground")
+        check(not re.search(r"\d{1,2}:\d\d\s?(am|pm)", pg.locator(".rep-row", has_text="Needs Attention").first.inner_text(), re.I) if pg.locator(".rep-row", has_text="Needs Attention").count() else True, "no timestamp in the list")
+        check(pg.locator(".rep-arrow").first.is_disabled() or pg.locator(".rep-arrow").last.is_disabled(), "an arrow with no week beyond it is disabled")
+        pg.click(".rep-dv"); pg.wait_for_selector(".rep-table"); check("Round" in pg.locator(".rep-table thead").inner_text(), "the Detailed View has a Round column"); rows_all = pg.locator(".rep-table tbody tr").count()
         check(pg.locator(".rep-card .rep-dv, .rep-card .btn").count() == 0, "the Email button and the switch sit above the table, not inside its card")
         heads = pg.locator(".rep-table th").all_inner_texts()
         check(all(h in heads for h in ["Umpire", "Grade", "Game", "Venue", "Player Umpire", "Partner", "Attended the Game", "Scores", "Ground Ready on Time"]),
