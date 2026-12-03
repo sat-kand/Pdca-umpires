@@ -20,21 +20,16 @@ import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
 import { syncFixtures, currentRound, visibleRounds, needsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
 
-// A finished round can still be changed for this many days after its last game (an umpire replaced on
-// the morning, say). After that it is a record: Availability and Report only, no Assign board.
-const EDIT_DAYS_AFTER = 4;
 // Suspended or rejected: not offered for games and left off availability sheets.
 const barred = u => ['suspended', 'rejected'].includes(membershipOf(u));
 const homeMembers = { umpiring: [], mship: [], mtype: [], openFilter: '', panel: false, draft: null, q: '', sort: null, importOpen: false, comp: '', avail: { importOpen: true } };   // kept while the page is open
-const editableUntil = r => addDays(r.end || r.start || '', EDIT_DAYS_AFTER);
-const isLocked = (r, today = todayLocal()) => !!(r && (r.end || r.start)) && editableUntil(r) < today;
 
 
 const roundHeading = r => `${r.comp ? compLabel(r.comp) + ' · ' : ''}${r.title}`;
 
-function tabs(rid, active, locked = false) {
-  // A finished, locked round is a record: just its report.
-  const t = locked ? [['/report', 'Report']] : [['', 'Assign'], ['/availability', 'Availability'], ['/report', 'Report & email']];
+// Every round, finished or not, stays open: an admin can change its umpires and save or publish it again at any time.
+function tabs(rid, active) {
+  const t = [['', 'Assign'], ['/availability', 'Availability'], ['/report', 'Report & email']];
   return h('nav', { class: 'tabs noprint' }, t.map(([p, label]) =>
     h('a', { class: 'tab' + (active === p ? ' active' : ''), href: `/admin/round/${rid}${p}` }, label)),
   h('a', { class: 'tab right back-btn', href: '/admin' }, '← Back to Allocate'));
@@ -265,11 +260,9 @@ export async function viewPastAllocations(ctx) {
     h('section', { class: 'card past-rounds' },
       !past.length && h('p', { class: 'muted' }, 'Nothing here yet. A round moves here once its last day has passed, if it was published or had umpires allocated.'),
       h('ul', { class: 'plain' }, past.map(r => { const st = r.stats || { needed: 0, filled: 0 };
-        const open = !isLocked(r, today);       // still within the days after the game when changes are allowed
-        return h('li', {}, h('a', { class: 'past-row', href: open ? `/admin/round/${r.id}` : `/admin/round/${r.id}/report` },
+        return h('li', {}, h('a', { class: 'past-row', href: `/admin/round/${r.id}` },
           h('strong', {}, fmtRange(r.dates || [r.start, r.end])), h('span', {}, r.comp ? compLabel(r.comp) : (r.title || '')), h('span', { class: 'muted' }, r.formats || ''),
-          h('span', { class: 'chip' }, `${st.filled}/${st.needed} slots filled`), h('span', { class: 'chip ' + (r.published ? 'ok' : 'warn') }, r.published ? 'Published' : 'Not published'),
-          open && h('span', { class: 'chip pu' }, `Can change until ${fmtDay(editableUntil(r))}`))); }))));
+          h('span', { class: 'chip' }, `${st.filled}/${st.needed} slots filled`), h('span', { class: 'chip ' + (r.published ? 'ok' : 'warn') }, r.published ? 'Published' : 'Not published'))); }))));
 }
 
 // ---------------------------------------------------------------------------
@@ -284,7 +277,6 @@ export async function viewBoard(ctx, rid) {
   try { await applyPlayerUmpires(store, { today: todayLocal(), enabled: puEnabled(store) }); } catch (e) { console.error('player umpires', e); }   // games members chose themselves
   const round = await store.getRound(rid);
   if (!round) return h('p', { class: 'notice warn' }, 'Round not found.');
-  if (isLocked(round)) { navigate(`/admin/round/${rid}/report`, { replace: true }); return h('div'); }   // a finished round is a record now
   const [games, umpires, availList, rounds, settings] = await Promise.all([
     store.listGames(rid), store.listUmpires(), store.listAvailability((round.season && round.season.id) || 'manual'), store.listRounds(), store.getSettings(),
   ]);
@@ -724,7 +716,6 @@ export async function viewAvailabilityOverview(ctx, rid) {
   const { store } = ctx;
   const round = await store.getRound(rid);
   if (!round) return h('p', { class: 'notice warn' }, 'Round not found.');
-  if (isLocked(round)) { navigate(`/admin/round/${rid}/report`, { replace: true }); return h('div'); }
   const [umpires, availList, allGames] = await Promise.all([store.listUmpires(), store.listAvailability((round.season && round.season.id) || 'manual'), store.listGames(rid)]);
   const by = Object.fromEntries(availList.map(a => [a.email, a]));
   // Members, then people who are not members (yet) but gave availability; never suspended or rejected.
@@ -794,7 +785,7 @@ export async function viewAvailabilityOverview(ctx, rid) {
   drawTable();
   return h('div', {},
     h('div', { class: 'row-between' }, h('h1', {}, roundHeading(round)), h('span', { class: 'muted' }, fmtRange(round.dates))),
-    tabs(rid, '/availability', isLocked(round)),
+    tabs(rid, '/availability'),
     card);
 }
 
@@ -957,11 +948,10 @@ export async function viewReport(ctx, rid) {
 
   return h('div', {},
     h('div', { class: 'row-between noprint' }, h('h1', {}, roundHeading(round)), h('span', { class: 'muted' }, fmtRange(round.dates))),
-    tabs(rid, '/report', isLocked(round)),
-    isLocked(round) && h('p', { class: 'notice' }, `This round finished on ${fmtDay(round.end || round.start)}, so it can no longer be changed (allocations stay open for ${EDIT_DAYS_AFTER} days after the last game).`),
+    tabs(rid, '/report'),
     h('div', { class: 'card noprint' },
-      !round.published && !isLocked(round) && h('p', { class: 'notice' }, 'This round is not published yet, so umpires cannot see it in the app. Publish it from the Assign tab.'),
-      isLocked(round) ? h('p', {}, save) : [h('p', {}, save, ' ', copyEmails, ' ', draft),
+      !round.published && h('p', { class: 'notice' }, 'This round is not published yet, so umpires cannot see it in the app. Publish it from the Assign tab.'),
+      [h('p', {}, save, ' ', copyEmails, ' ', draft),
         h('p', { class: 'muted' }, 'Download the PDF, then attach it to the email draft.')]),
     h('div', { class: 'report' }, sections.map(s => h('section', { class: 'report-section' },
       h('h2', {}, `${s.label} – ${fmtRange(s.dates)}`),

@@ -770,45 +770,32 @@ with sync_playwright() as p:
     page.click("a.tab:has-text('Report')")
     page.wait_for_selector(".report-table")
     check(page.locator(".report-table tbody tr").count() == 4 and any(n in page.locator(".report-table").inner_text().upper() for n in ["SERRAO", "EVERTON", "BAKON", "CHELLAPA", "DRYBURGH", "JAYASHRI", "HENRY", "KRISH"]), "opening it shows the final allocation report with the umpires' names")
-    # Finished more than 4 days ago: a record only, no Assign board.
+    # Past rounds never lock: however long ago they finished, the admin can change umpires and save or publish again.
     goto(page, BASE + "admin/past")
     page.wait_for_selector(".past-row")
-    # Which rounds are still open depends on today's date: open for 4 days after their last day.
-    open_rows = page.evaluate("""() => { const o = JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca;
-        const d = new Date(); d.setDate(d.getDate() - 4); const cut = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;   // local date, as the app uses
-        return [...document.querySelectorAll('.past-row')].map(a => { const id = a.getAttribute('href').split('/')[3]; return [(o.rounds[id].end || '') >= cut, a.innerText.includes('Can change until'), o.rounds[id].end, cut, id]; }); }""")
-    check(all(r[0] == r[1] for r in open_rows), f"rounds finished in the last 4 days are marked as changeable, older ones are not ({open_rows})")
-    # Make the newest Junior round finish yesterday, so it is still open whatever today is.
-    page.evaluate("""() => { const k = 'pdca-umpires-demo-v2'; const db = JSON.parse(localStorage.getItem(k)); const t = new Date().toISOString().slice(0, 10);
-        const r = Object.values(db.orgs.pdca.rounds).filter(r => r.comp === 'junior' && r.end < t).sort((a, b) => b.end.localeCompare(a.end))[0];
-        const d = new Date(); d.setDate(d.getDate() - 1); r.end = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; r.dates = [r.end]; r.start = r.end;
-        localStorage.setItem(k, JSON.stringify(db)); }""")
-    page.reload()
-    page.wait_for_selector(".past-row")
-    page.locator(".past-row", has_text="Junior").first.click()
-    page.wait_for_selector("table.board")
-    check(page.locator("a.tab:has-text('Assign')").count() == 1, "one finished yesterday still opens on the Assign board")
+    check(page.locator(".past-row").count() > 0 and all(not h.endswith("/report") for h in page.eval_on_selector_all(".past-row", "els => els.map(a => a.getAttribute('href'))"))
+          and page.locator(".past-row:has-text('Can change until')").count() == 0, "every past round opens on its Assign board, with no end date for changes")
     old = page.evaluate("""() => { const k = 'pdca-umpires-demo-v2'; const db = JSON.parse(localStorage.getItem(k));
         const t = new Date(), today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
         const past = Object.values(db.orgs.pdca.rounds).filter(r => r.comp === 'junior' && (r.end || '') < today && (r.published || (r.stats || {}).filled));
-        const r = past.sort((a, b) => (b.end || '').localeCompare(a.end || ''))[0];      // the one finished yesterday
-        const d = new Date(); d.setDate(d.getDate() - 5); r.end = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; r.dates = [r.end]; r.start = r.end;
+        const r = past.sort((a, b) => (b.end || '').localeCompare(a.end || ''))[0];
+        const d = new Date(); d.setDate(d.getDate() - 60); r.end = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; r.dates = [r.end]; r.start = r.end;
         localStorage.setItem(k, JSON.stringify(db)); return r.id; }""")
-    goto(page, BASE + "admin/past")
     page.reload()
-    page.wait_for_selector(".past-row")
-    jr = page.locator(".past-row", has_text="Junior").first
-    check("Can change until" not in jr.inner_text() and "/report" in (jr.get_attribute("href") or ""), "finished more than 4 days ago: no longer marked as changeable, opens the report")
     goto(page, BASE + f"admin/round/{old}")
+    page.wait_for_selector("table.board")
+    check(page.locator("a.tab:has-text('Assign')").count() == 1 and page.locator(".publish button").count() >= 1 and "/report" not in page.url,
+          "a round that finished two months ago still opens on the Assign board with Save / Publish")
+    sel = page.locator("select.slot").first
+    sel.select_option(value=sel.evaluate("s => [...s.options].find(o => o.value && !o.selected).value"))
+    page.wait_for_timeout(250)
+    page.click(".publish button:text-is('Save')"); page.wait_for_selector(".publish button:text-is('Save')", state="detached")
+    page.click(".publish .pub-main"); page.wait_for_selector(".publish .pub-main:disabled")
+    check(page.locator(".publish .pub-main").inner_text().startswith("Published "), "its umpires can be changed, saved and published again")
+    goto(page, BASE + f"admin/round/{old}/report")
     page.wait_for_selector(".report-table")
-    check("/report" in page.url and page.locator("a.tab:has-text('Assign')").count() == 0 and "can no longer be changed" in page.inner_text("main"),
-          "going to its board lands on the report: no Assign tab, and it says why")
-    check(page.locator("a.tab:has-text('Availabilit')").count() == 0 and page.locator("button:has-text('Copy umpire emails')").count() == 0
-          and page.locator("button:has-text('Open email draft')").count() == 0 and page.locator("button:has-text('Download PDF')").count() == 1,
-          "a finished round shows only its report and Download PDF: no Availability, no emails")
-    goto(page, BASE + f"admin/round/{old}/availability")
-    page.wait_for_selector(".report-table")
-    check("/report" in page.url, "and its Availability page goes to the report too")
+    check("can no longer be changed" not in page.inner_text("main") and page.locator("button:has-text('Download PDF')").count() == 1,
+          "its report says nothing about being closed")
     goto(page, BASE + "admin")
     page.wait_for_selector(".tile-round")
 
