@@ -2,7 +2,8 @@
 // No network, no DOM: unit-tested in tests/reports.test.mjs.
 //
 // The form lives on the association (org.reportForm): { enabled, dueDays, questions: [question, ...] }.
-// A question: { id, bank?, label, type, required?, perDay?, perTeam?, options?, detail?, help?, hideWhen? }
+// A question: { id, bank?, label, type, required?, perDay?, perTeam?, options?, optionFormats?, detail?, help?, hideWhen? }
+//   optionFormats { [choice]: 'twoDay' | 'oneDay' }: a choice offered only for that kind of game (Outright win: two-day games)
 //   perDay   two-day games ask it for each day (one-day games once)
 //   perTeam  asked once for each team
 //   detail   yes/no only: "Yes" also asks this (a short description)
@@ -27,7 +28,8 @@ export const QUESTION_BANK = [
   { id: 'times', label: 'Start and End Time', type: 'time', perDay: true, required: true, help: 'When play actually started and finished' },
   { id: 'playStatus', label: 'Play Status', type: 'choice', perDay: true, required: true, options: ['Played', 'Shortened', NO_PLAY, 'Abandoned, part play'] },
   { id: 'scores', label: 'Scores', type: 'score', perTeam: true, required: true },
-  { id: 'result', label: 'Match Result', type: 'choice', required: true, options: ['Outright win', 'First innings win', 'Win', 'Draw', 'Tie', 'No result', 'Abandoned'] },
+  { id: 'result', label: 'Match Result', type: 'choice', required: true, options: ['Outright win', 'First innings win', 'Win', 'Draw', 'Tie', 'No result', 'Abandoned'],
+    optionFormats: { 'Outright win': 'twoDay', 'First innings win': 'twoDay', Win: 'oneDay' } },
   { id: 'winner', label: 'Who Won', type: 'team', required: true, hideWhen: { q: 'result', values: NO_WINNER } },
   { id: 'incidents', label: 'Any Incidents to Report?', type: 'yesno', required: true, detail: 'Describe what happened' },
   { id: 'comments', label: 'General Comments', type: 'longtext' },
@@ -47,9 +49,16 @@ export function reportForm(org) {
   const f = (org && org.reportForm) || {};
   return {
     enabled: !!f.enabled,
-    dueDays: Number.isInteger(f.dueDays) && f.dueDays >= 0 ? f.dueDays : 2,
-    questions: Array.isArray(f.questions) ? f.questions.filter(q => q && q.id && q.label && q.type) : DEFAULT_QUESTIONS(),
+    dueDays: f.dueDays === null ? null : Number.isInteger(f.dueDays) && f.dueDays >= 0 ? f.dueDays : 2,     // null: no due date
+    questions: Array.isArray(f.questions) ? f.questions.filter(q => q && q.id && q.label && q.type).map(withBankFormats) : DEFAULT_QUESTIONS(),
   };
+}
+
+// A bank question saved before choices could depend on the game takes the bank's (for the choices it still has).
+function withBankFormats(q) {
+  const b = q.bank && q.type === 'choice' && q.optionFormats === undefined && QUESTION_BANK.find(x => x.id === q.bank);
+  if (!b || !b.optionFormats) return q;
+  return { ...q, optionFormats: Object.fromEntries(Object.entries(b.optionFormats).filter(([o]) => (q.options || []).includes(o))) };
 }
 
 export const newQuestionId = (taken = []) => { let id; do id = 'c' + Math.random().toString(36).slice(2, 8); while (taken.includes(id)); return id; };
@@ -62,7 +71,11 @@ export function cleanQuestion(q) {
   if (q.perDay) out.perDay = true;
   else if (q.perTeam && q.type !== 'team') out.perTeam = true;
   if (q.help && String(q.help).trim()) out.help = String(q.help).trim();
-  if (q.type === 'choice') out.options = [...new Set((q.options || []).map(o => String(o).trim()).filter(Boolean))];
+  if (q.type === 'choice') {
+    out.options = [...new Set((q.options || []).map(o => String(o).trim()).filter(Boolean))];
+    const f = Object.fromEntries(Object.entries(q.optionFormats || {}).filter(([o, v]) => out.options.includes(o) && GAME_FORMATS.some(([k]) => k && k === v)));
+    if (Object.keys(f).length || q.bank) out.optionFormats = f;          // kept even when empty on a bank question: the admin cleared it
+  }
   if (q.type === 'yesno' && q.detail && String(q.detail).trim()) out.detail = String(q.detail).trim();
   if (q.hideWhen) out.hideWhen = q.hideWhen;
   return out;
@@ -73,6 +86,11 @@ export function questionProblem(q, others = []) {
   if (others.some(o => o.id !== q.id && o.label.trim().toLowerCase() === String(q.label).trim().toLowerCase())) return 'There is already a question with that name.';
   return '';
 }
+
+// ----- the kind of game: some choices only make sense for one (Outright win is a two-day result) -----
+export const GAME_FORMATS = [['', 'All games'], ['twoDay', 'Two-day games'], ['oneDay', 'One-day games']];
+export const isTwoDay = g => ((g && g.days) || []).length > 1 || /two/i.test((g && g.matchType) || '');
+export const optionsFor = (q, game) => (q.options || []).filter(o => { const f = (q.optionFormats || {})[o]; return !f || (f === 'twoDay') === isTwoDay(game); });
 
 // ----- a game's parts: the days and teams a question is asked for -----
 const teams = g => ({ home: (g.home && g.home.name) || 'Home', away: (g.away && g.away.name) || 'Away' });
@@ -181,8 +199,10 @@ export function weekLabel(start) {
 export const lastDayOf = g => ((g.days || []).map(d => d.date).sort().pop()) || '';
 export const firstDayOf = g => ((g.days || []).map(d => d.date).sort()[0]) || '';
 // When a report is due: the end of the game's last day plus the association's days (2 by default).
-export const dueDate = (game, form) => addDays(lastDayOf(game), form.dueDays);
-export const isOverdue = (game, form, today) => !!lastDayOf(game) && today > dueDate(game, form);
+// '' when the association has set no due date: then a report is never overdue.
+export const dueDate = (game, form) => (form.dueDays == null ? '' : addDays(lastDayOf(game), form.dueDays));
+export const isOverdue = (game, form, today) => !!lastDayOf(game) && !!dueDate(game, form) && today > dueDate(game, form);
+export const dueText = form => (form.dueDays == null ? 'No due date' : form.dueDays === 0 ? 'On the day of the game' : `${form.dueDays} day${form.dueDays > 1 ? 's' : ''} after the game`);
 
 // ----- who was appointed, from the published rounds -----
 // alloc: the published umpires of a game on a date ([{ p, n, pu }])
@@ -218,7 +238,7 @@ export function reportWeeks(lines, today, weekStart = 1) {
 export const inWeek = (l, start, weekStart = 1) => weekOf(lastDayOf(l.g), weekStart) === start;
 
 // An umpire's games that want a report: published, theirs, and played (by today), newest first.
-export function reportGamesFor(lines, pid, today, { sinceDays = 28 } = {}) {
+export function reportGamesFor(lines, pid, today, { sinceDays = 120 } = {}) {
   const from = addDays(today, -sinceDays);
   return lines.filter(l => String(l.pid) === String(pid) && lastDayOf(l.g) <= today && lastDayOf(l.g) >= from)
     .sort((a, b) => lastDayOf(b.g).localeCompare(lastDayOf(a.g)));

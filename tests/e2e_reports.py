@@ -89,6 +89,7 @@ def run(width, height, label):
         rows = pg.locator(".rep-row")
         check(rows.count() > 0, f"last week's appointed umpires are listed ({rows.count()})")
         check("0 of" in pg.locator(".rep-progress").inner_text(), "nobody has sent one yet")
+        check(pg.locator(".rep-row .chip", has_text="Overdue").count() > 0, "with the usual 2 days, last week's games are overdue")
         shot(pg, f"{label}-admin-summary-empty")
 
         print(f"--- {label}: the questions")
@@ -112,6 +113,13 @@ def run(width, height, label):
         pg.fill(".rep-edit-form input[aria-label='Question']", "Any General Comments")
         pg.click(".rep-edit-form button:has-text('Save question')"); pg.wait_for_timeout(300)
         check(pg.locator(".rep-qs:not(.bank) .rep-q", has_text="Any General Comments").count() == 1, "a bank question's wording can be changed")
+        pg.locator(".rep-qs:not(.bank) .rep-q", has_text="Match Result").locator("button:has-text('Edit')").click()
+        fmts = pg.eval_on_selector_all(".rep-choice", "rs => rs.map(r => [r.querySelector('.c-text').value, r.querySelector('.c-fmt').value])")
+        check(["Outright win", "twoDay"] in fmts and ["Win", "oneDay"] in fmts and ["Draw", ""] in fmts, f"each choice says which games it is for ({fmts[:3]})")
+        shot(pg, f"{label}-admin-choice-formats")
+        pg.click(".rep-edit-form button:has-text('Cancel')")
+        pg.select_option(".rep-due-set select", "none"); pg.wait_for_timeout(300)
+        check(pg.locator(".rep-due-set select").input_value() == "none", "the admin can set no due date")
         shot(pg, f"{label}-admin-questions")
 
         # Who was on last week's games, to sign in as one of them.
@@ -142,6 +150,9 @@ def run(width, height, label):
         for b in box("Play Status").locator(".rep-opts").all(): b.locator("button:has-text('Played')").first.click()
         sc = box("Scores").locator("input[aria-label$='Runs']")
         for i in range(sc.count()): sc.nth(i).fill(str(200 + i))
+        check(box("Match Result").locator(".rep-opt:text-is('Win')").count() == 0 and box("Match Result").locator(".rep-opt:text-is('Outright win')").count() == 1,
+              "a two-day game offers Outright and First innings wins, not a plain Win")
+        check("Overdue" not in pg.locator(".rep-game").inner_text(), "with no due date nothing is overdue")
         box("Match Result").locator("button:has-text('Draw')").click(); pg.wait_for_timeout(200)
         check(pg.locator(".rep-qbox", has_text="Who Won").count() == 0, "a draw hides Who Won")
         box("Match Result").locator("button:has-text('First innings win')").click(); pg.wait_for_timeout(200)
@@ -152,6 +163,10 @@ def run(width, height, label):
         shot(pg, f"{label}-umpire-form")
         pg.click(".rep-send button"); pg.wait_for_selector(".appts-page")
         check(pg.locator(".rep-due.sent").count() >= 1, "after sending, the game shows as submitted")
+        pg.locator(".rep-due.sent a:has-text('Edit my report')").first.click(); pg.wait_for_selector(".rep-questions .rep-qbox")
+        check(pg.locator(".rep-qbox", has_text="Any Incidents").locator("textarea").input_value().startswith("Dissent"), "editing opens the report with its answers")
+        pg.locator(".rep-qbox", has_text="Any Incidents").locator("textarea").fill("Dissent after an lbw decision. Edited later.")
+        pg.click(".rep-send button:has-text('Save changes')"); pg.wait_for_selector(".appts-page")
         check(not errors, "no script errors: " + "; ".join(errors))
 
         print(f"--- {label}: the admin sees it")
@@ -160,7 +175,7 @@ def run(width, height, label):
         check("1 of" in pg.locator(".rep-progress").inner_text(), "one report in")
         check(pg.locator(".rep-row .chip", has_text="Needs Attention").count() == 1, "the incident marks it Needs Attention")
         pg.locator(".rep-row", has_text="Needs Attention").click(); pg.wait_for_selector("dialog.rep-pop[open]")
-        check("Dissent" in pg.locator("dialog.rep-pop").inner_text(), "tapping it shows the answers")
+        check("Edited later" in pg.locator("dialog.rep-pop").inner_text(), "tapping it shows the answers, as the umpire last edited them")
         shot(pg, f"{label}-admin-report-pop")
         pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
         pg.click(".rep-toggle button:has-text('Detail')"); pg.wait_for_selector(".rep-table")

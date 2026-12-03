@@ -6,7 +6,7 @@ import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllo
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden,
   missingAnswers, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, inWeek, reportGamesFor,
-  detailColumns, csvOf, lastDayOf, firstDayOf, dueDate, isOverdue, gameTitle, reportKey, DEFAULT_QUESTIONS,
+  detailColumns, csvOf, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor,
 } from './reports.js';
 
 const ui = { week: '', comp: '', status: 'all', mode: 'summary' };
@@ -114,7 +114,7 @@ export async function viewReports(ctx) {
     const cols = detailColumns(form, reports);
     const csvBtn = h('button', { class: 'btn', type: 'button', onclick: () => downloadCsv(shown, cols, ui.week) }, 'Download CSV');
     const progress = h('div', { class: 'rep-progress' }, h('div', { class: 'pbar', 'aria-hidden': 'true' }, h('span', { style: `width:${nAll ? Math.round(100 * nSent / nAll) : 0}%` })),
-      h('span', {}, h('strong', {}, `${nSent} of ${nAll}`), ' Reports Submitted', h('span', { class: 'muted' }, ` \u00b7 ${new Set(inComp.map(x => x.g.id)).size} Games \u00b7 due ${form.dueDays} day${form.dueDays === 1 ? '' : 's'} after each game`)));
+      h('span', {}, h('strong', {}, `${nSent} of ${nAll}`), ' Reports Submitted', h('span', { class: 'muted' }, ` \u00b7 ${new Set(inComp.map(x => x.g.id)).size} Games \u00b7 ${form.dueDays == null ? 'no due date' : `due ${dueText(form).toLowerCase()}`}`)));
 
     const body = !shown.length ? h('p', { class: 'muted rep-none' }, 'Nothing to show for this filter.')
       : ui.mode === 'detail' ? detailTable(shown, cols) : summaryList(ctx, shown, form, today);
@@ -133,7 +133,7 @@ function summaryList(ctx, rows, form, today) {
     h('button', { type: 'button', class: 'rep-row', onclick: () => showReport(ctx, x, form, today) },
       h('span', { class: 'rep-who' }, h('strong', {}, x.name), h('span', { class: 'muted small' }, `${gradeShort(x.g.grade)} · ${gameTitle(x.g)}`),
         h('span', { class: 'muted small' }, `${dates(x.g)} · ${venue(x.g)}${x.player ? ' · Player umpire' : ''}`)),
-      h('span', { class: 'rep-state' }, chip(x.status), h('span', { class: 'muted small' }, x.rep ? fmtWhen(x.rep.updatedAt || x.rep.submittedAt) : `Due ${fmtDay(dueDate(x.g, form))}`))))));
+      h('span', { class: 'rep-state' }, chip(x.status), h('span', { class: 'muted small' }, x.rep ? fmtWhen(x.rep.updatedAt || x.rep.submittedAt) : dueDate(x.g, form) ? `Due ${fmtDay(dueDate(x.g, form))}` : 'No due date'))))));
 }
 
 function showReport(ctx, x, form, today) {
@@ -146,7 +146,7 @@ function showReport(ctx, x, form, today) {
       const ls = answerLines(q, x.rep.answers, x.g);
       return [h('dt', {}, q.label), h('dd', {}, ls.length ? ls.map(t => h('div', {}, t)) : h('span', { class: 'muted' }, '—'))];
     }))
-    : h('p', { class: 'muted' }, isOverdue(x.g, form, today) ? `Not submitted. It was due ${fmtDay(dueDate(x.g, form))}.` : `Not submitted yet. Due ${fmtDay(dueDate(x.g, form))}.`);
+    : h('p', { class: 'muted' }, isOverdue(x.g, form, today) ? `Not submitted. It was due ${fmtDay(dueDate(x.g, form))}.` : dueDate(x.g, form) ? `Not submitted yet. Due ${fmtDay(dueDate(x.g, form))}.` : 'Not submitted yet.');
   const pop = popup('rep-view', x.name, chip(x.status), facts, answers,
     x.rep && h('p', { class: 'muted small' }, `Sent ${fmtWhen(x.rep.submittedAt)}${x.rep.updatedAt && x.rep.updatedAt !== x.rep.submittedAt ? ` · changed ${fmtWhen(x.rep.updatedAt)}` : ''}`),
     x.rep && h('div', { class: 'modal-actions' }, (() => {
@@ -188,7 +188,7 @@ function downloadCsv(rows, cols, week) {
 }
 
 // ======================= the questions (admin) =======================
-const qSub = q => [typeLabel(q.type) === q.label ? '' : typeLabel(q.type), q.perDay && 'Each Day', q.perTeam && 'Each Team', q.required && 'Required', q.type === 'choice' && `${(q.options || []).length} choices`, q.type === 'yesno' && q.detail && 'Asks for Details on Yes']
+const qSub = q => [typeLabel(q.type) === q.label ? '' : typeLabel(q.type), q.perDay && 'Each Day', q.perTeam && 'Each Team', q.required && 'Required', q.type === 'choice' && `${(q.options || []).length} choices`, q.type === 'choice' && Object.keys(q.optionFormats || {}).length > 0 && 'Some Depend on the Game', q.type === 'yesno' && q.detail && 'Asks for Details on Yes']
   .filter(Boolean).join(' · ');
 export async function viewReportForm(ctx) {
   const { store } = ctx;
@@ -209,8 +209,8 @@ export async function viewReportForm(ctx) {
     const unused = QUESTION_BANK.filter(b => !qs.some(q => q.bank === b.id));
     const move = (i, d) => { const n = [...qs]; [n[i], n[i + d]] = [n[i + d], n[i]]; setQs(n, 'Order saved'); };
     const enabled = h('input', { type: 'checkbox', checked: form.enabled, onchange: e => save({ ...form, enabled: e.target.checked }, e.target.checked ? 'Match reports are on' : 'Match reports are off') });
-    const due = h('select', { 'aria-label': 'Reports due', onchange: e => save({ ...form, dueDays: Number(e.target.value) }) },
-      [0, 1, 2, 3, 5, 7].map(n => h('option', { value: String(n), selected: n === form.dueDays }, n === 0 ? 'On the day of the game' : `${n} day${n > 1 ? 's' : ''} after the game`)));
+    const due = h('select', { 'aria-label': 'Reports due', onchange: e => save({ ...form, dueDays: e.target.value === 'none' ? null : Number(e.target.value) }) },
+      [0, 1, 2, 3, 5, 7, null].map(n => h('option', { value: n == null ? 'none' : String(n), selected: n === form.dueDays }, dueText({ dueDays: n }))));
     setChildren(root,
       h('div', { class: 'page-head' }, h('div', {}, h('a', { href: '/admin/reports', class: 'small' }, '‹ Match Reports'), h('h1', {}, 'Report Questions'))),
       h('section', { class: 'card rep-settings' },
@@ -247,12 +247,24 @@ export async function viewReportForm(ctx) {
     const label = h('input', { type: 'text', value: q.label, required: true, maxlength: 80, 'aria-label': 'Question' });
     const help = h('input', { type: 'text', value: q.help || '', maxlength: 140, placeholder: 'Optional' });
     const type = h('select', { disabled: fromBank }, REPORT_TYPES.map(([k, t]) => h('option', { value: k, selected: k === q.type }, t)));
-    const options = h('textarea', { rows: 5, placeholder: 'One choice on each line' }, (q.options || []).join('\n'));
+    // Choices: one row each, with the games it is offered for (Outright win: two-day games only).
+    const choiceRows = h('div', { class: 'rep-choices' });
+    const choiceRow = (text = '', fmt = '') => {
+      const row = h('div', { class: 'rep-choice' },
+        h('input', { type: 'text', value: text, maxlength: 60, 'aria-label': 'Choice', class: 'c-text' }),
+        h('select', { 'aria-label': 'Offered for', class: 'c-fmt' }, GAME_FORMATS.map(([k, t]) => h('option', { value: k, selected: k === fmt }, t))),
+        h('button', { type: 'button', class: 'btn small icon danger', 'aria-label': 'Remove this choice', onclick: () => row.remove() }, '\u00d7'));
+      return row;
+    };
+    for (const o of (q.options || [])) choiceRows.append(choiceRow(o, (q.optionFormats || {})[o] || ''));
+    if (!(q.options || []).length) choiceRows.append(choiceRow(), choiceRow());
+    const addChoice = h('button', { type: 'button', class: 'btn small', onclick: () => { const r = choiceRow(); choiceRows.append(r); r.querySelector('input').focus(); } }, 'Add a choice');
+    const readChoices = () => [...choiceRows.querySelectorAll('.rep-choice')].map(r => [r.querySelector('.c-text').value.trim(), r.querySelector('.c-fmt').value]).filter(([t]) => t);
     const detail = h('input', { type: 'text', value: q.detail || '', maxlength: 80, placeholder: 'For example: Describe what happened' });
     const req = h('input', { type: 'checkbox', checked: !!q.required });
     const perDay = h('input', { type: 'checkbox', checked: !!q.perDay });
     const perTeam = h('input', { type: 'checkbox', checked: !!q.perTeam });
-    const choiceBox = h('label', {}, 'Choices', options);
+    const choiceBox = h('div', { class: 'rep-choice-box' }, h('span', { class: 'rep-lab' }, 'Choices'), h('span', { class: 'muted small' }, 'Pick which games each choice is offered for: all games, two-day games only, or one-day games only.'), choiceRows, h('div', {}, addChoice));
     const detailBox = h('label', {}, 'When the answer is Yes, also ask', detail);
     const teamBox = h('label', { class: 'rep-check' }, perTeam, h('span', {}, 'Ask for Each Team'));
     const err = h('p', { class: 'form-err', role: 'alert', hidden: true });
@@ -267,7 +279,8 @@ export async function viewReportForm(ctx) {
     const pop = popup('rep-edit', orig ? 'Edit question' : 'Add your own question',
       h('form', { class: 'rep-edit-form', onsubmit: e => {
         e.preventDefault();
-        const next = { ...q, label: label.value, help: help.value, type: type.value, options: options.value.split('\n'), detail: detail.value,
+        const ch = readChoices();
+        const next = { ...q, label: label.value, help: help.value, type: type.value, options: ch.map(c => c[0]), optionFormats: Object.fromEntries(ch.filter(c => c[1])), detail: detail.value,
           required: req.checked, perDay: perDay.checked, perTeam: perTeam.checked && type.value !== 'team' };
         const problem = questionProblem(next, form.questions);
         if (problem) { err.textContent = problem; err.hidden = false; return; }
@@ -329,15 +342,15 @@ export async function reportsDueSection(ctx) {
       const sent = new Map((await x.sv.listMyReports(S.user.email)).map(r => [r.gameId, r]));
       for (const l of mine) {
         const rep = sent.get(l.g.id);
-        if (rep && lastDayOf(l.g) < addDays(today, -7)) continue;       // sent and a week old: done with
+        if (rep && lastDayOf(l.g) < addDays(today, -28)) continue;      // sent and four weeks old: off the list
         const late = !rep && isOverdue(l.g, form, today);
         cards.push(h('li', { class: 'rep-due' + (rep ? ' sent' : ''), 'data-sort': lastDayOf(l.g) },
           h('div', { class: 'row-between' }, h('span', { class: 'muted small' }, `${dates(l.g)} · ${gradeShort(l.g.grade)}${x.id !== (ctx.store.org && ctx.store.org.id) ? ' · ' + x.org.name : ''}`),
-            rep ? h('span', { class: 'chip ok' }, '✓ Submitted') : h('span', { class: 'chip ' + (late ? 'no' : 'warn') }, late ? 'Overdue' : `Due ${fmtDay(dueDate(l.g, form))}`)),
+            rep ? h('span', { class: 'chip ok' }, '✓ Submitted') : h('span', { class: 'chip ' + (late ? 'no' : 'warn') }, late ? 'Overdue' : dueDate(l.g, form) ? `Due ${fmtDay(dueDate(l.g, form))}` : 'Report Due')),
           h('strong', { class: 'rep-due-title' }, gameTitle(l.g)),
           h('span', { class: 'muted small' }, venue(l.g), l.partners.length ? ` · With ${l.partners.join(', ')}` : ''),
           h('a', { class: 'btn ' + (rep ? '' : 'primary') + ' rep-due-go', href: `/report/${encodeURIComponent(x.id)}/${encodeURIComponent(l.r.id)}/${encodeURIComponent(l.g.id)}` },
-            rep ? (today > dueDate(l.g, form) ? 'See my report' : 'Change my report') : 'Fill in report')));
+            rep ? 'Edit my report' : 'Fill in report')));
       }
     } catch (e) { console.warn('reports due', x.id, e); }
   }
@@ -362,26 +375,20 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   const today = todayLocal();
   if (lastDayOf(g) > today) return nope(`You can fill in this report once the game has been played (${fmtDay(lastDayOf(g))}).`);
   const had = (await x.sv.listMyReports(S.user.email)).find(r => r.gameId === g.id) || null;
-  const locked = !!had && today > dueDate(g, form);
-  const qs = (had && locked && had.questions && had.questions.length) ? had.questions : form.questions;
+  const qs = form.questions;                          // a sent report can always be edited, against today's questions
   const DRAFT = `tu-report-draft:${orgId}:${gameId}:${x.pid}`;
   let answers = structuredClone((had && had.answers) || {});
-  if (!locked) { try { const d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); if (d) answers = { ...answers, ...d }; } catch { /* none */ } }
-  const keep = () => { if (!locked) try { localStorage.setItem(DRAFT, JSON.stringify(answers)); } catch { /* full or private */ } };
+  try { const d = JSON.parse(localStorage.getItem(DRAFT) || 'null'); if (d) answers = { ...answers, ...d }; } catch { /* none */ }
+  const keep = () => { try { localStorage.setItem(DRAFT, JSON.stringify(answers)); } catch { /* full or private */ } };
 
   const head = h('section', { class: 'card rep-game' },
     h('div', { class: 'muted small' }, `${dates(g)} · ${gradeShort(g.grade)}${x.id !== (store.org && store.org.id) ? ' · ' + x.org.name : ''}`),
     h('h1', {}, gameTitle(g)),
     h('div', { class: 'muted small' }, venue(g), line.partners.length ? ` · With ${line.partners.join(', ')}` : '', line.player ? ' · Player umpire game' : ''),
     h('div', { class: 'small rep-game-due' }, had ? h('span', { class: 'chip ok' }, `✓ Sent ${fmtWhen(had.updatedAt || had.submittedAt)}`) : null,
-      locked ? h('span', { class: 'muted' }, ' This report is closed.')
-        : !had && today > dueDate(g, form) ? h('span', { class: 'chip no' }, `Overdue: it was due ${fmtDay(dueDate(g, form))}. Please send it now.`)
-        : h('span', { class: 'muted' }, ` ${had ? 'You can change it until' : 'Due'} ${fmtDay(dueDate(g, form))}.`)));
-
-  if (locked) {
-    return h('div', { class: 'narrow-page rep-fill' }, back, head, h('section', { class: 'card' }, h('dl', { class: 'rep-answers' },
-      qs.filter(q => !isHidden(q, answers, qs)).map(q => { const ls = answerLines(q, answers, g); return [h('dt', {}, q.label), h('dd', {}, ls.length ? ls.map(t => h('div', {}, t)) : '—')]; }))));
-  }
+      had ? h('span', { class: 'muted' }, ' You can edit it and save again at any time.')
+        : isOverdue(g, form, today) ? h('span', { class: 'chip no' }, `Overdue: it was due ${fmtDay(dueDate(g, form))}. Please send it now.`)
+        : dueDate(g, form) ? h('span', { class: 'muted' }, ` Due ${fmtDay(dueDate(g, form))}.`) : null));
 
   const list = h('div', { class: 'rep-questions' });
   const err = h('div', { class: 'notice err rep-missing', role: 'alert', hidden: true });
@@ -401,7 +408,7 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
         onclick: () => set(q, part, v === val && !q.required ? undefined : val, true) }, text)));
     switch (q.type) {
       case 'yesno': return choose([['yes', 'Yes'], ['no', 'No']], 'two');
-      case 'choice': return choose((q.options || []).map(o => [o, o]));
+      case 'choice': return choose(optionsFor(q, g).map(o => [o, o]));
       case 'team': return choose([['home', (g.home && g.home.name) || 'Home'], ['away', (g.away && g.away.name) || 'Away']], 'two');
       case 'rating': return h('div', {}, choose([1, 2, 3, 4, 5].map(n => [String(n), String(n)]), 'five'), h('div', { class: 'rep-scale muted small' }, h('span', {}, 'Poor'), h('span', {}, 'Excellent')));
       case 'time': {

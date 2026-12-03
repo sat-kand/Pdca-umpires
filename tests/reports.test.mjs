@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  QUESTION_BANK, DEFAULT_QUESTIONS, reportForm, cleanQuestion, questionProblem, questionParts, missingAnswers, needsAttention,
+  QUESTION_BANK, DEFAULT_QUESTIONS, optionsFor, isTwoDay, dueText, reportForm, cleanQuestion, questionProblem, questionParts, missingAnswers, needsAttention,
   answerLines, weekOf, weekLabel, appointedUmpires, reportWeeks, inWeek, reportGamesFor, detailColumns, csvOf, isOverdue, dueDate, isHidden,
 } from '../js/reports.js';
 
@@ -96,4 +96,26 @@ test('the detail table keeps columns for questions only older reports have, and 
   const old = { questions: [{ id: 'pitch', label: 'Pitch Condition', type: 'rating' }] };
   assert.equal(detailColumns(form, [old]).at(-1).label, 'Pitch Condition');
   assert.equal(csvOf([['a', 'b,c'], ['say "hi"', 'two\nlines']]), 'a,"b,c"\r\n"say ""hi""","two\nlines"');
+});
+
+test('a choice can depend on the kind of game: Outright and First innings wins only for two-day games, Win only for one-day', () => {
+  const q = Q('result');
+  assert.equal(isTwoDay(two), true); assert.equal(isTwoDay(one), false); assert.equal(isTwoDay({ ...one, matchType: 'Two Day' }), true);
+  assert.deepEqual(optionsFor(q, two), ['Outright win', 'First innings win', 'Draw', 'Tie', 'No result', 'Abandoned']);
+  assert.deepEqual(optionsFor(q, one), ['Win', 'Draw', 'Tie', 'No result', 'Abandoned']);
+  // A form saved before this (no optionFormats) takes the bank's; one the admin cleared keeps none.
+  const old = { ...q }; delete old.optionFormats;
+  const f = reportForm({ reportForm: { questions: [old, { ...q, id: 'r2', optionFormats: {} }] } });
+  assert.equal(f.questions[0].optionFormats['Outright win'], 'twoDay');
+  assert.deepEqual(f.questions[1].optionFormats, {});
+  assert.deepEqual(cleanQuestion({ id: 'c', label: 'X', type: 'choice', options: ['A', 'B'], optionFormats: { A: 'twoDay', Z: 'oneDay', B: 'nonsense' } }).optionFormats, { A: 'twoDay' });
+});
+
+test('no due date: a report is never overdue', () => {
+  const f = reportForm({ reportForm: { dueDays: null } });
+  assert.equal(f.dueDays, null);
+  assert.equal(dueDate(two, f), '');
+  assert.equal(isOverdue(two, f, '2027-06-01'), false);
+  assert.equal(dueText(f), 'No due date');
+  assert.equal(dueText({ dueDays: 2 }), '2 days after the game');
 });

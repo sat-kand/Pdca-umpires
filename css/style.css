@@ -1271,6 +1271,13 @@ dialog.rep-pop[open] { display: flex; }
 .rep-edit-form .rep-check, .rep-check { flex-direction: row; align-items: center; gap: .5rem; font-weight: 400; cursor: pointer; display: flex; }
 .rep-check input { width: 1.15rem; height: 1.15rem; accent-color: var(--royal); }
 .form-err { color: var(--red); margin: 0; font-size: .9rem; }
+.rep-choice-box { display: flex; flex-direction: column; gap: .35rem; }
+.rep-choice-box[hidden] { display: none; }
+.rep-lab { font-size: .9rem; font-weight: 600; }
+.rep-choices { display: flex; flex-direction: column; gap: .35rem; }
+.rep-choice { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 11rem) 2.2rem; gap: .35rem; align-items: center; }
+.rep-choice input, .rep-choice select { margin: 0; min-width: 0; width: 100%; }
+@media (max-width: 480px) { .rep-choice { grid-template-columns: minmax(0, 1fr) 2.2rem; } .rep-choice select { grid-column: 1; grid-row: 2; } .rep-choice .btn { grid-row: 1 / span 2; grid-column: 2; } }
 /* the umpire's side */
 .rep-due-sec { margin: 0 0 1rem; }
 .rep-due-list { display: flex; flex-direction: column; gap: .6rem; }
