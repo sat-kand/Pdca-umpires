@@ -159,12 +159,14 @@ const hm = t => {
   const h = +m[1], ap = h >= 12 ? 'pm' : 'am', h12 = ((h + 11) % 12) + 1;
   return `${h12}:${m[2]}${ap}`;
 };
+// One innings: 312/8 dec (90 ov). A team's second innings (two-day games) is kept in `second`.
+const inningsText = v => (!v || v.runs === '' || v.runs == null ? '' : `${v.runs}${v.wickets !== '' && v.wickets != null && +v.wickets < 10 ? '/' + v.wickets : ''}${v.declared ? ' dec' : ''}${v.overs ? ` (${v.overs} ov)` : ''}`);
 export function valueText(q, v, game) {
   if (v == null || v === '') return '';
   switch (q.type) {
     case 'yesno': return v === 'yes' ? 'Yes' : v === 'no' ? 'No' : String(v);
     case 'time': return v.start || v.end ? `${hm(v.start)}–${hm(v.end)}` : '';
-    case 'score': return v.runs === '' || v.runs == null ? '' : `${v.runs}${v.wickets !== '' && v.wickets != null && +v.wickets < 10 ? '/' + v.wickets : ''}${v.declared ? ' dec' : ''}${v.overs ? ` (${v.overs} ov)` : ''}`;
+    case 'score': return [inningsText(v), inningsText(v.second)].filter(Boolean).join(' & ');
     case 'team': { const t = teams(game || {}); return v === 'home' ? t.home : v === 'away' ? t.away : String(v); }
     default: return String(v);
   }

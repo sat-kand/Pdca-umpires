@@ -6,7 +6,7 @@ import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllo
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden,
   missingAnswers, needsAttention, answerLines, weekLabel, addDays, appointedUmpires, reportWeeks, inWeek, reportGamesFor,
-  detailColumns, csvOf, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor,
+  detailColumns, csvOf, lastDayOf, firstDayOf, dueDate, isOverdue, dueText, gameTitle, reportKey, DEFAULT_QUESTIONS, GAME_FORMATS, optionsFor, isTwoDay,
 } from './reports.js';
 
 const ui = { week: '', comp: '', status: 'all', mode: 'summary' };
@@ -418,11 +418,18 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
       }
       case 'score': {
         const s = { ...(v || {}) };
-        const inp = (k, t, w) => h('label', {}, h('span', { class: 'small muted' }, t), h('input', { type: 'text', inputmode: k === 'overs' ? 'decimal' : 'numeric', value: s[k] ?? '', style: w,
-          'aria-label': `${name}: ${t}`, oninput: e => { s[k] = e.target.value.trim(); set(q, part, { ...s }); } }));
-        const dec = h('input', { type: 'checkbox', checked: !!s.declared, onchange: e => { s.declared = e.target.checked; set(q, part, { ...s }); } });
-        return h('div', {}, h('div', { class: 'rep-three' }, inp('runs', 'Runs'), inp('wickets', 'Wickets'), inp('overs', 'Overs')),
-          h('label', { class: 'rep-check small' }, dec, h('span', {}, 'Declared')));
+        const two = isTwoDay(g);
+        const innings = (key, title) => {
+          const o = key ? { ...(s[key] || {}) } : s;
+          const upd = () => { if (key) s[key] = { ...o }; set(q, part, { ...s }); };
+          const inp = (k, t) => h('label', {}, h('span', { class: 'small muted' }, t), h('input', { type: 'text', inputmode: k === 'overs' ? 'decimal' : 'numeric', value: o[k] ?? '',
+            'aria-label': `${name}${title ? ', ' + title : ''}: ${t}`, oninput: e => { o[k] = e.target.value.trim(); upd(); } }));
+          const dec = h('input', { type: 'checkbox', checked: !!o.declared, onchange: e => { o.declared = e.target.checked; upd(); } });
+          return h('div', { class: 'rep-innings' }, title && h('div', { class: 'rep-part-label' }, title),
+            h('div', { class: 'rep-three' }, inp('runs', 'Runs'), inp('wickets', 'Wickets'), inp('overs', 'Overs')),
+            h('label', { class: 'rep-check small' }, dec, h('span', {}, 'Declared')));
+        };
+        return two ? h('div', {}, innings(null, '1st Innings'), innings('second', '2nd Innings (if batted)')) : innings(null, '');
       }
       case 'number': return h('input', { type: 'number', inputmode: 'numeric', min: 0, value: v ?? '', class: 'rep-num', 'aria-label': name, oninput: e => set(q, part, e.target.value) });
       case 'longtext': return h('textarea', { rows: 3, 'aria-label': name, oninput: e => set(q, part, e.target.value) }, v || '');
@@ -454,6 +461,12 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
   }
   list.addEventListener('input', () => { if (!err.hidden) showMissing(false); });
   drawQs();
+  const clear = h('button', { class: 'btn wide', type: 'button' }, 'Clear all');
+  clear.onclick = async () => {
+    if (!await ask('This removes every answer on this form. Your sent report is not changed until you save.', { ok: 'Clear all', danger: true, title: 'Clear all answers?' })) return;
+    answers = {}; keep(); try { localStorage.removeItem(DRAFT); } catch { /* fine */ }
+    err.hidden = true; drawQs(); window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const send = h('button', { class: 'btn primary wide', type: 'button' }, had ? 'Save changes' : 'Submit report');
   send.onclick = busy(send, async () => {
     if (showMissing(true)) return;
@@ -469,6 +482,6 @@ export async function viewUmpireReport(ctx, orgId, roundId, gameId) {
     ctx.go('/appointments');
   });
   return h('div', { class: 'narrow-page rep-fill' }, back, head, list, err,
-    h('div', { class: 'savebar rep-send' }, send, h('p', { class: 'muted small' }, 'Your answers are kept on this device until you send them.')));
+    h('div', { class: 'savebar rep-send' }, send, clear, h('p', { class: 'muted small' }, 'Your answers are kept on this device until you send them.')));
 }
 

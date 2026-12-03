@@ -1323,3 +1323,5 @@ dialog.rep-pop[open] { display: flex; }
   .rep-qs.bank .rep-q { flex-wrap: nowrap; } .rep-qs.bank .rep-q-tools { width: auto; padding-left: 0; }
   .rep-facts, .rep-answers { grid-template-columns: 1fr; gap: .1rem; } .rep-facts dd, .rep-answers dd { margin-bottom: .45rem; }
 }
+.rep-innings + .rep-innings { margin-top: .8rem; }
+.rep-innings .rep-part-label { margin-bottom: .3rem; }

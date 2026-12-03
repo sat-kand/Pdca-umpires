@@ -143,6 +143,11 @@ def run(width, height, label):
         pg.click(".rep-send button"); pg.wait_for_timeout(300)
         check(pg.locator(".rep-missing").is_visible() and "Attended the Game" in pg.locator(".rep-missing").inner_text(), "sending with gaps lists what is missing")
         boxes = pg.locator(".rep-qbox")
+        check(pg.locator(".rep-qbox", has_text="Scores").first.locator(".rep-innings").count() == 4, "a two-day game asks for a 2nd innings in the scores")
+        pg.locator(".rep-qbox", has_text="Attended the Game").first.locator("button:has-text('Yes')").first.click()
+        pg.once("dialog", lambda d: d.accept())
+        pg.click(".rep-send button:has-text('Clear all')"); pg.wait_for_timeout(300)
+        check(pg.locator(".rep-opt.on").count() == 0, "Clear all empties every answer")
         def box(name): return pg.locator(".rep-qbox", has_text=name).first
         for b in box("Attended the Game").locator(".rep-opts").all(): b.locator("button:has-text('Yes')").click()
         times = box("Start and End Time").locator("input[type=time]")
@@ -150,6 +155,7 @@ def run(width, height, label):
         for b in box("Play Status").locator(".rep-opts").all(): b.locator("button:has-text('Played')").first.click()
         sc = box("Scores").locator("input[aria-label$='Runs']")
         for i in range(sc.count()): sc.nth(i).fill(str(200 + i))
+        check(sc.count() == 4, "two innings for each team")
         check(box("Match Result").locator(".rep-opt:text-is('Win')").count() == 0 and box("Match Result").locator(".rep-opt:text-is('Outright win')").count() == 1,
               "a two-day game offers Outright and First innings wins, not a plain Win")
         check("Overdue" not in pg.locator(".rep-game").inner_text(), "with no due date nothing is overdue")

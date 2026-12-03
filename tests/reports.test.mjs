@@ -53,6 +53,8 @@ test('a day with no play does not ask its times; a draw does not ask who won', (
 test('answers read as text, a line per day or team', () => {
   assert.deepEqual(answerLines(Q('times'), full, two), ['Day 1 1:00pm–6:30pm', 'Day 2 1:00pm–5:45pm']);
   assert.deepEqual(answerLines(Q('scores'), full, two), ['Riverbend 312/8 dec', 'Oakfield 198']);
+  const inns2 = { ...full, scores: { home: { runs: '312', wickets: '8', declared: true, second: { runs: '120', wickets: '3' } }, away: { runs: '198', wickets: '10', second: { runs: '', wickets: '' } } } };
+  assert.deepEqual(answerLines(Q('scores'), inns2, two), ['Riverbend 312/8 dec & 120/3', 'Oakfield 198'], 'a second innings is added when there is one');
   assert.deepEqual(answerLines(Q('winner'), full, two), ['Riverbend']);
   assert.deepEqual(answerLines(Q('incidents'), { incidents: 'yes', incidents__detail: 'Dissent' }, two), ['Yes', 'Dissent']);
   assert.equal(needsAttention({ questions: form.questions, answers: { incidents: 'yes' } }), true);
