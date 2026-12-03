@@ -469,6 +469,7 @@ with sync_playwright() as p:
     top1 = page.locator("select.slot").first.evaluate("s => s.getBoundingClientRect().top")
     check(abs(top1 - top0) < 2, f"the box you used stays where it was on the screen when a warnings box appears above it ({top0:.0f} -> {top1:.0f})")
     why = page.locator(".warn-icon").first.get_attribute("title")
+    page.locator(".warn-icon").first.scroll_into_view_if_needed(); page.wait_for_timeout(400)      # the box closes when the page scrolls
     page.locator(".warn-icon").first.click()
     check(page.locator(".warn-pop").count() == 1 and why.split("\n")[0] in page.locator(".warn-pop").inner_text(), "tapping the warning shows why, in a small box")
     page.locator("h1").first.click()
@@ -2775,6 +2776,17 @@ with sync_playwright() as p:
     page.click("main .notice.err button:has-text('Try again')")
     page.wait_for_selector("main .notice.err", state="detached")
     check(page.locator("main .loading").count() == 0, "Try again loads the page once the server answers")
+
+    print("Admin: clearing every grade empties the board even with an unsaved 2nd umpire on it")
+    goto(page, BASE + "admin"); page.wait_for_selector(".comp-tile")
+    page.locator(".comp-tile:has-text('selected') a.tile-body").first.click(); page.wait_for_selector("table.board")
+    page.locator(".slot-add:not(.spacer)").first.click(); page.wait_for_timeout(300)
+    page.click("button:has-text('Select grades')"); dlg.wait_for(state="visible")
+    dlg.locator("button:has-text('None')").click(); dlg.locator("button:has-text('Done')").click(); dlg.wait_for(state="detached")
+    page.wait_for_timeout(600)
+    check(page.locator("table.board tbody tr").count() == 0, "after None and Done no game stays on the board, with no refresh needed")
+    page.click("button:has-text('Select grades')"); dlg.wait_for(state="visible")
+    dlg.locator("button:has-text('All')").first.click(); dlg.locator("button:has-text('Done')").click(); dlg.wait_for(state="detached")
 
     browser.close()
 

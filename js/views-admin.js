@@ -615,7 +615,11 @@ export async function viewBoard(ctx, rid) {
     };
 
     const nGrades = new Set(visible().filter(g => !g.puOnly).map(g => g.grade)).size;      // grades ticked: a game kept only for a player umpire is not a ticked grade
-    const gradesBtn = h('button', { class: 'btn', type: 'button', 'data-act': 'grades', onclick: () => openGradesModal({ store, round: B.round, chosenGames, onDone: async () => { B.games = overlay(await store.listGames(rid)); B.settings = await store.getSettings(); B.round = await store.getRound(rid); draw(); } }) },
+    const gradesBtn = h('button', { class: 'btn', type: 'button', 'data-act': 'grades', onclick: () => openGradesModal({ store, round: B.round, chosenGames, onDone: async () => {
+        // The picker has just saved how many umpires each game needs: that wins over a slot count kept in this device's unsaved edits.
+        const saved = await store.listGames(rid);
+        for (const g of saved) if (drafts.games[g.id]) { drafts.games[g.id].slots = g.slots; if (drafts.bases[g.id]) drafts.bases[g.id].slots = g.slots; }
+        B.games = overlay(saved); B.settings = await store.getSettings(); B.round = await store.getRound(rid); draw(); } }) },
       'Select grades', nGrades > 0 && h('span', { class: 'count' }, String(nGrades)));
 
     const clearBtn = h('button', { class: 'btn danger', type: 'button' }, 'Clear all');
