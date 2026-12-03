@@ -136,6 +136,11 @@ test('questions follow the answers: not there, no play, and the admin\'s own con
   assert.deepEqual(shownParts(Q('playStatus'), two, a2, qs).map(p => p.label), ['Day 1']);
   assert.ok(shownParts(Q('scores'), two, a2, qs));
   assert.deepEqual(asked(two, { attended: { 1: 'no', 2: 'no' } }), ['attended'], 'not there either day');
+  // Missed day 1, day 2 washed out: day 1 may have had a result, so scores and the result are still asked.
+  const a4 = { attended: { 1: 'no', 2: 'yes' }, playStatus: { 2: 'No Play' }, result: 'Win' };
+  assert.deepEqual(asked(two, a4), ['attended', 'playStatus', 'scores', 'result', 'winner', 'incidents', 'comments']);
+  assert.equal(shownParts(Q('times'), two, a4, qs), false, 'no times: day 1 they missed, day 2 no play');
+  assert.deepEqual(asked(two, { attended: { 1: 'yes', 2: 'yes' }, playStatus: { 1: 'No Play', 2: 'No Play' } }), ['attended', 'playStatus', 'result', 'incidents', 'comments'], 'no play either day');
   // Day 2 washed out: day 2's times are not asked, its play status is.
   const a3 = { attended: { 1: 'yes', 2: 'yes' }, playStatus: { 1: 'Played', 2: 'Abandoned, no play' } };
   assert.deepEqual(shownParts(Q('times'), two, a3, qs).map(p => p.label), ['Day 1']);

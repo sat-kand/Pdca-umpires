@@ -124,7 +124,7 @@ const isTime = v => v && typeof v === 'object' && ('start' in v || 'end' in v);
 // Built in, from Attended and Play Status:
 //   not there for a day: nothing else is asked for that day; not there at all (a one-day game, or every day): nothing else at all
 //   no play on a day (Abandoned, no play): that day's questions are not asked, except those marked noPlay
-//   no play on any day: only the questions marked noPlay (Match Result, Incidents, Comments)
+//   no play on every day (a day they missed may have had play, so it doesn't count): only the questions marked noPlay (Match Result, Incidents, Comments)
 // Set by the admin on any question: `when` { q, values, not? }: asked only when question q's answer is (not) one of values.
 const ATTENDED = 'attended', PLAY = 'playStatus';
 const dayKeys = game => ((game && game.days) || []).length ? game.days.map((d, i) => String(d.day || i + 1)) : ['1'];
@@ -138,7 +138,7 @@ function dayState(game, answers, questions) {
   const keys = dayKeys(game);
   const away = new Set(keys.filter(k => pick(at, k) === 'no'));
   const noPlay = new Set(keys.filter(k => !away.has(k) && meansNoPlay(pick(st, k))));
-  return { keys, away, noPlay, allAway: away.size === keys.length, noPlayAtAll: keys.every(k => away.has(k) || noPlay.has(k)) };
+  return { keys, away, noPlay, allAway: away.size === keys.length, noPlayAtAll: keys.every(k => noPlay.has(k)) };      // a day they missed may still have had play (and a result)
 }
 // The parts of q still asked (an array), the whole question (null), or not asked at all (false).
 export function shownParts(q, game, answers, questions, _seen = new Set()) {
