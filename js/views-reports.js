@@ -181,14 +181,14 @@ function showReport(ctx, x, form, today) {
 }
 
 const APPT_COLS = ['Umpire', 'Report', 'Competition', 'Grade', 'Game', 'Date', 'Venue', 'Player Umpire', 'Partner'];
-const apptCells = x => [x.name, x.rep ? `${STATUS[x.status][1].replace(/^\W+\s/, '')} ${fmtWhen(x.rep.submittedAt)}` : STATUS[x.status][1],
+const apptCells = x => [x.name, x.rep ? `${STATUS[x.status][1].replace(/^\W+\s/, '')} ${fmtWhen(x.rep.updatedAt || x.rep.submittedAt)}` : STATUS[x.status][1],
   compLabel(x.comp), x.g.grade || '', gameTitle(x.g), dates(x.g), venue(x.g), x.player ? 'Yes' : 'No', x.partners.join(', ') || '—'];
 function detailTable(rows, cols) {
   return h('div', { class: 'rep-scroll' }, h('table', { class: 'rep-table' },
     h('thead', {}, h('tr', {}, APPT_COLS.map((c, i) => h('th', { class: i === 0 ? 'stick' : '' }, c)), cols.map(q => h('th', { class: 'ans' }, q.label)))),
     h('tbody', {}, rows.map(x => h('tr', { class: x.rep ? '' : 'not-sent' },
       h('td', { class: 'stick' }, h('strong', {}, x.name), h('div', { class: 'muted small' }, x.kind)),
-      h('td', {}, chip(x.status), x.rep && h('div', { class: 'muted small' }, fmtWhen(x.rep.submittedAt))),
+      h('td', {}, chip(x.status), x.rep && h('div', { class: 'muted small' }, fmtWhen(x.rep.updatedAt || x.rep.submittedAt))),
       h('td', {}, compLabel(x.comp)), h('td', { class: 'nowrap' }, gradeShort(x.g.grade)), h('td', { class: 'wide' }, gameTitle(x.g)), h('td', { class: 'nowrap' }, (x.g.days || []).map(d => h('div', {}, fmtDay(d.date)))),
       h('td', {}, venue(x.g)), h('td', {}, x.player ? 'Yes' : 'No'), h('td', { class: 'nowrap' }, x.partners.join(', ') || '—'),
       cols.map(q => {
