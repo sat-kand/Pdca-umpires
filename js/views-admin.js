@@ -521,8 +521,9 @@ export async function viewBoard(ctx, rid) {
   function gameRow(g, busyMap, loads) {
     const n = slotCount(g);
     return h('tr', { class: (g.removed ? 'removed ' : '') + (gradeShort(g.grade).length > 3 ? 'long-grade ' : '') + (n && allocFor(g, g.days[0].date).some(a => !a) ? 'needs' : '') },
-      h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.puOnly && h('span', { class: 'chip pu', title: 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' }, 'Player umpire game')),
+      h('td', { class: 'c-grade' }, h('span', { class: 'chip grade' }, gradeShort(g.grade))),
       h('td', { class: 'c-fix' }, h('div', { class: 'fixture' }, g.home.name, h('span', { class: 'muted' }, ' v '), g.away.name),
+        g.puOnly && h('div', null, h('span', { class: 'chip pu', title: 'A player umpire chose this game, so it stays on the board even though its grade is not ticked' }, 'Player umpire game')),
         (g.changeNote || seenNotes.get(g.id)) && h('div', { class: 'change' }, '✎ ', g.changeNote || seenNotes.get(g.id), ' ',
           h('button', { class: 'link', type: 'button', onclick: guard(async () => { seenNotes.delete(g.id); if (g.changeNote) await writeGame(g, { changeNote: '' }); draw(); }) }, 'dismiss'))),
       h('td', { class: 'c-ground' }, mapsLink(g) ? h('a', { href: mapsLink(g), target: '_blank', rel: 'noopener' }, g.ground || '—') : (g.ground || '—'),
