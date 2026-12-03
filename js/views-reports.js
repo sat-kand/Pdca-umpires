@@ -221,7 +221,6 @@ export async function viewReportForm(ctx) {
       h('section', { class: 'card' },
         h('div', { class: 'row-between' }, h('h2', {}, `Questions on the Form · ${qs.length}`),
           h('button', { class: 'btn primary', type: 'button', onclick: () => editQuestion(null) }, 'Add your own question')),
-        h('p', { class: 'muted small' }, 'Grade, game, venue, date, player umpire and partner come from the appointment, so they are never asked.'),
         qs.length ? h('ol', { class: 'plain rep-qs' }, qs.map((q, i) => h('li', { class: 'rep-q' },
           h('span', { class: 'rep-q-n' }, String(i + 1)),
           h('div', { class: 'rep-q-text' }, h('strong', {}, q.label), h('span', { class: 'muted small' }, qSub(q)), q.bank ? null : h('span', { class: 'chip new' }, 'Your Own')),
