@@ -1411,13 +1411,9 @@ dialog.avail-import-pop { width: min(46rem, calc(100vw - 2rem)); }
   .rep-filter .rep-pills.only-phone { display: flex; }
 }
 .avail-import-pop .import-step { border-top: 0; margin-top: 0; padding-top: 0; }
-.rep-arrow.is-off { opacity: .35; cursor: not-allowed; background: transparent; box-shadow: none; }
-.rep-arrow.nudge, .rep-week-label.nudge { animation: rep-box 1.6s ease-out; }
+.rep-arrow.is-off { opacity: .35; cursor: default; pointer-events: none; background: transparent; box-shadow: none; }
 .rep-week-label { border-radius: 8px; padding: .1rem .5rem; margin: -.1rem -.5rem; }
-@keyframes rep-box { 0%, 70% { outline: 2px solid var(--royal); outline-offset: 3px; background: var(--royal-l); } 100% { outline: 2px solid transparent; outline-offset: 3px; background: transparent; } }
-.rep-arrow.is-off.nudge { opacity: .35; }
 .rep-tap { cursor: pointer; }
 .rep-tap:hover td, .rep-tap:focus-visible td { background: #F6F8FE; }
 .rep-tap:focus-visible { outline: 2px solid var(--royal); outline-offset: -2px; }
 .rep-note { margin: .8rem 0 0; padding: .6rem .8rem; border-radius: 10px; background: var(--ok-l); color: var(--ok); font-weight: 600; font-size: .92rem; }
-@media (prefers-reduced-motion: reduce) { .rep-arrow.nudge, .rep-week-label.nudge { animation-duration: .01s; } }

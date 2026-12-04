@@ -265,8 +265,8 @@ def run(width, height, label):
         check(not re.search(r"\d{1,2}:\d\d\s?(am|pm)", pg.locator(".rep-row", has_text="Needs Attention").first.inner_text(), re.I) if pg.locator(".rep-row", has_text="Needs Attention").count() else True, "no timestamp in the list")
         off_arrow = pg.locator(".rep-arrow.is-off").first
         check(off_arrow.count() == 1, "an arrow with no week beyond it is dimmed")
-        off_arrow.click(force=True); pg.wait_for_timeout(200)
-        check(off_arrow.evaluate("e => e.classList.contains('nudge')") and "No " in pg.locator(".rep-week-hint").inner_text(), "tapping it flashes a box round it and says why")
+        before = pg.locator(".rep-week-label").inner_text(); off_arrow.click(force=True); pg.wait_for_timeout(200)
+        check(pg.locator(".rep-week-label").inner_text() == before and pg.locator(".nudge").count() == 0, "tapping a dimmed arrow does nothing")
         check(not re.search(r"Due |No due date|Edit open until", pg.locator(".rep-list").inner_text()), "nothing about due dates or editing in the list")
         pg.click(".rep-dv"); pg.wait_for_selector(".rep-table"); check("Round" in pg.locator(".rep-table thead").inner_text(), "the Detailed View has a Round column")
         pg.locator(".rep-table tbody tr").first.click(); pg.wait_for_selector("dialog.rep-pop[open]")

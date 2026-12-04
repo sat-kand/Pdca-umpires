@@ -95,13 +95,9 @@ export async function viewReports(ctx) {
     const i = weeks.indexOf(ui.week);
     const hint = h('span', { class: 'muted small rep-week-hint' }, i === 0 ? 'Latest Week' : 'Week');
     const arrow = (label, glyph, to, none) => {
-      const b = h('button', { type: 'button', class: 'btn rep-arrow' + (to == null ? ' is-off' : ''), 'aria-label': label, 'aria-disabled': to == null ? 'true' : null, title: to == null ? none : label,
+      const b = h('button', { type: 'button', class: 'btn rep-arrow' + (to == null ? ' is-off' : ''), 'aria-label': label, 'aria-disabled': to == null ? 'true' : null, title: to == null ? null : label,
         onclick: () => {
-          if (to == null) {                                // nothing there: flash a box round the arrow and the week, and say why
-            for (const el of [b, nav.querySelector('.rep-week-label')]) { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); }
-            hint.textContent = none; setTimeout(() => { hint.textContent = i === 0 ? 'Latest Week' : 'Week'; }, 2200);
-            return;
-          }
+          if (to == null) return;                          // nothing there: no response
           ui.week = to; redraw();
         } }, glyph);
       return b;
