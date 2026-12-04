@@ -1528,3 +1528,7 @@ dialog.new-dates-pop { width: min(26rem, calc(100vw - 2rem)); }
 .cal-quick { align-items: center; }
 .cal-quick-label { margin-right: .1rem; }
 @media (max-width: 640px) { .cal-quick-label { flex: none; } }
+
+/* Notice on My Appointments: closable */
+.new-dates-note { position: relative; padding-right: 2.75rem; }
+.new-dates-x { position: absolute; top: .25rem; right: .25rem; width: 2.5rem; height: 2.5rem; border: 0; background: none; font-size: 1.5rem; line-height: 1; cursor: pointer; color: inherit; }

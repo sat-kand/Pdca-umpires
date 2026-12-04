@@ -57,16 +57,6 @@ export function openAddDates({ store, season, newSeason = false, comp = null, on
 
   const shownMonths = () => { const n = narrow() ? 1 : 2; return Array.from({ length: n }, (_, i) => { const t = new Date(Date.UTC(ui.y, ui.m + i, 1)); return [t.getUTCFullYear(), t.getUTCMonth()]; }); };
   const toggle = d => { if (!ui.comp) return; const s = work[ui.comp]; if (s.has(d)) s.delete(d); else s.add(d); draw(); };
-  // Every Saturday (6) or Sunday (0) in the months shown: added, or taken off again when they all are.
-  const everyDay = dow => {
-    if (!ui.comp) return;
-    const s = work[ui.comp], have = phq(ui.comp);
-    const list = shownMonths().flatMap(([y, m]) => { const n = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return Array.from({ length: n }, (_, i) => iso(y, m, i + 1)); })
-      .filter(d => d >= today && !have.has(d) && new Date(d + 'T00:00:00Z').getUTCDay() === dow);
-    const all = list.length && list.every(d => s.has(d));
-    list.forEach(d => (all ? s.delete(d) : s.add(d)));
-    draw();
-  };
   const month = (y, m) => {
     const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
     const lead = (new Date(Date.UTC(y, m, 1)).getUTCDay() + 6) % 7;            // weeks start on Monday
@@ -107,10 +97,7 @@ export function openAddDates({ store, season, newSeason = false, comp = null, on
         h('button', { type: 'button', class: 'btn', onclick: makeGroup }, 'Add group'),
         h('p', { class: 'muted small' }, 'For a new competition, such as a Friday night league. Its grades and games come from PlayHQ once it is published there.')),
       !ui.naming && h('div', { class: 'cal-tools' },
-        !newSeason && ui.comp && phq(ui.comp).size > 0 && h('span', { class: 'cal-key muted small' }, h('span', { class: 'cal-swatch phq', 'aria-hidden': 'true' }), 'From PlayHQ', h('span', { class: 'cal-swatch on', 'aria-hidden': 'true' }), 'Added'),
-        h('span', { class: 'cal-quick', role: 'group', 'aria-label': 'Tick every' },
-          h('span', { class: 'muted small cal-quick-label' }, 'Every'),
-          [[5, 'Friday'], [6, 'Saturday'], [0, 'Sunday']].map(([dow, day]) => h('button', { type: 'button', class: 'btn small', 'aria-label': `Every ${day}`, onclick: () => everyDay(dow) }, day)))),
+        !newSeason && ui.comp && phq(ui.comp).size > 0 && h('span', { class: 'cal-key muted small' }, h('span', { class: 'cal-swatch phq', 'aria-hidden': 'true' }), 'From PlayHQ', h('span', { class: 'cal-swatch on', 'aria-hidden': 'true' }), 'Added')),
       ui.naming ? null :
       h('div', { class: 'cal-wrap' },
         h('button', { type: 'button', class: 'btn cal-nav', 'aria-label': 'Earlier month', onclick: () => { const t = new Date(Date.UTC(ui.y, ui.m - 1, 1)); ui.y = t.getUTCFullYear(); ui.m = t.getUTCMonth(); draw(); } }, '‹'),

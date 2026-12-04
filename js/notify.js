@@ -28,8 +28,8 @@ export function newDatesFor({ season, avail, today }) {
     const sent = Object.keys(days).some(k => k.startsWith(c.comp + ':'));
     const open = keys.filter(k => !days[k]);
     const added = open.filter(k => isNewSince(season, avail, k));        // appeared after they last saved
-    if (sent && added.length) out.push({ comp: c.comp, label: c.label, n: added.length, newGroup: false });
-    else if (!sent && fresh.has(c.comp) && open.length) out.push({ comp: c.comp, label: c.label, n: open.length, newGroup: true });
+    if (fresh.has(c.comp) && open.length) out.push({ comp: c.comp, label: c.label, n: open.length, newGroup: true });   // a new group, or one just opened
+    else if (sent && added.length) out.push({ comp: c.comp, label: c.label, n: added.length, newGroup: false });
   }
   return out;
 }
@@ -47,13 +47,22 @@ function describe(list) {
 }
 
 // The notice at the top of My Appointments; stays until every new date is answered.
-export function newDatesBanner(list, onAnswer) {
+const dismissKey = (orgId, email) => `tu-new-dates-dismissed:${orgId}:${email}`;
+const sigOf = list => list.map(x => `${x.comp}:${x.n}`).join('|');
+export function newDatesBanner(list, onAnswer, { orgId, email } = {}) {
   const n = totalOf(list);
   if (!n) return null;
-  return h('section', { class: 'new-dates-note', role: 'status' },
+  // Closed with the cross: gone until something new is added (the list changes).
+  try { if (orgId && localStorage.getItem(dismissKey(orgId, email)) === sigOf(list)) return null; } catch { /* private mode */ }
+  const el = h('section', { class: 'new-dates-note', role: 'status' },
     h('strong', {}, `${n} new date${n === 1 ? '' : 's'} to answer`),
     h('span', {}, describe(list) + '.'),
-    h('a', { class: 'btn primary', href: '/my', onclick: onAnswer }, 'Answer now'));
+    h('a', { class: 'btn primary', href: '/my', onclick: onAnswer }, 'Answer now'),
+    h('button', { type: 'button', class: 'new-dates-x', 'aria-label': 'Dismiss this notice', onclick: () => {
+      try { localStorage.setItem(dismissKey(orgId, email), sigOf(list)); } catch { /* private mode */ }
+      el.remove();
+    } }, '×'));
+  return el;
 }
 
 // The pop-up, once per announcement per member on this device.

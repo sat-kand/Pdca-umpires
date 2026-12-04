@@ -184,6 +184,9 @@ def sign_in(page, email, open_form=True, stay=False):
         page.click("button:has-text('Sign in')")
     expect(page.locator(".who")).to_be_visible()
     page.wait_for_selector("main .card, main h1, main .notice")
+    page.wait_for_timeout(400)
+    if page.locator("dialog.new-dates-pop[open]").count():       # the new-dates pop-up, when the officer has just added a group or dates
+        page.click("dialog.new-dates-pop button:has-text('Later')")
     if not stay and page.locator(".appts-page").count():
         to_avail(page)
     if open_form:
@@ -2352,7 +2355,7 @@ with sync_playwright() as p:
     page.wait_for_selector(".comp-tile")
     page.wait_for_timeout(1500)
     names = page.locator(".comp-tile h2").all_inner_texts()
-    check("Seniors" not in names and "Women" not in names, f"tiles of groups that are gone are no longer shown ({names})")
+    check("Seniors" not in names and "Women" in names, f"tiles of groups that are gone are no longer shown, but a group the officer made stays ({names})")
 
 
     print("A group added after members answered; other associations")

@@ -220,7 +220,7 @@ export async function viewOrgSettings(ctx, section) {
       : (ui.groups.find(g => g.key === groupKeyOf(suggestGroupName(seen.get(gr) || '', org.name || ''))) || ui.groups[0]).key;
     const umpOf = gr => (gr in ui.gradeUmpires ? ui.gradeUmpires[gr] : suggestUmpires(gr, seen.get(gr), { juniors: !!org.juniorsUmpired }));
     // Groups with no grades (left from another association's fixtures, say) are not kept.
-    if (grades.length) ui.groups = ui.groups.filter(g => grades.some(gr => groupOf(gr) === g.key)).concat([]);
+    if (grades.length) ui.groups = ui.groups.filter(g => g.own || grades.some(gr => groupOf(gr) === g.key));   // a group the officer made stays, grades or not
     if (!ui.groups.length) ui.groups = DEFAULT_GROUPS.map(g => ({ ...g }));
     // Grades in their group's order, then by competition, then oldest / highest grade first.
     const gi = k => ui.groups.findIndex(g => g.key === k);
@@ -236,9 +236,10 @@ export async function viewOrgSettings(ctx, section) {
       if (!sug.groups.length) return;
       const before = new Map(ui.groups.map(g => [g.key, g]));
       const now = new Date().toISOString();
-      ui.groups = sug.groups.map(g => ({ ...g, ...(before.has(g.key) ? { ...(before.get(g.key).addedAt ? { addedAt: before.get(g.key).addedAt } : {}), ...(before.get(g.key).closed ? { closed: true } : {}) } : { addedAt: now }) }));
+      ui.groups = sug.groups.map(g => ({ ...g, ...(before.has(g.key) ? { ...(before.get(g.key).addedAt ? { addedAt: before.get(g.key).addedAt } : {}), ...(before.get(g.key).closed ? { closed: true } : {}), ...(before.get(g.key).own ? { own: true } : {}) } : { addedAt: now }) }));
+      for (const g of before.values()) if (g.own && !ui.groups.some(x => x.key === g.key)) ui.groups.push(g);
       ui.gradeGroups = Object.fromEntries(grades.map(gr => [gr, sug.compGroup[seen.get(gr)] || ui.groups[0].key]));
-      ui.groups = ui.groups.filter(g => Object.values(ui.gradeGroups).includes(g.key));
+      ui.groups = ui.groups.filter(g => g.own || Object.values(ui.gradeGroups).includes(g.key));
       grades.sort((a, b) => gi(groupOf(a)) - gi(groupOf(b)) || (seen.get(a) || '').localeCompare(seen.get(b) || '') || compareGrades(a, b));
       draw2();
       box.closest('form')?.dispatchEvent(new Event('input', { bubbles: true }));
@@ -305,7 +306,7 @@ export async function viewOrgSettings(ctx, section) {
           h('label', { class: 'inline open-toggle', title: 'When off, members do not see this group on My availability' },
             h('input', { type: 'checkbox', 'aria-label': `${g.name || 'Group'} open for availability`, checked: !g.closed, onchange: e => { if (e.target.checked) delete g.closed; else g.closed = true; } }), ' Open for availability'),
           ui.groups.length > 1 && !used(g.key) && h('button', { class: 'link', type: 'button', onclick: () => { ui.groups.splice(i, 1); draw2(); } }, 'Remove')))),
-        h('button', { class: 'btn small', type: 'button', onclick: () => { ui.groups.push({ key: 'g' + Date.now().toString(36), name: 'New group', addedAt: new Date().toISOString() }); draw2(); } }, 'Add group'),
+        h('button', { class: 'btn small', type: 'button', onclick: () => { ui.groups.push({ key: 'g' + Date.now().toString(36), name: 'New group', own: true, addedAt: new Date().toISOString() }); draw2(); } }, 'Add group'),
         !grades.length && h('p', { class: 'muted' }, 'Grades appear here once fixtures have been loaded on Allocate.'),
         h('p', { class: 'row-gap' },
           h('button', { class: 'link', type: 'button', onclick: useSuggestions }, 'Regroup by PlayHQ competition')));
@@ -315,14 +316,21 @@ export async function viewOrgSettings(ctx, section) {
     const liveLine = h('p', { class: 'muted small playhq-check', role: 'status', 'aria-live': 'polite', hidden: true });
     const card = saveButton(h('form', { class: 'card groups-card', onsubmit: busy(saveBtn, async e => {
       e.preventDefault();
-      const groups = ui.groups.map(g => ({ key: g.key, name: (g.name || '').trim() || 'Group', ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}) }));
+      const groups = ui.groups.map(g => ({ key: g.key, name: (g.name || '').trim() || 'Group', ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}), ...(g.own ? { own: true } : {}) }));
       const gradeGroups = Object.fromEntries(grades.map(gr => [gr, groupOf(gr)]));
       const gradeUmpires = { ...Object.fromEntries(grades.map(gr => [gr, umpOf(gr)])), ...((store.org && store.org.gradeUmpires) || {}) };   // set on Allocate; only fill in grades with none yet
+      // Groups members can now answer for: new and open, or closed before and open now. Members are told.
+      const wasOpen = new Map(((store.org && store.org.groups) || []).map(g => [g.key, !g.closed]));
+      const opened = groups.filter(g => !g.closed && wasOpen.get(g.key) !== true).map(g => g.key);
       await store.saveOrg({ groups, gradeGroups, gradeUmpires, updatedAt: new Date().toISOString() });
       saved.add('groups');
       applyOrg(store.org);
       // Rebuild the weeks and members' availability dates now, with games in their new groups.
-      const season = await store.getSeason();
+      let season = await store.getSeason();
+      if (season && opened.length) {
+        season = { ...season, notices: [...(season.notices || []), { id: 'n' + Date.now().toString(36), at: new Date().toISOString(), groups: opened, newGroups: opened }].slice(-20) };
+        await store.saveSeason(season);
+      }
       if (bgSync) await bgSync.catch(() => {});                 // let the background update finish first
       if (store.playhq && store.mode !== 'demo') {                // the demo's made-up fixtures are rebuilt when Allocate opens
         // A status line that stays until the update finishes, so it never looks done while it is still working.

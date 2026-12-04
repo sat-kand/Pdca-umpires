@@ -453,7 +453,7 @@ export async function viewMy(ctx, mode = 'availability') {
   if (mode === 'appointments') {
     const page = await appointmentsPage(ctx, host);
     // New dates they have not answered: a notice at the top until they do.
-    const note = newDatesBanner(newDatesFor({ season, avail: existing, today }), () => { S.openNew = true; });
+    const note = newDatesBanner(newDatesFor({ season, avail: existing, today }), () => { S.openNew = true; }, { orgId: S.org && S.org.id, email: S.user && S.user.email });
     const h1 = page && page.querySelector && page.querySelector(':scope > h1');
     if (note && h1) h1.after(note);
     return page;
@@ -499,7 +499,7 @@ export async function viewMy(ctx, mode = 'availability') {
   const editing = {};
   // Arriving from Answer now (the pop-up or the notice): the groups with dates new to them open by themselves.
   const freshGroups = new Set(newDatesFor({ season, avail: existing, today }).map(x => x.comp));
-  const openNew = !!S.openNew; S.openNew = false;
+  const openNew = !!S.openNew;   // kept until they leave My availability, so a second drawing of the page still opens them
   const groupCards = comps.map(c => {
     const k = c.comp, keys = keysOf(c);
     const markAll = h('button', { class: 'link', type: 'button', onclick: () => { keys.forEach(x => { days[x] = 'yes'; paint(x); }); drawStatus(); } }, 'Mark all available');

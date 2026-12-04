@@ -352,6 +352,7 @@ async function busyWhile(fn) {
 }
 function render(quiet) { return (quiet === 'bg' || quiet === 'launch' || quiet === 'auto') ? renderPage(quiet) : busyWhile(() => renderPage(quiet)); }
 async function renderPage(quiet) {
+  if (routePath() !== '/my') S.openNew = false;      // 'Answer now' opens the groups only on My availability
   if (!S.store || restarting) return;                  // the app is starting afresh: nothing more to draw here
   const bg = quiet === 'bg' || quiet === 'launch' || quiet === 'auto';   // built behind the scenes: nothing on screen is touched until it is ready
   if (!bg) typed = false;
