@@ -180,7 +180,7 @@ export function viewMore({ S, orgName, others, switchTo, signOut, install }) {
   const group = (title, rows) => rows.filter(Boolean).length && h('section', { class: 'list-group' }, title && h('h2', { class: 'list-title' }, title), h('ul', { class: 'list' }, rows));
   const name = (S.umpire && S.umpire.name) || S.user.email;
   return h('div', { class: 'more-page' },
-    pageHead({ eyebrow: orgName, title: 'More' }),
+    pageHead({ title: 'More' }),
     h('div', { class: 'more-who' }, h('img', { src: '/img/logo.svg', alt: '', width: 44, height: 44 }),
       h('div', {}, h('strong', {}, orgName), h('span', { class: 'list-sub' }, `${name} · Officer`))),
     group('Association', [row(ICONS.history, 'Past Allocations', { href: '/past' }), row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),

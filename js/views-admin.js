@@ -206,7 +206,7 @@ export async function viewAdminHome(ctx) {
     // Groups whose grades are all set to None need no umpires: no tile.
     const shown = visibleRounds(state.rounds.filter(r => groupNeedsUmpires(r.comp)), today, state.more, startDay);
     setChildren(wrap,
-      pageHead({ eyebrow: state.season && state.season.name, title: 'Allocate', cls: 'home-head', actions: h('div', { class: 'home-sync' },
+      pageHead({ under: state.season && state.season.name, title: 'Allocate', cls: 'home-head', actions: h('div', { class: 'home-sync' },
           h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Updated ${ago(state.season.updatedAt)}` : ''),
           store.playhq && h('button', { class: 'btn', type: 'button', disabled: state.syncing, onclick: () => sync(true) }, 'Update fixtures')) }),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync(true) }, 'Try again')),
@@ -262,7 +262,7 @@ export async function viewPastAllocations(ctx) {
   const past = (await store.listRounds()).filter(r => (r.end || '') < today && (r.published || ((r.stats || {}).filled || 0) > 0))
     .sort((x, y) => (y.start || '').localeCompare(x.start || ''));
   return h('div', {},
-    pageHead({ eyebrow: store.org && store.org.name, title: 'Past Allocations' }),
+    pageHead({ title: 'Past Allocations' }),
     h('section', { class: 'card past-rounds' },
       !past.length && h('p', { class: 'muted' }, 'Nothing here yet. A round moves here once its last day has passed, if it was published or had umpires allocated.'),
       h('ul', { class: 'plain' }, past.map(r => { const st = r.stats || { needed: 0, filled: 0 };
@@ -805,7 +805,7 @@ export async function viewSeasonAvailability(ctx) {
   // Nothing left to answer (no season yet, or the last one is over): the next season can start with the officer's own
   // dates, before PlayHQ has published even its first round.
   if (seasonIsOver(season, today)) {
-    return h('div', {}, pageHead({ eyebrow: store.org && store.org.name, title: 'Availabilities' }),
+    return h('div', {}, pageHead({ under: store.org && store.org.name, title: 'Availabilities' }),
       h('div', { class: 'card empty-dates' },
         h('h2', {}, 'No dates yet'),
         h('p', { class: 'muted' }, 'When PlayHQ publishes the fixtures, their dates show here on their own. To get availability sooner, add the dates you know now.'),
@@ -945,7 +945,7 @@ export async function viewSeasonAvailability(ctx) {
     } }, '\u22ef');
 
     return [
-      pageHead({ eyebrow: season.name, title: 'Availabilities' }),
+      pageHead({ under: season.name, title: 'Availabilities' }),
       h('nav', { class: 'tabs noprint' }, comps.map(c => h('button', { class: 'tab' + (c.key === ui.comp ? ' active' : ''), type: 'button', onclick: () => { ui.comp = c.key; ui.on = null; ui.mem = []; draw(); } }, c.label))),
       h('div', { class: 'page-tools noprint' },
         search, filterButton(nOn, openFilter),
@@ -1652,7 +1652,7 @@ export async function viewUmpires(ctx) {
     const emailB = emailBtn('Email these', shown);
     if (emailB) emailB.classList.add('tools-wide');
     setChildren(wrap,
-      pageHead({ eyebrow: store.org && store.org.name, title: 'Members', actions: h('button', { class: 'btn primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member') }),
+      pageHead({ title: 'Members', actions: h('button', { class: 'btn primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member') }),
       requests.length > 0 && requestsCard(),
       requests.length > 0 && requestsBar(),
       h('div', { class: 'page-tools' }, search, filterButton(nOn, openFilter, h('span', {}, h('span', { class: 'sf-sort' }, 'Sort & '), 'Filter')), h('span', { class: 'tools-gap' }), emailB,

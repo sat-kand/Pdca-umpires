@@ -1571,3 +1571,4 @@ dialog.new-dates-pop { width: min(26rem, calc(100vw - 2rem)); }
   .settings-tabs .tabs::-webkit-scrollbar { display: none; }
   .settings-tabs .tabs > * { flex: none; white-space: nowrap; }
 }
+.page-under { margin-top: 2px; }

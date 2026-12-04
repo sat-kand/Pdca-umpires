@@ -64,7 +64,7 @@ export async function viewAssociations(ctx) {
   const toJoin = orgs.filter(o => !standings.some(x => x.orgId === o.id) && joinSettings(o).open).sort(byName);
   const joinRow = o => h('li', { class: 'org-row' }, h('strong', { class: 'assoc-name' }, o.name), joinBtn(o));
   return h('div', { class: 'narrow-page' },
-    pageHead({ eyebrow: 'Third Umpire', title: 'Join an Association' }),
+    pageHead({ title: 'Join an Association' }),
     h('section', { class: 'card' },
       toJoin.length
         ? h('ul', { class: 'plain org-list' }, toJoin.map(joinRow))
@@ -112,7 +112,7 @@ export async function viewJoin(ctx, orgId) {
     await ctx.chooseOrg(orgId);                      // their first association
     ctx.go('/my');                                   // where they see it: waiting for approval, or availability to give straight away
   }) },
-  pageHead({ eyebrow: 'Third Umpire', title: `Join ${org.name}` }),
+  pageHead({ title: `Join ${org.name}` }),
   h('p', { class: 'muted' }, set.membershipRequired
     ? 'Send your details to the association. The association will approve your request.'
     : 'Send your details to the association. You can give your availability straight away.'),

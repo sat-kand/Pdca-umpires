@@ -2664,7 +2664,7 @@ with sync_playwright() as p:
     check(page.locator(".settings-nav a[href='/settings/groups']:has-text('Availability Sheet')").count() == 1, "the groups section is called Availability sheet")
     nu = page.get_attribute(".settings-nav a[href='/settings/new-umpires']", "title") or ""
     check("you approve" in nu or "no approval" in nu or "Closed" in nu, "each section's tab says what is set now, on hover")
-    check(page.locator(".settings-nav.tabs").count() == 1 and page.locator(".page-head .eyebrow").count() == 1, "Settings has tabs and the page top of Allocate and Availabilities")
+    check(page.locator(".settings-nav.tabs").count() == 1 and page.locator(".page-head h1:has-text('Settings')").count() == 1, "Settings has tabs and the page top of Allocate and Availabilities")
     page.click(".settings-nav a[href='/settings/groups']")
     page.wait_for_selector(".groups-card")
     check(page.url.endswith("/settings/groups") and page.locator(".settings-link.active:has-text('Availability Sheet')").count() == 1, "a section has its own address, and is marked in the tabs")

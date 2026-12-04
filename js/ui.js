@@ -177,13 +177,14 @@ export function filterPopup({ title = 'Filter', groups, onChange, onClear, hint 
 
 // The top of every page, as on Allocate and Availabilities: a small grey line (what the page belongs to,
 // or a link back), the title, and on the right anything about the whole page (a button, when it was updated).
-export function pageHead({ eyebrow, back, title, sub, actions, cls = '' } = {}) {
+export function pageHead({ eyebrow, under, back, title, sub, actions, cls = '' } = {}) {
   const top = back ? h('a', { class: 'eyebrow page-back back-btn', href: back.href }, '← ', back.label)
     : eyebrow ? h('div', { class: 'eyebrow' }, eyebrow) : null;
   const acts = [].concat(actions || []).filter(Boolean);
   return h('div', { class: ('page-head ' + cls).trim() },
     h('div', { class: 'page-title' }, top,
-      h('div', { class: 'title-line' }, h('h1', {}, title), sub ? h('span', { class: 'muted small' }, sub) : null)),
+      h('div', { class: 'title-line' }, h('h1', {}, title), sub ? h('span', { class: 'muted small' }, sub) : null),
+      under ? h('div', { class: 'muted small page-under' }, under) : null),
     acts.length ? h('div', { class: 'page-actions' }, acts) : null);
 }
 

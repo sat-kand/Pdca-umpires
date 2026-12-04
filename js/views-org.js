@@ -474,13 +474,12 @@ export async function viewOrgSettings(ctx, section) {
       'match-reports': () => viewReportForm(ctx, { embedded: true }),
     };
 
-    const orgName = (store.org && store.org.name) || '';
     if (!isAppMode()) {
       // The website: tabs, as on Availabilities and a round's board. Each section has its own address.
       const tabsNav = h('nav', { class: 'tabs settings-nav noprint', 'aria-label': 'Settings sections' },
         list.map(x => h('a', { href: `/settings/${x.key}`, class: 'tab settings-link' + (x === cur ? ' active' : ''), 'aria-current': x === cur ? 'page' : null, title: summary[x.key] || null }, x.title)));
       return h('div', { class: 'settings-page settings-tabs has-section' },
-        pageHead({ eyebrow: orgName, title: 'Settings' }),
+        pageHead({ title: 'Settings' }),
         tabsNav,
         h('div', { class: 'settings-content', 'data-section': cur.key }, await body[cur.key]()));
     }
@@ -495,7 +494,7 @@ export async function viewOrgSettings(ctx, section) {
       h('h1', { class: 'section-title' }, cur.title),                 // the big title of a section, in the installed app
       await body[cur.key]());
     return h('div', { class: 'settings-page' + (section ? ' has-section' : '') },
-      pageHead({ eyebrow: orgName, title: 'Settings' }),
+      pageHead({ title: 'Settings' }),
       h('div', { class: 'settings-layout' }, nav, content));
   }
   await draw();

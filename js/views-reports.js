@@ -33,7 +33,7 @@ export async function viewReports(ctx) {
   const today = nowIn(orgZone(store.org)).date;
   const weekStart = Number.isInteger(store.org && store.org.weekStart) ? store.org.weekStart : 1;
   const off = !form.enabled;                              // off: no new reports are asked for, but the ones sent stay here
-  const head = pageHead({ eyebrow: store.org && store.org.name, title: 'Match Reports', cls: 'rep-head' });
+  const head = pageHead({ title: 'Match Reports', cls: 'rep-head' });
   const offNote = off && h('section', { class: 'card rep-off-note' }, h('div', {}, h('strong', {}, 'Match Reports Are Off'),
     h('p', { class: 'muted small' }, 'Umpires are not being asked for new reports. The reports already sent are below.')),
     h('a', { class: 'btn small', href: '/settings/match-reports' }, 'Open settings'));
