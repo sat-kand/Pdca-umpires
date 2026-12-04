@@ -985,6 +985,8 @@ with sync_playwright() as p:
     page.set_viewport_size({"width": 390, "height": 844})
     check(page.locator(".page-tools .rep-filter-btn").is_visible() and page.locator("table.members thead").is_hidden() and page.locator(".join-bar").is_visible()
           and page.locator(".join-requests").is_hidden(), "on a phone: no headings, one Filter button, and the join requests fold into one bar")
+    check("Sort & Filter" in page.locator(".page-tools .rep-filter-btn").inner_text(), "the Members button is called Sort & Filter")
+    page.evaluate("window.scrollTo(0,0)"); page.screenshot(path="/tmp/mobile/members-tools.png", full_page=False)
     page.click(".page-tools .rep-filter-btn"); page.wait_for_selector("dialog.rep-filter[open]")
     check(page.locator("dialog.rep-filter h3:text-is('Sort By')").is_visible(), "on a phone the Filter pop-up also sorts")
     page.screenshot(path="/tmp/mobile/members-panel.png", full_page=False)

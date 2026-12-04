@@ -1384,7 +1384,9 @@ dialog.rep-pop[open] { display: flex; }
 dialog.avail-import-pop { width: min(46rem, calc(100vw - 2rem)); }
 @media (max-width: 640px) {
   .page-tools { flex-wrap: nowrap; }
-  .page-tools input[type=search] { flex: 1; min-width: 0; width: auto; }
+  .page-tools input[type=search] { flex: 1 1 5rem; min-width: 0; width: auto; }
+  .page-tools .rep-filter-btn { flex: none; white-space: nowrap; padding-left: .6rem; padding-right: .6rem; }
+  .page-tools input[type=search] { padding-left: .6rem; padding-right: .4rem; font-size: .95rem; }
   .page-tools .tools-wide { display: none; }
   .page-tools .tools-more { display: inline-block; }
   .page-tools .tools-gap { display: none; }
