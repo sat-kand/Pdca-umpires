@@ -1419,3 +1419,10 @@ dialog.avail-import-pop { width: min(46rem, calc(100vw - 2rem)); }
 .rep-tap:hover td, .rep-tap:focus-visible td { background: #F6F8FE; }
 .rep-tap:focus-visible { outline: 2px solid var(--royal); outline-offset: -2px; }
 .rep-note { margin: .8rem 0 0; padding: .6rem .8rem; border-radius: 10px; background: var(--ok-l); color: var(--ok); font-weight: 600; font-size: .92rem; }
+
+/* Availabilities grid: First Name, Last Name, then one narrow column per date, headed like the Members table */
+.season-grid th.namehead { text-align: left; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; vertical-align: bottom; padding: .4rem .5rem; }
+.season-grid td.m-first { text-align: left; font-weight: 600; padding: .3rem .3rem .3rem .5rem; }
+.season-grid td.m-last { text-align: left; font-weight: 600; padding: .3rem 1rem .3rem .3rem; }
+.season-grid thead th:not(.namehead) .sort-btn { display: block; margin: 0 auto; padding: 0 .2rem; font-size: .8rem; line-height: 1.1; background: none; border: 0; cursor: pointer; color: var(--muted); }
+.season-grid thead th:not(.namehead) .sort-btn.on { color: var(--ink); }

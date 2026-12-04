@@ -809,7 +809,7 @@ export async function viewSeasonAvailability(ctx) {
   const members = () => people.filter(canUmpire);
   const comps = COMPS.filter(c => groupNeedsUmpires(c.key) && season.calendar.some(e => (e.comp || firstGroup()) === c.key));
   const wrap = h('div');
-  const ui = { comp: comps[0].key, past: false, q: '', on: null, ans: [], mem: [] };   // on = only umpires available that date; ans/mem = Filter choices
+  const ui = { comp: comps[0].key, past: false, q: '', on: null, ans: [], mem: [], sort: null };   // on = only umpires available that date; ans/mem = Filter choices
   const ICON = { yes: '\u2713', no: '\u2717', none: '' };
   const KLASS = { yes: 'ok', no: 'no', none: 'none' };
   const NEXT = { none: 'yes', yes: 'no', no: 'none' };
@@ -858,7 +858,30 @@ export async function viewSeasonAvailability(ctx) {
     const memOf = u => canUmpire(u) ? 'member' : memberStatus(u);
     const inAns = u => !ui.ans.length || ui.ans.includes(ansOf(u));
     const inMem = u => !ui.mem.length || ui.mem.includes(memOf(u));
-    const rows = shownPeople.filter(u => (!q || u.name.toLowerCase().includes(q)) && (!ui.on || st(u, ui.on) === 'yes') && inAns(u) && inMem(u));
+    const filtered = shownPeople.filter(u => (!q || u.name.toLowerCase().includes(q)) && (!ui.on || st(u, ui.on) === 'yes') && inAns(u) && inMem(u));
+    // Default order is the one the Assign board uses: last name, then first name. A heading's sort button sorts by that
+    // column (A to Z or available first, then the reverse on the next tap); people with no answer stay at the end.
+    const RANK = { yes: 0, no: 1 };
+    const dirOf = key => (ui.sort && ui.sort.key === key ? ui.sort.dir : '');
+    const sortOn = key => { const cur = dirOf(key); ui.sort = cur === 'asc' ? { key, dir: 'desc' } : cur === 'desc' ? null : { key, dir: 'asc' }; draw(); const b = wrap.querySelector(`[data-sort="${key}"]`); if (b) b.focus(); };
+    const sortBtn = (key, label, title) => { const on = dirOf(key);
+      return h('button', { type: 'button', class: 'sort-btn' + (on ? ' on' : ''), 'data-sort': key, title, 'aria-label': title, onclick: () => sortOn(key) },
+        label, h('span', { class: 'sort-arrow', 'aria-hidden': 'true' }, on === 'asc' ? '\u25b2' : on === 'desc' ? '\u25bc' : '\u21c5')); };
+    const rows = filtered.slice().sort((a, b) => {
+      if (ui.sort) {
+        const { key, dir } = ui.sort, sign = dir === 'desc' ? -1 : 1;
+        if (key === 'first' || key === 'last') {
+          const x = nameParts(a)[key === 'first' ? 'firstName' : 'lastName'] || '', y = nameParts(b)[key === 'first' ? 'firstName' : 'lastName'] || '';
+          if (!x !== !y) return x ? -1 : 1;
+          const c = x.localeCompare(y, undefined, { sensitivity: 'base' }) * sign; if (c) return c;
+        } else {
+          const x = RANK[st(a, key)] ?? 2, y = RANK[st(b, key)] ?? 2;
+          if ((x === 2) !== (y === 2)) return x === 2 ? 1 : -1;
+          if (x !== y) return (x - y) * sign;
+        }
+      }
+      return compareMembers(a, b);
+    });
     const months = [];
     for (const d of dates) { const m = new Date(d + 'T00:00:00Z').toLocaleDateString('en-AU', { month: 'long', timeZone: 'UTC' }); if (months.length && months[months.length - 1][0] === m) months[months.length - 1][1]++; else months.push([m, 1]); }
     const dayHead = d => { const x = new Date(d + 'T00:00:00Z'); return [x.toLocaleDateString('en-AU', { weekday: 'short', timeZone: 'UTC' }), String(x.getUTCDate())]; };
@@ -920,15 +943,19 @@ export async function viewSeasonAvailability(ctx) {
         !dates.length ? h('p', { class: 'muted' }, 'No upcoming dates in this competition.')
           : h('div', { class: 'table-wrap season-grid' }, h('table', { class: 'board' },
             h('thead', {},
-              h('tr', { class: 'months' }, h('th', { class: 'stick' }, ''), months.map(([m, n]) => h('th', { colspan: n }, m))),
-              h('tr', {}, h('th', { class: 'stick' }, 'Umpire'), dates.map(d => { const [w, n] = dayHead(d);
-                return h('th', { class: (d < today ? 'past ' : '') + (ui.on === d ? 'on' : '') }, h('button', { type: 'button', class: 'datebtn', title: 'Show only umpires available on ' + fmtDay(d), onclick: () => { ui.on = ui.on === d ? null : d; draw(); } }, h('span', { class: 'sub' }, w), h('span', {}, n))); })),
+              h('tr', { class: 'months' }, h('th', { colspan: 2, class: 'namehead' }, ''), months.map(([m, n]) => h('th', { colspan: n }, m))),
+              h('tr', {}, h('th', { class: 'namehead' }, sortBtn('first', 'First Name', 'Sort by first name')), h('th', { class: 'namehead' }, sortBtn('last', 'Last Name', 'Sort by last name')),
+                dates.map(d => { const [w, n] = dayHead(d);
+                  return h('th', { class: (d < today ? 'past ' : '') + (ui.on === d ? 'on' : '') },
+                    h('button', { type: 'button', class: 'datebtn', title: 'Show only umpires available on ' + fmtDay(d), onclick: () => { ui.on = ui.on === d ? null : d; draw(); } }, h('span', { class: 'sub' }, w), h('span', {}, n)),
+                    sortBtn(d, '', 'Sort by ' + fmtDay(d))); })),
             ),
             h('tbody', {}, rows.map(u => h('tr', { class: canUmpire(u) ? '' : 'nonmember' },
-              h('td', { class: 'stick' }, profileLink(u),
+              h('td', { class: 'm-first' }, profileLink(u, nameParts(u).firstName || u.name)),
+              h('td', { class: 'm-last' }, nameParts(u).lastName && h('span', { class: 'm-name' }, nameParts(u).lastName),
                 !canUmpire(u) && h('span', { class: 'chip warn tag' }, STATUS_LABEL[memberStatus(u)])),
               dates.map(d => cell(u, d)))),
-              !rows.length && h('tr', {}, h('td', { class: 'stick muted' }, 'Nobody matches'), dates.map(() => h('td', {})))))),
+              !rows.length && h('tr', {}, h('td', { class: 'muted', colspan: 2 }, 'Nobody matches'), dates.map(() => h('td', {})))))),
         ),
       h('p', { class: 'muted small grid-hint' }, 'Tap a cell to change it: \u2713 available \u2192 \u2717 not available \u2192 blank (no answer). A dot marks cells you set. Tap a date to see who is free that day.'),
     ];
