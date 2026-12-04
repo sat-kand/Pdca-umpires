@@ -295,7 +295,9 @@ with sync_playwright() as p:
     check(page.locator("section.week").count() == 3, "Load next week adds the following week")
     page.locator("section.week").nth(2).locator("a.tile-body").first.click()
     page.wait_for_selector("table.board")
-    goto(page, BASE + "admin")
+    goto(page, BASE + "admin"); page.wait_for_selector(".tile-round, .comp-tile")
+    check(page.evaluate("location.pathname") == "/allocate", "the old /admin address opens Allocate, now at /allocate")
+    goto(page, BASE + "allocate")
     page.wait_for_selector(".tile-round")
     check(page.locator("section.week").count() == 3, "going into a board and back keeps the loaded weeks")
     page.set_viewport_size({"width": 1280, "height": 420})
@@ -777,7 +779,7 @@ with sync_playwright() as p:
     page.click("a.tab:has-text('Back to Allocate')")
 
     print("Admin: past allocations stay available")
-    goto(page, BASE + "admin")
+    goto(page, BASE + "allocate")
     page.wait_for_selector(".tile-round")
     check(page.locator(".past-rounds").count() == 0, "Past allocations is no longer on the Allocate page")
     drawer(page, "Past Allocations")
@@ -818,7 +820,7 @@ with sync_playwright() as p:
     page.wait_for_selector(".report-table")
     check("can no longer be changed" not in page.inner_text("main") and page.locator("button:has-text('Download PDF')").count() == 1,
           "its report says nothing about being closed")
-    goto(page, BASE + "admin")
+    goto(page, BASE + "allocate")
     page.wait_for_selector(".tile-round")
 
     # A round with no grades selected yet still shows everyone's availability for its days.
@@ -874,7 +876,7 @@ with sync_playwright() as p:
         check(cls == sorted(cls, reverse=True), "and the other way on the second click")
     else:
         check(False, "sample data has a round with no grades selected")
-    goto(page, BASE + "admin")
+    goto(page, BASE + "allocate")
     page.wait_for_selector(".tile-round")
 
     print("Admin: season availability dashboard")
@@ -1247,6 +1249,10 @@ with sync_playwright() as p:
     print("Admin: no Membership section in Settings (it comes with payments)")
     drawer(page)
     check(page.locator("dialog.nav-drawer .drawer-head").first.text_content().startswith("Parramatta"), "the menu names the association above its pages")
+    check(page.evaluate("""() => { const hd = document.querySelector('dialog.nav-drawer .drawer-org'), first = document.querySelector('dialog.nav-drawer .drawer-item');
+      return hd && first.textContent.includes('Allocate') && hd.getBoundingClientRect().bottom <= first.getBoundingClientRect().top && hd.scrollWidth <= hd.clientWidth + 1 && getComputedStyle(hd).whiteSpace === 'normal'; }"""),
+          "the association's name sits on top, above Allocate, and wraps rather than being cut off")
+    page.screenshot(path="/tmp/mobile/drawer-org.png")
     page.locator("dialog.nav-drawer .drawer-item", has_text="Settings").click()
     page.wait_for_selector(".settings-nav")
     check(page.locator(".settings-nav a[href='/admin/settings/membership']").count() == 0, "Settings has no Membership section")
@@ -1345,7 +1351,7 @@ with sync_playwright() as p:
     check(imported["sam"]["days"][f"senior:{first}"] == "yes", "so does the new non-member")
 
     print("Allocate: a non-member is offered in a group of their own")
-    goto(page, BASE + "admin")
+    goto(page, BASE + "allocate")
     page.wait_for_selector(".comp-tile")
     tile("Senior").locator("a.tile-body").click()
     page.wait_for_selector("table.board")
@@ -1792,7 +1798,7 @@ with sync_playwright() as p:
     check(page.locator("dialog .chip.pu").count() == 0, "Select grades only marks games someone has chosen now (a stale mark is ignored)")
     page.click("dialog button:has-text('Done')")
     page.wait_for_timeout(300)
-    goto(page, BASE + "admin")
+    goto(page, BASE + "allocate")
     page.wait_for_selector(".dropouts")
     page.evaluate("() => { const b = document.querySelector('.dropouts .alert-head'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); }")
     page.click(".dropouts button:has-text('Got it')")
@@ -2025,7 +2031,7 @@ with sync_playwright() as p:
     fresh.close()
 
     print("Associations: settings, officers, join link")
-    goto(page, BASE + "admin")
+    goto(page, BASE + "allocate")
     page.wait_for_selector(".tile-round")
     check(page.locator("#top .nav").count() == 0 and page.locator("#top .hamburger").is_visible(), "in a browser the page links sit behind a hamburger at the top left")
     drawer(page)
@@ -2060,7 +2066,7 @@ with sync_playwright() as p:
     sign_in(page, "founder@demo.test")
     page.wait_for_selector(".comp-tile, .notice")
     check("Hills Cricket Association" in page.inner_text("body") or page.locator(".comp-tile").count() > 0, "its officer lands in it")
-    goto(page, BASE + "admin")
+    goto(page, BASE + "allocate")
     page.wait_for_selector(".comp-tile, .notice")
     goto(page, BASE + "admin/past")
     page.wait_for_selector("h1:has-text('Past Allocations')")
@@ -2113,7 +2119,7 @@ with sync_playwright() as p:
     page.wait_for_selector(".other-associations")
     check(page.locator(".other-associations .org-row:has-text('Hills') a:has-text('Join')").count() == 1 and page.locator("a[href='/associations'], .who-menu a:has-text('Associations')").count() == 0,
           "My availability offers Hills to join, and the menu has no Associations page")
-    goto(page, BASE + "admin")
+    goto(page, BASE + "allocate")
     page.wait_for_selector(".tile-round")
     drawer(page, "Members")
     page.wait_for_selector("table.members")
@@ -2216,7 +2222,7 @@ with sync_playwright() as p:
           "suspending (on the profile only) stops them umpiring")
     prof = page.evaluate("() => location.pathname")
     u2name = u2["name"]
-    goto(page, BASE + "admin")
+    goto(page, BASE + "allocate")
     page.wait_for_selector("a.tile-body")
     page.locator("a.tile-body").first.click()
     page.wait_for_selector("select.slot")
@@ -2319,7 +2325,7 @@ with sync_playwright() as p:
     org = page.evaluate("() => JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.org")
     check([g["name"] for g in org["groups"]] == ["Seniors"] + start_groups[1:] + ["Women"] and (not women.count() or org["gradeGroups"].get("Senior Women") == org["groups"][3]["key"]),
           "groups can be renamed and added, and a grade moved to another group")
-    goto(page, BASE + "admin")
+    goto(page, BASE + "allocate")
     page.wait_for_selector(".comp-tile")
     page.wait_for_timeout(1500)
     page.wait_for_selector(".comp-tile")
@@ -2347,7 +2353,7 @@ with sync_playwright() as p:
     page.wait_for_selector(".groups-card button[type=submit]:has-text('Saved')")
     ticks_after = page.evaluate("() => JSON.stringify(Object.values(JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.org.gradeUmpires || {}).filter(n => n > 0).length)")
     check(ticks_before == ticks_after, f"regrouping keeps which grades need umpires ({ticks_before} before, {ticks_after} after)")
-    goto(page, BASE + "admin")
+    goto(page, BASE + "allocate")
     page.wait_for_selector(".comp-tile")
     page.wait_for_timeout(1500)
     names = page.locator(".comp-tile h2").all_inner_texts()
@@ -2446,7 +2452,7 @@ with sync_playwright() as p:
       for (const [gr, g] of Object.entries(o.org.gradeGroups)) if (g === t20) o.org.gradeUmpires[gr] = 0;
       if (o.season) o.season.updatedAt = '1970-01-01T00:00:00.000Z'; localStorage.setItem(k, JSON.stringify(d)); }""", t20)
     page.reload()
-    goto(page, BASE + "admin")
+    goto(page, BASE + "allocate")
     page.wait_for_selector(".tile-round")
     page.wait_for_timeout(1500)
     check("T20" not in page.locator(".comp-tile h2").all_inner_texts(), "with every T20 grade set to None, T20 has no tile")
@@ -2811,7 +2817,7 @@ with sync_playwright() as p:
     check(page.locator("main .loading").count() == 0, "Try again loads the page once the server answers")
 
     print("Admin: clearing every grade empties the board even with an unsaved 2nd umpire on it")
-    goto(page, BASE + "admin"); page.wait_for_selector(".comp-tile")
+    goto(page, BASE + "allocate"); page.wait_for_selector(".comp-tile")
     page.locator(".comp-tile:has-text('selected') a.tile-body").first.click(); page.wait_for_selector("table.board")
     page.locator(".slot-add:not(.spacer)").first.click(); page.wait_for_timeout(300)
     page.click("button:has-text('Select grades')"); dlg.wait_for(state="visible")

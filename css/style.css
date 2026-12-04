@@ -1467,3 +1467,4 @@ dialog.nav-drawer.shown::backdrop { background: rgba(15,23,42,.38); }
 @media (prefers-reduced-motion: reduce) { dialog.nav-drawer, dialog.nav-drawer::backdrop { transition: none; } }
 .hamburger { position: relative; }
 .hamburger-badge { position: absolute; top: .15rem; right: .05rem; min-width: 1.1rem; height: 1.1rem; padding: 0 .3rem; border-radius: 999px; background: var(--amber, #b45309); color: #fff; font-size: .68rem; font-weight: 700; line-height: 1.1rem; text-align: center; }
+.drawer-head.drawer-org { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; font-size: .8rem; line-height: 1.35; color: var(--royal); padding: .2rem .75rem .5rem; }

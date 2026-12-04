@@ -158,11 +158,11 @@ with sync_playwright() as p:
         page.tap(f".tabbar a[href='{href}']")
         instant[href] = page.locator(sel).count() > 0 and page.locator("main .loading").count() == 0
     check(all(instant.values()), f"once the logo has gone, every tab opens at once with its content ({instant})")
-    page.tap(".tabbar a[href='/admin']")
+    page.tap(".tabbar a[href='/allocate']")
     first = page.evaluate("document.querySelector('.tile-round').closest('a').getAttribute('href')")
     page.tap(".tile-round >> nth=0")
     check(page.locator(".board, .alloc-board").count() > 0, f"a round board from the Allocate tiles opens at once too ({first})")
-    page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")       # tapped again: back to Allocate's home
+    page.tap(".tabbar a[href='/allocate']"); page.wait_for_selector(".tile-round")       # tapped again: back to Allocate's home
     check(page.locator(".nav-pending").count() == 0 and not page.evaluate("document.documentElement.classList.contains('working')"),
           "back to Allocate from a board: shown at once, and nothing left looking busy")
     page.tap(".tabbar a[href='/admin/members']")
@@ -174,24 +174,24 @@ with sync_playwright() as p:
     check(page.evaluate("location.pathname") == "/admin/members", "the back arrow goes back to Members")
     # Each tab remembers where it was left; tapping the tab you are on goes to its home.
     page.tap("table.members tbody tr >> nth=0"); page.wait_for_selector(".member-profile")
-    page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")
+    page.tap(".tabbar a[href='/allocate']"); page.wait_for_selector(".tile-round")
     page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector(".member-profile")
     check(page.evaluate("location.pathname").startswith("/admin/member/"), "coming back to the Members tab returns to the member's page it was left on")
     check(page.locator(".member-profile").is_visible() and page.locator("main .loading").count() == 0, "...at once, with no loading ring")
     page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector("table.members")
     check(page.evaluate("location.pathname") == "/admin/members", "tapping the tab you are on goes back to that tab's home")
-    page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")
+    page.tap(".tabbar a[href='/allocate']"); page.wait_for_selector(".tile-round")
     page.tap(".tile-round >> nth=0"); page.wait_for_selector(".board, .alloc-board")
     page.goto(BASE + page.evaluate("location.pathname") + "/availability"); page.wait_for_selector(".app-back")
     page.tap(".app-back"); page.wait_for_selector(".tile-round")
-    check(page.evaluate("location.pathname") == "/admin", "back from a round's Availability goes to Allocate, the tab's home")
+    check(page.evaluate("location.pathname") == "/allocate", "back from a round's Availability goes to Allocate, the tab's home")
     # A board left open comes back at once: no dimmed screen, no loading ring.
-    page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round"); page.tap(".tile-round >> nth=0"); page.wait_for_selector(".board, .alloc-board")
+    page.tap(".tabbar a[href='/allocate']"); page.wait_for_selector(".tile-round"); page.tap(".tile-round >> nth=0"); page.wait_for_selector(".board, .alloc-board")
     page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector("table.members")
-    page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".board, .alloc-board", timeout=1500)
+    page.tap(".tabbar a[href='/allocate']"); page.wait_for_selector(".board, .alloc-board", timeout=1500)
     check(page.evaluate("location.pathname").startswith("/admin/round/") and page.locator("main.busy").count() == 0 and page.locator("main .loading").count() == 0,
           "an Allocate board left open comes straight back when you return to the tab (no dimmed screen)")
-    page.tap(".tabbar a[href='/admin']"); page.wait_for_selector(".tile-round")
+    page.tap(".tabbar a[href='/allocate']"); page.wait_for_selector(".tile-round")
     # Coming back to the app (an officer): nothing is redrawn or read again; another person's change is only met when saving.
     page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector("table.members")
     page.evaluate("document.querySelector('table.members').__same = 'same'")

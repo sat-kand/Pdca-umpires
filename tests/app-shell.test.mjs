@@ -7,5 +7,5 @@ test('back from joining an association goes to My Availability, where joining st
   const { parentOf } = await import('../js/app-shell.js');
   assert.equal(parentOf('/join/bcdca', false), '/my');
   assert.equal(parentOf('/associations', false), '/my');
-  assert.equal(parentOf('/admin/round/x/availability', true), '/admin');
+  assert.equal(parentOf('/admin/round/x/availability', true), '/allocate');
 });
