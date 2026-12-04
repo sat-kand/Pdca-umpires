@@ -196,7 +196,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
 
   return h('div', { class: 'member-profile' },
-    self ? pageHead({ eyebrow: 'My Profile', title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
+    self ? pageHead({ title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
       : pageHead({ back: { href: '/members', label: 'Members' }, title: u.name || `${n.firstName} ${n.lastName}` }),
 
     h('div', { class: 'stats' },
@@ -299,7 +299,7 @@ export async function viewMyProfile(ctx) {
 
   const assocList = await myAssociationsList(ctx).catch(e => { console.warn('associations', e); return null; });
   return h('div', { class: 'member-profile' },
-    pageHead({ eyebrow: 'My Profile', title: me.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }),
+    pageHead({ title: me.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }),
     h('section', { class: 'card' }, h('h2', {}, 'My Details'),
       row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
       row('Date of Birth', fmtLong(me.dob)), row('Address', me.address),
@@ -327,7 +327,7 @@ export async function viewPersonProfile(ctx) {
     const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, value || '—'));
     if (!editing) {
       setChildren(root,
-        pageHead({ eyebrow: 'My Profile', title: p.name || `${n.firstName} ${n.lastName}`.trim() || 'My Details',
+        pageHead({ title: p.name || `${n.firstName} ${n.lastName}`.trim() || 'My Details',
           actions: h('button', { class: 'btn primary', type: 'button', onclick: () => { editing = true; draw(); } }, 'Edit my details') }),
         h('section', { class: 'card' }, h('h2', {}, 'My Details'),
           row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', email), row('Mobile', phoneFrom(p.phone)),
@@ -344,7 +344,7 @@ export async function viewPersonProfile(ctx) {
     const last = h('input', { required: true, ...NAME_RULE, value: n.lastName, autocomplete: 'family-name' });
     const inputs = FIELDS.map(([k, label, type]) => [k, label, (k === 'accreditationProvider' ? providerInput(p[k] || '') : h('input', { type, value: p[k] || '', placeholder: 'Optional' }))]);
     const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
-    setChildren(root, pageHead({ eyebrow: 'My Profile', title: 'Edit My Details' }), h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
+    setChildren(root, pageHead({ title: 'Edit My Details' }), h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
       e.preventDefault();
       const next = { email, firstName: first.value.trim(), lastName: last.value.trim(), name: `${first.value.trim()} ${last.value.trim()}`.trim() };
       for (const [k, , el] of inputs) next[k] = el.value.trim();

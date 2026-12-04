@@ -123,6 +123,9 @@ export function openAddDates({ store, season, newSeason = false, comp = null, on
       const keepNow = (season.kept || []).filter(k => { const [c, d] = k.split(':'); return (added[c] || []).includes(d); });
       next = { ...season, added, kept: keepNow, calendar: mergeAdded(season.calendar, added) };
       next.firstSeen = restamp(season, next.calendar);
+      // A notice about dates that are no longer there goes too: nothing is left to tell members about.
+      const stillThere = n => (n.groups || []).some(g => (added[g] || []).some(d => d >= today));
+      next.notices = (season.notices || []).filter(stillThere);
     }
     // New groups join the association's groups (kept by PlayHQ syncs while PlayHQ has no grades for them).
     const newGroups = made.filter(g => work[g.key].size);

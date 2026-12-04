@@ -64,7 +64,7 @@ async function refreshPending(quiet) {
 }
 // New dates a member has not answered (see notify.js): the count on their availability tab and menu item, and, the first
 // time they open My Appointments or My Availability after the officer added dates, a pop-up.
-let newDatesPop = false;
+let newDatesPop = false, newDatesDlg = null;
 async function checkNewDates(quiet) {
   const member = S.user && S.org && S.umpire && membershipOf(S.umpire) === 'member';
   try {
@@ -76,11 +76,13 @@ async function checkNewDates(quiet) {
     }
     const n = totalOf(list);
     if (n !== (S.newDates || 0)) { S.newDates = n; drawHeader(); }
+    // Dates taken off since the pop-up was drawn (it may have come from the copy kept on the phone): it goes too.
+    if (!n && newDatesDlg) { try { newDatesDlg.close(); } catch { /* already closed */ } newDatesDlg = null; newDatesPop = false; }
     if (quiet || !n || newDatesPop || !/^\/(appointments|my)$/.test(routePath())) return;
     const note = noticeToShow(season, S.org.id, S.user.email);
     if (!note) return;
     newDatesPop = true;
-    newDatesPopup({ list, orgName: S.org.name, onAnswer: () => { S.openNew = true; if (routePath() !== '/my') go('/my'); else render(); },
+    newDatesDlg = newDatesPopup({ list, orgName: S.org.name, onAnswer: () => { S.openNew = true; if (routePath() !== '/my') go('/my'); else render(); },
       onLater: () => { newDatesPop = false; markSeen(S.org.id, S.user.email, note.id); } });
   } catch (e) { console.warn('new dates', e); }
 }

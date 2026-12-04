@@ -155,9 +155,7 @@ export async function viewProfile(ctx) {
 
 // The umpire's one and only page: upcoming appointments (if any) and the
 // season's availability, answered with two buttons per day and one Save.
-// The small line above the title on the umpire's own pages: who they are signed in as.
-let whoName = '';
-const availTitle = () => pageHead({ eyebrow: whoName, title: 'My Availability', cls: 'avail-title' });
+const availTitle = () => pageHead({ title: 'My Availability', cls: 'avail-title' });
 
 // One "My Appointments" list for every association the umpire is in, soonest first. Each association adds its
 // own games (main = the open association, extra = the others); with more than one, each game says whose it is.
@@ -189,7 +187,6 @@ export async function viewMy(ctx, mode = 'availability') {
   const { store, S } = ctx;
   ctxOrgId = () => (store.org && store.org.id) || '';
   const u = S.umpire;
-  whoName = (u && u.name) || (S.user && S.user.email) || '';
   if (!u) {
     const page = h('div', { class: 'narrow-page avail-page' }, availTitle(), h('section', { class: 'card avail-card' },
       h('div', { class: 'avail-head head-status' }, h('h2', {}, (store.org && store.org.name) || ''), standingChip({ officer: true, u: null }, store.org)),
@@ -898,5 +895,5 @@ async function appointmentsPage(ctx, host) {
   let reports = null;
   try { reports = await reportsDueSection(ctx); } catch (e) { console.warn('match reports', e); }
   if (reports) empty.hidden = true;
-  return h('div', { class: 'narrow-page appts-page' }, installBanner(), pageHead({ eyebrow: whoName, title: 'My Appointments' }), reports, reports && host.list.children.length ? sectionHead('Coming Up') : null, host.list, empty);
+  return h('div', { class: 'narrow-page appts-page' }, installBanner(), pageHead({ title: 'My Appointments' }), reports, reports && host.list.children.length ? sectionHead('Coming Up') : null, host.list, empty);
 }
