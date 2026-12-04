@@ -337,11 +337,11 @@ with sync_playwright() as p:
     check(True, "tapping Choose Grades on a tile opens the board with the grade picker open")
     page.keyboard.press("Escape")
     if gdlg.is_visible(): page.click("dialog button:has-text('Cancel'), dialog button:has-text('Close')")
-    page.click("a.tab:has-text('Back to Allocate')"); page.wait_for_selector(".comp-tile")
+    page.click("a.page-back:has-text('Allocate')"); page.wait_for_selector(".comp-tile")
     tile("Junior").locator("a.tile-body").click(); page.wait_for_selector(".board-head")
     page.wait_for_timeout(400)
     check(not gdlg.is_visible(), "tapping anywhere else on the tile opens just the board")
-    page.click("a.tab:has-text('Back to Allocate')"); page.wait_for_selector(".comp-tile")
+    page.click("a.page-back:has-text('Allocate')"); page.wait_for_selector(".comp-tile")
     check(page.locator("a.tile-body").count() == 4, "each tile opens its own round")
     check(page.locator(".alloc-home .kpis, .alloc-home .kpi").count() == 0, "no summary numbers above the weeks")
     check(page.locator(".alloc-home .pbar").count() >= 1 and page.locator(".comp-tile .tag").count() >= 1, "tiles show a progress bar and a status tag")
@@ -357,7 +357,7 @@ with sync_playwright() as p:
         dlg.wait_for(state="visible")
 
     def back_to_rounds():
-        page.click("a.tab:has-text('Back to Allocate')")
+        page.click("a.page-back:has-text('Allocate')")
         page.wait_for_selector(".comp-tile")
 
     # A grade that starts with no umpires (as juniors do by default) is still in the popup, unticked.
@@ -433,7 +433,7 @@ with sync_playwright() as p:
     page.click(".publish button:text-is('Save')"); page.wait_for_selector(".publish button:text-is('Save')", state="detached")
     check(cloud_n() == n0 + 1, "Save sends it to the cloud")
     check(page.locator("select.slot option:checked", has_text="Zed Other").count() == 1, "after Save the board shows another admin's change to a different game")
-    page.click("a.tab:has-text('Back to Allocate')")
+    page.click("a.page-back:has-text('Allocate')")
     page.wait_for_selector(".comp-tile")
     check("1 of 2 games filled" in tile("Junior").inner_text(), "Junior tile now shows 1 / 2 filled")
     check("Saved" in tile("Junior").inner_text() and "Not published" not in tile("Junior").inner_text(), "a saved round shows as Saved on the tile, not Not published")
@@ -619,7 +619,7 @@ with sync_playwright() as p:
     check(page.locator(".publish .pub-main").inner_text() == "Save", "changing an allocation after publishing first asks to save the draft")
     page.click(".publish button:text-is('Save')"); page.wait_for_selector(".publish button:text-is('Save')", state="detached")
     check(page.locator(".publish .pub-main").inner_text() == "Re-publish", "once saved the same button becomes Re-publish (step 2)")
-    page.click("a.tab:has-text('Back to Allocate')")
+    page.click("a.page-back:has-text('Allocate')")
     page.wait_for_selector(".comp-tile")
     check("Changes to Publish" in tile("Senior").inner_text(), "the tile says so too")
     tile("Senior").locator("a.tile-body").click()
@@ -629,7 +629,7 @@ with sync_playwright() as p:
     page.click(".publish button:text-is('Save')"); page.wait_for_selector(".publish button:text-is('Save')", state="detached")
     page.wait_for_selector(".publish .pub-main:disabled")
     check(page.locator(".publish .pub-main").inner_text().startswith("Published "), "putting the umpire back clears the warning: nothing differs from what umpires see")
-    page.click("a.tab:has-text('Back to Allocate')")
+    page.click("a.page-back:has-text('Allocate')")
     page.wait_for_selector(".comp-tile")
     check("Published" in tile("Senior").inner_text() and "Changes to Publish" not in tile("Senior").inner_text(), "and the tile is back to Published")
     tile("Senior").locator("a.tile-body").click()
@@ -774,10 +774,10 @@ with sync_playwright() as p:
         return cls
     check("ok" in avail_cell("Senior", "senior"), "umpire 1 is available for the Senior game that day")
     check(page.locator("text=Haven't replied").count() == 0 and page.locator("text=Copy their emails").count() == 0, "the round's availability sheet has no Haven't replied section")
-    page.click("a.tab:has-text('Back to Allocate')")
+    page.click("a.page-back:has-text('Allocate')")
     page.wait_for_selector(".comp-tile")
     check(("no" if "on" in jun_before else "ok") in avail_cell("Junior", "junior"), "...and the Junior game that day keeps its own answer")
-    page.click("a.tab:has-text('Back to Allocate')")
+    page.click("a.page-back:has-text('Allocate')")
 
     print("Admin: past allocations stay available")
     goto(page, BASE + "allocate")
@@ -1266,7 +1266,7 @@ with sync_playwright() as p:
     check(sel.locator("option").all_inner_texts() == ["\u2014", "Ordinary member", "Junior member", "Life member"], "the profile offers the types set up in Settings")
     sel.select_option("Junior member")
     page.wait_for_timeout(300)
-    page.click("a.btn:has-text('← Members')")
+    page.click("a.page-back:has-text('Members')")
     page.wait_for_selector("table.members")
     reload(page)
     page.wait_for_selector("table.members")
@@ -1495,7 +1495,7 @@ with sync_playwright() as p:
     lasts = page.locator("select.slot").first.evaluate("""s => [...s.querySelectorAll('optgroup')].map(g => [...g.children].map(o =>
         [g.label !== 'Already allocated' || !/elsewhere/.test(o.text) ? 0 : 1, o.text.split(' \u00b7 ')[0].split(' ').slice(-1)[0].toLowerCase()]))""")
     check(all(g == sorted(g) for g in lasts) and sum(len(g) for g in lasts) > 3, "names in the umpire lists are in last-name order (already allocated: on a game that day, then player umpire elsewhere)")
-    page.click("a.tab:has-text('Back to Allocate')")
+    page.click("a.page-back:has-text('Allocate')")
     page.wait_for_selector(".comp-tile")
     check(page.locator(".dropouts").count() == 1, "the banner is still there until the officer dismisses it")
     page.evaluate("() => { const b = document.querySelector('.dropouts .alert-head'); if (b && b.getAttribute('aria-expanded') !== 'true') b.click(); }")
@@ -1530,7 +1530,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(400)
     check(page.locator(f".change:has-text('{info['name']} is no longer available')").count() == 0, "a new umpire in that game: its 'no longer available' note goes")
     page.click(".publish button:text-is('Save')"); page.wait_for_selector(".publish button:text-is('Save')", state="detached")
-    page.click("a.tab:has-text('Back to Allocate')")
+    page.click("a.page-back:has-text('Allocate')")
     page.wait_for_selector(".comp-tile")
     check(page.locator(".dropouts").count() == 0, "and so does the Allocate banner")
 
@@ -2385,7 +2385,7 @@ with sync_playwright() as p:
     page.reload()
     page.wait_for_selector(".avail-head")
     mine = page.locator(".avail-head").first
-    check("Parramatta District Cricket Association" in mine.inner_text() and page.locator("h2.page-h:has-text('My Availability')").count() == 1, "one My availability heading above the cards, each card names its association")
+    check("Parramatta District Cricket Association" in mine.inner_text() and page.locator(".page-head h1:has-text('My Availability')").count() == 1, "one My availability heading above the cards, each card names its association")
     cur = page.locator(".avail-card:not(.other-org)")
     chips = cur.locator(".comp-section:has(h2:has-text('Junior')) .comp-head .chip").all_inner_texts()
     check(chips == ["Newly Added"], f"a group added after they answered shows as Newly Added ({chips}; groups {cur.locator('.comp-section h2').all_inner_texts()})")
@@ -2662,11 +2662,12 @@ with sync_playwright() as p:
     check(nav.count() >= 3 and page.locator(".settings-content form.card h2:has-text('Association')").count() == 1 and page.locator(".settings-content .officers").count() == 1 and page.locator(".groups-card").count() == 0,
           "Settings lists its sections and shows one at a time, starting with Association, which includes the admins")
     check(page.locator(".settings-nav a[href='/settings/groups']:has-text('Availability Sheet')").count() == 1, "the groups section is called Availability sheet")
-    check("you approve" in page.inner_text(".settings-nav a[href='/settings/new-umpires']") or "no approval" in page.inner_text(".settings-nav a[href='/settings/new-umpires']") or "Closed" in page.inner_text(".settings-nav a[href='/settings/new-umpires']"),
-          "each section in the list says what is set now")
+    nu = page.get_attribute(".settings-nav a[href='/settings/new-umpires']", "title") or ""
+    check("you approve" in nu or "no approval" in nu or "Closed" in nu, "each section's tab says what is set now, on hover")
+    check(page.locator(".settings-nav.tabs").count() == 1 and page.locator(".page-head .eyebrow").count() == 1, "Settings has tabs and the page top of Allocate and Availabilities")
     page.click(".settings-nav a[href='/settings/groups']")
     page.wait_for_selector(".groups-card")
-    check(page.url.endswith("/settings/groups") and page.locator(".settings-link.active:has-text('Groups')").count() == 1, "a section has its own address, and is marked in the list")
+    check(page.url.endswith("/settings/groups") and page.locator(".settings-link.active:has-text('Availability Sheet')").count() == 1, "a section has its own address, and is marked in the tabs")
     page.goto(BASE + "#/members")
     page.wait_for_selector("table.members")
     check(page.url.endswith("/members") and "#" not in page.url, "an old link with # still opens, and is tidied to the clean address")

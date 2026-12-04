@@ -4,7 +4,7 @@
 // except one card: memberships with other associations. That card shows only the membership itself
 // (association, type, active or not, since when), never another association's availability or games.
 
-import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask , pageHead, sectionHead } from './ui.js';
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, isActiveUmpire, joinSettings } from './logic.js';
 import { feeFor, money, membershipTypes } from './views-org.js';
 import { myAssociationsList } from './views-join.js';
@@ -196,10 +196,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
 
   return h('div', { class: 'member-profile' },
-    h('div', { class: 'row-between' },
-      h('h1', {}, u.name || `${n.firstName} ${n.lastName}`),
-      self ? h('span', { class: 'row-gap' }, h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details'), ' ', h('a', { class: 'btn back-btn', href: '/' }, '← My availability'))
-        : h('a', { class: 'btn back-btn', href: '/members' }, '← Members')),
+    self ? pageHead({ eyebrow: 'My Profile', title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
+      : pageHead({ back: { href: '/members', label: 'Members' }, title: u.name || `${n.firstName} ${n.lastName}` }),
 
     h('div', { class: 'stats' },
       stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game Umpired Here' : 'Games Umpired Here'),
@@ -301,15 +299,13 @@ export async function viewMyProfile(ctx) {
 
   const assocList = await myAssociationsList(ctx).catch(e => { console.warn('associations', e); return null; });
   return h('div', { class: 'member-profile' },
-    h('div', { class: 'row-between' },
-      h('h1', {}, me.name || `${n.firstName} ${n.lastName}`),
-      h('span', { class: 'row-gap' }, h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details'), ' ', h('a', { class: 'btn back-btn', href: '/' }, '← Home'))),
+    pageHead({ eyebrow: 'My Profile', title: me.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }),
     h('section', { class: 'card' }, h('h2', {}, 'My Details'),
       row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
       row('Date of Birth', fmtLong(me.dob)), row('Address', me.address),
       row('Accreditation No.', me.accreditation), row('Accreditation Provider', me.accreditationProvider),
       h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your associations.')),
-    h('h2', { class: 'section-head' }, 'My Associations'),
+    sectionHead('My Associations'),
     assocList && h('section', { class: 'card' }, assocList),
     sections.filter(Boolean),
     !sections.some(Boolean) && h('p', { class: 'muted' }, 'No memberships yet.'));
@@ -331,14 +327,15 @@ export async function viewPersonProfile(ctx) {
     const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, value || '—'));
     if (!editing) {
       setChildren(root,
-        h('div', { class: 'row-between' }, h('h1', {}, p.name || `${n.firstName} ${n.lastName}`.trim() || 'My Details'),
-          h('span', { class: 'row-gap' }, h('button', { class: 'btn primary', type: 'button', onclick: () => { editing = true; draw(); } }, 'Edit my details'), ' ', h('a', { class: 'btn back-btn', href: '/' }, '← Home'))),
+        pageHead({ eyebrow: 'My Profile', title: p.name || `${n.firstName} ${n.lastName}`.trim() || 'My Details',
+          actions: h('button', { class: 'btn primary', type: 'button', onclick: () => { editing = true; draw(); } }, 'Edit my details') }),
         h('section', { class: 'card' }, h('h2', {}, 'My Details'),
           row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', email), row('Mobile', phoneFrom(p.phone)),
           row('Date of Birth', fmtLong(p.dob)), row('Address', p.address),
           row('Accreditation No.', p.accreditation), row('Accreditation Provider', p.accreditationProvider),
           h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to the associations you join.')),
-        h('section', { class: 'card' }, h('h2', {}, 'My Associations'),
+        sectionHead('My Associations'),
+        h('section', { class: 'card' },
           assocList || [h('p', { class: 'muted' }, 'You are not in an association yet.'),
             h('a', { class: 'btn primary', href: '/associations' }, 'Join an Association')]));
       return;
@@ -347,7 +344,7 @@ export async function viewPersonProfile(ctx) {
     const last = h('input', { required: true, ...NAME_RULE, value: n.lastName, autocomplete: 'family-name' });
     const inputs = FIELDS.map(([k, label, type]) => [k, label, (k === 'accreditationProvider' ? providerInput(p[k] || '') : h('input', { type, value: p[k] || '', placeholder: 'Optional' }))]);
     const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
-    setChildren(root, h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
+    setChildren(root, pageHead({ eyebrow: 'My Profile', title: 'Edit My Details' }), h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
       e.preventDefault();
       const next = { email, firstName: first.value.trim(), lastName: last.value.trim(), name: `${first.value.trim()} ${last.value.trim()}`.trim() };
       for (const [k, , el] of inputs) next[k] = el.value.trim();
@@ -355,7 +352,6 @@ export async function viewPersonProfile(ctx) {
       mine.current = { ...mine.current, ...next };
       editing = false; toast('Details saved'); draw();
     }) },
-    h('h1', {}, 'My Details'),
     h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
     inputs.map(([, label, el]) => h('label', {}, label, el)),
     h('p', {}, btn, ' ', h('button', { class: 'btn', type: 'button', onclick: () => { editing = false; draw(); } }, 'Cancel'))));

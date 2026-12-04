@@ -1,7 +1,7 @@
 // Match reports: the admin's Reports page (who has sent theirs, a week at a time, as a list or one table), the form's
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
-import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton } from './ui.js';
+import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton , pageHead, sectionHead } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
 import {
   QUESTION_BANK, REPORT_TYPES, typeLabel, reportForm, bankQuestion, cleanQuestion, questionProblem, newQuestionId, questionParts, isHidden, shownParts, askedAnswers, conditionOf,
@@ -33,7 +33,7 @@ export async function viewReports(ctx) {
   const today = nowIn(orgZone(store.org)).date;
   const weekStart = Number.isInteger(store.org && store.org.weekStart) ? store.org.weekStart : 1;
   const off = !form.enabled;                              // off: no new reports are asked for, but the ones sent stay here
-  const head = h('div', { class: 'page-head rep-head' }, h('h1', {}, 'Match Reports'));
+  const head = pageHead({ eyebrow: store.org && store.org.name, title: 'Match Reports', cls: 'rep-head' });
   const offNote = off && h('section', { class: 'card rep-off-note' }, h('div', {}, h('strong', {}, 'Match Reports Are Off'),
     h('p', { class: 'muted small' }, 'Umpires are not being asked for new reports. The reports already sent are below.')),
     h('a', { class: 'btn small', href: '/settings/match-reports' }, 'Open settings'));
@@ -237,7 +237,7 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
     const due = h('select', { 'aria-label': 'Reports due', onchange: e => save({ ...form, dueDays: e.target.value === 'none' ? null : Number(e.target.value) }) },
       [0, 1, 2, 3, 5, 7, null].map(n => h('option', { value: n == null ? 'none' : String(n), selected: n === form.dueDays }, dueText({ dueDays: n }))));
     setChildren(root,
-      !embedded && h('div', { class: 'page-head' }, h('div', {}, h('a', { href: '/reports', class: 'small' }, '‹ Match Reports'), h('h1', {}, 'Report Questions'))),
+      !embedded && pageHead({ back: { href: '/reports', label: 'Match Reports' }, title: 'Report Questions' }),
       h('section', { class: 'card rep-settings' },
         h('label', { class: 'rep-switch' }, enabled, h('span', {}, h('strong', {}, 'Ask Umpires for Match Reports'), h('span', { class: 'muted small' }, 'Every umpire on a published game, once it is over'))),
         h('label', { class: 'rep-due-set' }, h('span', {}, 'Due'), due),
@@ -419,7 +419,7 @@ export async function reportsDueSection(ctx) {
   }
   if (!cards.length) return null;
   cards.sort((a, b) => (a.classList.contains('sent') - b.classList.contains('sent')) || b.dataset.sort.localeCompare(a.dataset.sort));
-  return h('section', { class: 'rep-due-sec' }, h('h2', { class: 'page-h' }, 'Match Reports'), h('ul', { class: 'plain rep-due-list' }, cards));
+  return h('section', { class: 'rep-due-sec' }, sectionHead('Match Reports'), h('ul', { class: 'plain rep-due-list' }, cards));
 }
 
 // Past Appointments on My Profile: where the match report for each game stands, with a way to fill it in, change it or read it.

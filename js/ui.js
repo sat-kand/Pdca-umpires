@@ -174,3 +174,20 @@ export function filterPopup({ title = 'Filter', groups, onChange, onClear, hint 
   const pop = popup('rep-filter', title, box);
   return pop;
 }
+
+// The top of every page, as on Allocate and Availabilities: a small grey line (what the page belongs to,
+// or a link back), the title, and on the right anything about the whole page (a button, when it was updated).
+export function pageHead({ eyebrow, back, title, sub, actions, cls = '' } = {}) {
+  const top = back ? h('a', { class: 'eyebrow page-back back-btn', href: back.href }, '← ', back.label)
+    : eyebrow ? h('div', { class: 'eyebrow' }, eyebrow) : null;
+  const acts = [].concat(actions || []).filter(Boolean);
+  return h('div', { class: ('page-head ' + cls).trim() },
+    h('div', { class: 'page-title' }, top,
+      h('div', { class: 'title-line' }, h('h1', {}, title), sub ? h('span', { class: 'muted small' }, sub) : null)),
+    acts.length ? h('div', { class: 'page-actions' }, acts) : null);
+}
+
+// A heading over a run of cards, as "This Week" on Allocate: the name, a grey note beside it, a line under.
+export function sectionHead(title, note, cls = '') {
+  return h('div', { class: ('section-head ' + cls).trim() }, h('h2', {}, title), note ? h('span', { class: 'muted' }, note) : null);
+}

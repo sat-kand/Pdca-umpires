@@ -3,7 +3,7 @@
 import { reportsDueSection } from './views-reports.js';
 import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
-import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, sectionHead } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
@@ -155,7 +155,9 @@ export async function viewProfile(ctx) {
 
 // The umpire's one and only page: upcoming appointments (if any) and the
 // season's availability, answered with two buttons per day and one Save.
-const availTitle = () => h('h2', { class: 'page-h' }, 'My Availability');
+// The small line above the title on the umpire's own pages: who they are signed in as.
+let whoName = '';
+const availTitle = () => pageHead({ eyebrow: whoName, title: 'My Availability', cls: 'avail-title' });
 
 // One "My Appointments" list for every association the umpire is in, soonest first. Each association adds its
 // own games (main = the open association, extra = the others); with more than one, each game says whose it is.
@@ -177,7 +179,7 @@ function apptHost() {
     // Where it goes when the page has no list of its own yet: above "My Availability".
     place(root) {
       if (head.isConnected) return;
-      const at = root.querySelector(':scope > .page-h, :scope > h1, :scope > section');
+      const at = root.querySelector(':scope > .page-head, :scope > section');
       if (at) at.before(head, list); else root.append(head, list);
     } };
   return host;
@@ -187,8 +189,9 @@ export async function viewMy(ctx, mode = 'availability') {
   const { store, S } = ctx;
   ctxOrgId = () => (store.org && store.org.id) || '';
   const u = S.umpire;
+  whoName = (u && u.name) || (S.user && S.user.email) || '';
   if (!u) {
-    const page = h('div', { class: 'narrow-page' }, availTitle(), h('section', { class: 'card avail-card' },
+    const page = h('div', { class: 'narrow-page avail-page' }, availTitle(), h('section', { class: 'card avail-card' },
       h('div', { class: 'avail-head head-status' }, h('h2', {}, (store.org && store.org.name) || ''), standingChip({ officer: true, u: null }, store.org)),
       joinSettings(store.org).open
         ? [h('p', { class: 'muted' }, 'To give your own availability here, join the association first, the same as any umpire.'), joinBtn(store.org)]
@@ -198,7 +201,7 @@ export async function viewMy(ctx, mode = 'availability') {
     return page;
   }
   const [season, rounds] = await Promise.all([store.getSeason(), store.listRounds()]);
-  const root = h('div', { class: 'narrow-page' }, installBanner());
+  const root = h('div', { class: 'narrow-page avail-page' }, installBanner());
   // Everyone who is (or is asking to be) a member gives availability; that is what makes them an
   // Active umpire. Suspended and rejected people are not asked.
   const status = membershipOf(u);
@@ -454,8 +457,8 @@ export async function viewMy(ctx, mode = 'availability') {
     const page = await appointmentsPage(ctx, host);
     // New dates they have not answered: a notice at the top until they do.
     const note = newDatesBanner(newDatesFor({ season, avail: existing, today }), () => { S.openNew = true; }, { orgId: S.org && S.org.id, email: S.user && S.user.email });
-    const h1 = page && page.querySelector && page.querySelector(':scope > h1');
-    if (note && h1) h1.after(note);
+    const top = page && page.querySelector && page.querySelector(':scope > .page-head');
+    if (note && top) top.after(note);
     return page;
   }
 
@@ -895,5 +898,5 @@ async function appointmentsPage(ctx, host) {
   let reports = null;
   try { reports = await reportsDueSection(ctx); } catch (e) { console.warn('match reports', e); }
   if (reports) empty.hidden = true;
-  return h('div', { class: 'narrow-page appts-page' }, installBanner(), h('h1', {}, 'My Appointments'), reports, reports && host.list.children.length ? h('h2', { class: 'page-h' }, 'Coming Up') : null, host.list, empty);
+  return h('div', { class: 'narrow-page appts-page' }, installBanner(), pageHead({ eyebrow: whoName, title: 'My Appointments' }), reports, reports && host.list.children.length ? sectionHead('Coming Up') : null, host.list, empty);
 }

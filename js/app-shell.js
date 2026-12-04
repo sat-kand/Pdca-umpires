@@ -5,7 +5,7 @@
 // - native touch: no grey tap flash, no double-tap zoom, no long-press link menu on the bars, no zoom on typing.
 // App mode is on when the app is opened from the home screen on a phone-sized screen. To preview it in a
 // browser, open any page with ?app=1 (and ?app=0 to switch the preview off again).
-import { h } from './ui.js';
+import { h, pageHead, sectionHead } from './ui.js';
 
 const PHONE = '(max-width: 640px)';
 const STANDALONE = '(display-mode: standalone)';
@@ -180,7 +180,7 @@ export function viewMore({ S, orgName, others, switchTo, signOut, install }) {
   const group = (title, rows) => rows.filter(Boolean).length && h('section', { class: 'list-group' }, title && h('h2', { class: 'list-title' }, title), h('ul', { class: 'list' }, rows));
   const name = (S.umpire && S.umpire.name) || S.user.email;
   return h('div', { class: 'more-page' },
-    h('h1', {}, 'More'),
+    pageHead({ eyebrow: orgName, title: 'More' }),
     h('div', { class: 'more-who' }, h('img', { src: '/img/logo.svg', alt: '', width: 44, height: 44 }),
       h('div', {}, h('strong', {}, orgName), h('span', { class: 'list-sub' }, `${name} · Officer`))),
     group('Association', [row(ICONS.history, 'Past Allocations', { href: '/past' }), row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),

@@ -5,7 +5,7 @@
 // already on their profile is filled in), and the request waits for its officers to approve it. An association
 // can instead say membership is not needed to umpire: then they can give availability as soon as they ask.
 
-import { h, NAME_RULE, providerInput, toast, busy, routePath, ask } from './ui.js';
+import { h, NAME_RULE, providerInput, toast, busy, routePath, ask , pageHead, sectionHead } from './ui.js';
 import { membershipOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
 
 const byName = (a, b) => (a.name || '').localeCompare(b.name || '');
@@ -64,7 +64,7 @@ export async function viewAssociations(ctx) {
   const toJoin = orgs.filter(o => !standings.some(x => x.orgId === o.id) && joinSettings(o).open).sort(byName);
   const joinRow = o => h('li', { class: 'org-row' }, h('strong', { class: 'assoc-name' }, o.name), joinBtn(o));
   return h('div', { class: 'narrow-page' },
-    h('h1', {}, 'Join an Association'),
+    pageHead({ eyebrow: 'Third Umpire', title: 'Join an Association' }),
     h('section', { class: 'card' },
       toJoin.length
         ? h('ul', { class: 'plain org-list' }, toJoin.map(joinRow))
@@ -112,7 +112,7 @@ export async function viewJoin(ctx, orgId) {
     await ctx.chooseOrg(orgId);                      // their first association
     ctx.go('/my');                                   // where they see it: waiting for approval, or availability to give straight away
   }) },
-  h('h1', {}, `Join ${org.name}`),
+  pageHead({ eyebrow: 'Third Umpire', title: `Join ${org.name}` }),
   h('p', { class: 'muted' }, set.membershipRequired
     ? 'Send your details to the association. The association will approve your request.'
     : 'Send your details to the association. You can give your availability straight away.'),

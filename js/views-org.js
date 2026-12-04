@@ -1,7 +1,7 @@
 // Screens about associations: choosing one, creating one, and its settings.
 // Every association has its own umpires, officers, fixtures and allocations.
 
-import { h, toast, busy, copyText, setChildren, todayLocal, ask } from './ui.js';
+import { h, toast, busy, copyText, setChildren, todayLocal, ask , pageHead, sectionHead } from './ui.js';
 import { syncFixtures } from './rounds.js';
 import { fixtureApi, fetchSeasons, fetchCompetitions } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
@@ -474,19 +474,28 @@ export async function viewOrgSettings(ctx, section) {
       'match-reports': () => viewReportForm(ctx, { embedded: true }),
     };
 
+    const orgName = (store.org && store.org.name) || '';
+    if (!isAppMode()) {
+      // The website: tabs, as on Availabilities and a round's board. Each section has its own address.
+      const tabsNav = h('nav', { class: 'tabs settings-nav noprint', 'aria-label': 'Settings sections' },
+        list.map(x => h('a', { href: `/settings/${x.key}`, class: 'tab settings-link' + (x === cur ? ' active' : ''), 'aria-current': x === cur ? 'page' : null, title: summary[x.key] || null }, x.title)));
+      return h('div', { class: 'settings-page settings-tabs has-section' },
+        pageHead({ eyebrow: orgName, title: 'Settings' }),
+        tabsNav,
+        h('div', { class: 'settings-content', 'data-section': cur.key }, await body[cur.key]()));
+    }
     const nav = h('nav', { class: 'settings-nav', 'aria-label': 'Settings sections' },
       h('ul', { class: 'plain' }, list.map(x => h('li', {},
         h('a', { href: `/settings/${x.key}`, class: 'settings-link' + (x === cur ? ' active' : ''), 'aria-current': x === cur ? 'page' : null },
           // In the installed app: a drawn icon on a coloured tile, as in a phone's own Settings.
-          isAppMode() ? h('span', { class: `list-icon ${x.tint}`, 'aria-hidden': 'true' }, ICONS[x.app]()) : h('span', { class: 'settings-icon', 'aria-hidden': 'true' }, x.icon),
+          h('span', { class: `list-icon ${x.tint}`, 'aria-hidden': 'true' }, ICONS[x.app]()),
           h('span', { class: 'settings-text' }, h('strong', {}, x.title), h('span', { class: 'muted small' }, summary[x.key])),
           h('span', { class: 'settings-chev', 'aria-hidden': 'true' }, '›'))))));
     const content = h('div', { class: 'settings-content', 'data-section': cur.key },
-      h('a', { href: '/settings', class: 'settings-back' }, '‹ Settings'),
       h('h1', { class: 'section-title' }, cur.title),                 // the big title of a section, in the installed app
       await body[cur.key]());
     return h('div', { class: 'settings-page' + (section ? ' has-section' : '') },
-      h('h1', {}, 'Settings'),
+      pageHead({ eyebrow: orgName, title: 'Settings' }),
       h('div', { class: 'settings-layout' }, nav, content));
   }
   await draw();
