@@ -82,18 +82,9 @@ export function mapsLink(g) {
 }
 
 // Pages are real paths (/members, /join/bcdca). The server sends every path to index.html and this runs the screen.
-// Officer pages used to sit under /admin (/admin/members, /admin for Allocate). Old links and bookmarks still open
-// the page, and the address is tidied to the new one.
-export const routePath = () => {
-  const p = location.pathname.replace(/\/+$/, '') || '/';
-  const old = /^\/admin(\/.*)?$/.exec(p);
-  if (!old) return p;
-  const to = old[1] || '/allocate';
-  history.replaceState(history.state, '', to + location.search + location.hash);
-  return to;
-};
+export const routePath = () => location.pathname.replace(/\/+$/, '') || '/';
 // Pages only an officer can open.
-export const OFFICER_PATH = /^\/(allocate|availability|reports|members|umpires|member|settings|past|round)(\/|$)/;
+export const OFFICER_PATH = /^\/(allocate|availability|reports|members|member|settings|past|round)(\/|$)/;
 export function navigate(path, { replace = false } = {}) {
   // inApp marks pages reached from inside the app, so the installed app's Back arrow knows it can go back.
   if (location.pathname + location.search !== path) history[replace ? 'replaceState' : 'pushState'](replace ? history.state : { inApp: true }, '', path);

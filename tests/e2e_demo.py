@@ -295,10 +295,6 @@ with sync_playwright() as p:
     check(page.locator("section.week").count() == 3, "Load next week adds the following week")
     page.locator("section.week").nth(2).locator("a.tile-body").first.click()
     page.wait_for_selector("table.board")
-    goto(page, BASE + "admin"); page.wait_for_selector(".tile-round, .comp-tile")
-    check(page.evaluate("location.pathname") == "/allocate", "the old /admin address opens Allocate, now at /allocate")
-    goto(page, BASE + "admin/availability"); page.wait_for_selector(".season-grid, main h1")
-    check(page.evaluate("location.pathname") == "/availability" and page.locator("main h1", has_text="Availabilities").count() == 1, "an old /admin/... link still opens its page, at the address without admin")
     goto(page, BASE + "allocate")
     page.wait_for_selector(".tile-round")
     check(page.locator("section.week").count() == 3, "going into a board and back keeps the loaded weeks")
@@ -808,7 +804,7 @@ with sync_playwright() as p:
         const d = new Date(); d.setDate(d.getDate() - 60); r.end = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; r.dates = [r.end]; r.start = r.end;
         localStorage.setItem(k, JSON.stringify(db)); return r.id; }""")
     page.reload()
-    goto(page, BASE + f"admin/round/{old}")
+    goto(page, BASE + f"round/{old}")
     page.wait_for_selector("table.board")
     check(page.locator("a.tab:has-text('Assign')").count() == 1 and page.locator(".publish button").count() >= 1 and "/report" not in page.url,
           "a round that finished two months ago still opens on the Assign board with Save / Publish")
@@ -818,7 +814,7 @@ with sync_playwright() as p:
     page.click(".publish button:text-is('Save')"); page.wait_for_selector(".publish button:text-is('Save')", state="detached")
     page.click(".publish .pub-main"); page.wait_for_selector(".publish .pub-main:disabled")
     check(page.locator(".publish .pub-main").inner_text().startswith("Published "), "its umpires can be changed, saved and published again")
-    goto(page, BASE + f"admin/round/{old}/report")
+    goto(page, BASE + f"round/{old}/report")
     page.wait_for_selector(".report-table")
     check("can no longer be changed" not in page.inner_text("main") and page.locator("button:has-text('Download PDF')").count() == 1,
           "its report says nothing about being closed")
@@ -830,7 +826,7 @@ with sync_playwright() as p:
         const r = Object.values(o.rounds).find(r => r.end >= t && Object.values(o.games[r.id] || {}).length && Object.values(o.games[r.id]).every(g => !(g.slots > 0)));
         return r && r.id; }""")
     if jr0:
-        goto(page, BASE + f"admin/round/{jr0}/availability")
+        goto(page, BASE + f"round/{jr0}/availability")
         page.wait_for_selector("td.av")
         check(page.locator("td.av.ok, td.av.no").count() > 0, "a round with no grades selected still shows availability for its days")
         ranks = page.locator("table.board tbody tr").evaluate_all("""l => l.map(tr => { const c = [...tr.querySelectorAll('td.av')];
@@ -1244,9 +1240,6 @@ with sync_playwright() as p:
           and page.locator("table.members button:has-text('Approve'), table.members button:has-text('Reject')").count() == 0,
           "the members table has no tick boxes or Approve / Reject buttons (those are in the Join requests card)")
     col_filter(page, "umpiring", "")
-    goto(page, BASE + "members")
-    page.wait_for_selector("table.members")
-    check(page.locator("h1").first.inner_text() == "Members", "the old /umpires link still opens it")
 
     print("Admin: no Membership section in Settings (it comes with payments)")
     drawer(page)
@@ -1524,7 +1517,7 @@ with sync_playwright() as p:
     check(not back["inSlot"] and "no longer available" in back["note"], "they are NOT put back: the pull-out stands until the officer decides")
 
     print("The officer fills the place: the warning goes")
-    goto(page, BASE + f"admin/round/{info['roundId']}")
+    goto(page, BASE + f"round/{info['roundId']}")
     page.wait_for_selector(f".change:has-text('{info['name']} is no longer available')")
     row = page.locator(f"tr:has(.change:has-text('{info['name']} is no longer available'))").first
     empty = row.locator("select.slot.empty").first
@@ -1546,7 +1539,7 @@ with sync_playwright() as p:
     check(page.locator(f".appt[data-date='{info['date']}']").count() == 0, "the umpire just put in does not see the game yet")
     sign_out(page)
     sign_in(page, "admin@demo.test")
-    goto(page, BASE + f"admin/round/{info['roundId']}")
+    goto(page, BASE + f"round/{info['roundId']}")
     page.wait_for_selector(".publish button:has-text('Re-publish')")
     page.click(".publish button:has-text('Re-publish')")
     page.wait_for_selector(".publish .pub-main:disabled")
@@ -1770,7 +1763,7 @@ with sync_playwright() as p:
     page.wait_for_timeout(400)
     sign_out(page)
     sign_in(page, "admin@demo.test")
-    goto(page, BASE + f"admin/round/{pu_round}")
+    goto(page, BASE + f"round/{pu_round}")
     page.wait_for_selector("table.board")
     check(page.locator("tr:has(.chip.pu):has-text('Cobras')").count() >= 1, f"the newly chosen game, same grade and week, is on the Assign board with them as player umpire ({other})")
     # The officer keeps the board open; meanwhile the umpire (on their own device) removes that choice.
@@ -1783,7 +1776,7 @@ with sync_playwright() as p:
     page.reload(); page.wait_for_selector("table.board")
     check(page.locator("tr:has(.chip.pu):has-text('Cobras')").count() == 0, "a refresh of the page shows the umpire's change")
     check(page.locator(".publish button:has-text('Re-publish')").count() == 1, "and it waits for the officer to Re-publish")
-    goto(page, BASE + f"admin/round/{gave_round}/availability")
+    goto(page, BASE + f"round/{gave_round}/availability")
     page.wait_for_selector("td.av")
     # Data left over from before this was fixed: a game still marked as a player umpire game, nobody chose it.
     rid = page.evaluate("() => { const g = JSON.parse(localStorage.getItem('pdca-umpires-demo-v2')).orgs.pdca.games; return location.pathname.split(/[/?]/).find(x => x in g); }")

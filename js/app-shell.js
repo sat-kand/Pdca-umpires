@@ -69,7 +69,7 @@ export const ICONS = {
 };
 
 // The tabs: officers get Allocate, Availability, Members and More; umpires get Availability and Profile.
-const TOP_ADMIN = { '/allocate': 1, '/availability': 1, '/reports': 1, '/members': 1, '/umpires': 1, '/more': 1 };
+const TOP_ADMIN = { '/allocate': 1, '/availability': 1, '/reports': 1, '/members': 1, '/more': 1 };
 const TOP_UMPIRE = { '/': 1, '/appointments': 1, '/my': 1, '/profile': 1 };
 export const isTopPage = (path, isAdmin) => !!(isAdmin ? TOP_ADMIN : TOP_UMPIRE)[path];
 
@@ -81,7 +81,7 @@ export function parentOf(path, isAdmin) {
   if (/^\/reports\//.test(path)) return '/reports';
   if (/^\/report\//.test(path)) return '/appointments';
   if (/^\/(settings|past)$/.test(path) || (['/my', '/profile', '/appointments'].includes(path) && isAdmin)) return '/more';
-  if (/^\/(availability|reports|members|umpires|past|settings)(\/|$)/.test(path)) return '/allocate';
+  if (/^\/(availability|reports|members|past|settings)(\/|$)/.test(path)) return '/allocate';
   if (path === '/profile/edit') return '/profile';
   if (/^\/(join\/|associations$)/.test(path)) return '/my';            // joining is started from My Availability
   return '/';
@@ -90,7 +90,7 @@ export function parentOf(path, isAdmin) {
 // Each tab remembers the page it was left on; tapping the tab you are already on goes back to its home.
 const lastIn = new Map();
 const tabsFor = isAdmin => isAdmin
-  ? [['/allocate', /^\/(allocate|past)$|^\/round\//], ['/availability', /^\/availability$/], ['/reports', /^\/reports(\/|$)/], ['/members', /^\/(members|umpires|member\/)/],
+  ? [['/allocate', /^\/(allocate|past)$|^\/round\//], ['/availability', /^\/availability$/], ['/reports', /^\/reports(\/|$)/], ['/members', /^\/(members|member\/)/],
     ['/more', /^\/(more|settings|past|my|profile|appointments|report)(\/|$)/]]
   : [['/appointments', /^\/(appointments$|report\/)/], ['/my', /^\/(my)?$/], ['/profile', /^\/profile/]];
 export function rememberTab(path, isAdmin) {

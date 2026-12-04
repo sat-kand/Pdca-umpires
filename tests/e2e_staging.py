@@ -103,7 +103,7 @@ def run_officer(browser):
         page.wait_for_timeout(2000)
         check(page.locator(".notice.err").count() == 0, "Allocate loads without a fixtures error")
         # Grades: refresh from PlayHQ, then Settings lists exactly what was saved from that fetch
-        go(page, "admin/settings/groups")
+        go(page, "settings/groups")
         page.wait_for_selector(".groups-card", timeout=30000)
         check(page.locator("button:has-text('Update from PlayHQ')").count() == 0, "Settings has no Update from PlayHQ button")
         page.wait_for_selector(".groups-card .grade-pill", timeout=120000)
@@ -122,7 +122,7 @@ def run_officer(browser):
         stale = [g for g in shown if g and norm(g) not in keys]
         check(not stale, f"every grade in Settings came from the last PlayHQ fetch (stale: {stale[:3]}; the saved list has {len(keys)}: {[k for k in keys if "T20" in k][:4]})")
         # Members
-        go(page, "admin/members")
+        go(page, "members")
         page.wait_for_selector("table.members, .muted", timeout=30000)
         check(page.locator("table.members button:has-text('Approve'), table.members button:has-text('Reject')").count() == 0,
               "the Members table has no Approve / Reject buttons")

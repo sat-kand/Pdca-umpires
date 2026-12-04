@@ -82,7 +82,7 @@ function switchItems() {
 }
 if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(CONFIG.supabase.url).origin; l.crossOrigin = ''; document.head.append(l); }   // start the connection to the database early
 // Warm the next page: pointing at (or touching) a menu link starts the reads that page makes first, so by the click they are in memory.
-const WARM = [[/^\/(?:members|umpires)$/, st => [st.listUmpires(), st.getSeason()]], [/^\/availability$/, st => [st.getSeason(), st.listUmpires()]],
+const WARM = [[/^\/members$/, st => [st.listUmpires(), st.getSeason()]], [/^\/availability$/, st => [st.getSeason(), st.listUmpires()]],
   [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/past$/, st => [st.listRounds()]]];
 function warm(ev) {
   const a = ev.target.closest && ev.target.closest('a[href^="/"]');
@@ -158,12 +158,10 @@ const ROUTES = [
   [/^\/allocate$/, () => viewAdminHome(ctx), true],
   [/^\/past$/, () => viewPastAllocations(ctx), true],
   [/^\/reports$/, () => viewReports(ctx), true],
-  // The questions moved to Settings; the old address still works.
-  [/^\/reports\/form$/, () => { history.replaceState(history.state, '', '/settings/match-reports'); return viewOrgSettings(ctx, 'match-reports'); }, true],
   [/^\/settings\/match-reports\/preview\/([12])$/, d => viewReportPreview(ctx, d), true],
   [/^\/report\/([^/]+)\/([^/]+)\/([^/]+)$/, (o, r, g) => viewUmpireReport(ctx, o, r, g)],
   [/^\/availability$/, () => viewSeasonAvailability(ctx), true],
-  [/^\/(?:members|umpires)$/, () => viewUmpires(ctx), true],   // the old /umpires link still works
+  [/^\/members$/, () => viewUmpires(ctx), true],
   [/^\/settings(?:\/([a-z-]+))?$/, section => viewOrgSettings(ctx, section), true],
   [/^\/member\/([^/]+)$/, pid => viewMember(ctx, pid), true],
   [/^\/round\/([^/]+)$/, rid => viewBoard(ctx, rid), true],
