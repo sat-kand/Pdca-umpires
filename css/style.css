@@ -1431,3 +1431,4 @@ dialog.avail-import-pop { width: min(46rem, calc(100vw - 2rem)); }
 .season-grid thead .datebtn:hover { background: #F0F3FB; }
 .season-grid thead .datebtn .sort-arrow { font-size: .7rem; }
 .season-grid thead th .sort-btn.datebtn.on { color: var(--ink); }
+.season-grid td.m-first a.member-link, .season-grid td.m-first a.member-link:hover { text-decoration: none; border-bottom: 0; }
