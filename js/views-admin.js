@@ -1542,7 +1542,7 @@ export async function viewUmpires(ctx) {
     const cnt = (k, test) => members.filter(u => matchQ(u) && inFilter(u, without(k)) && test(u)).length;
     const cntM = test => members.filter(u => matchQ(u) && inFilter(u, { ...ui, mship: ['member', 'applied', 'suspended', 'rejected', 'nonmember'] }) && test(u)).length;
     const openFilter = () => filterPopup({
-      title: 'Sort & filter',
+      title: window.matchMedia('(max-width: 640px)').matches ? 'Sort & filter' : 'Filter',   // only a phone's pop-up has the sort choices
       groups: () => [
         { title: 'Umpiring', items: umpOpts.map(([v, l]) => ({ label: l, n: cnt('umpiring', u => statusOf(u) === v), on: ui.umpiring.includes(v), toggle: () => toggleIn(ui.umpiring, v) })) },
         { title: 'Membership', items: mshipOpts.map(([v, l]) => ({ label: l, n: cntM(u => membershipOf(u) === v), on: ui.mship.includes(v), toggle: () => toggleIn(ui.mship, v) })) },
@@ -1616,7 +1616,7 @@ export async function viewUmpires(ctx) {
         h('button', { class: 'btn primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member')),
       requests.length > 0 && requestsCard(),
       requests.length > 0 && requestsBar(),
-      h('div', { class: 'page-tools' }, search, filterButton(nOn, openFilter, 'Sort & Filter'), h('span', { class: 'tools-gap' }), emailB,
+      h('div', { class: 'page-tools' }, search, filterButton(nOn, openFilter, h('span', {}, h('span', { class: 'sf-sort' }, 'Sort & '), 'Filter')), h('span', { class: 'tools-gap' }), emailB,
         emailB && h('button', { type: 'button', class: 'btn tools-more', 'aria-label': `Email these ${shown.length}`, onclick: () => emailB.click() }, mailIcon())),
       h('section', { class: 'card member-card' },
         shown.length ? h('div', { class: 'table-wrap' }, h('table', { class: 'board members' },        // stacks into cards on a phone

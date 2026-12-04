@@ -1406,6 +1406,8 @@ dialog.avail-import-pop { width: min(46rem, calc(100vw - 2rem)); }
 .req-acts .btn { flex: 1; }
 .member-card { padding-top: .4rem; }
 .rep-filter .only-phone { display: none; }
+.rep-filter-btn .sf-sort { display: none; }
+@media (max-width: 640px) { .rep-filter-btn .sf-sort { display: inline; } }
 @media (max-width: 640px) {
   .join-requests { display: none; }
   .join-bar { display: flex; }
