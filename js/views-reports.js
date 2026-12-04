@@ -93,10 +93,23 @@ export async function viewReports(ctx) {
     const redraw = () => { keepUi(); root.classList.add('busy'); return draw().catch(e => toast(e.message || String(e), 'err')).finally(() => root.classList.remove('busy')); };
 
     const i = weeks.indexOf(ui.week);
+    const hint = h('span', { class: 'muted small rep-week-hint' }, i === 0 ? 'Latest Week' : 'Week');
+    const arrow = (label, glyph, to, none) => {
+      const b = h('button', { type: 'button', class: 'btn rep-arrow' + (to == null ? ' is-off' : ''), 'aria-label': label, 'aria-disabled': to == null ? 'true' : null, title: to == null ? none : label,
+        onclick: () => {
+          if (to == null) {                                // nothing there: flash a box round the arrow and the week, and say why
+            for (const el of [b, nav.querySelector('.rep-week-label')]) { el.classList.remove('nudge'); void el.offsetWidth; el.classList.add('nudge'); }
+            hint.textContent = none; setTimeout(() => { hint.textContent = i === 0 ? 'Latest Week' : 'Week'; }, 2200);
+            return;
+          }
+          ui.week = to; redraw();
+        } }, glyph);
+      return b;
+    };
     const nav = h('div', { class: 'rep-week' },
-      h('button', { type: 'button', class: 'btn rep-arrow', 'aria-label': 'Earlier week', disabled: i >= weeks.length - 1, onclick: () => { ui.week = weeks[i + 1]; redraw(); } }, '\u2039'),
-      h('div', { class: 'rep-week-label' }, h('span', { class: 'muted small' }, i === 0 ? 'Latest Week' : 'Week'), h('strong', {}, weekLabel(ui.week))),
-      h('button', { type: 'button', class: 'btn rep-arrow', 'aria-label': 'Later week', disabled: i <= 0, onclick: () => { ui.week = weeks[i - 1]; redraw(); } }, '\u203a'));
+      arrow('Earlier week', '\u2039', i < weeks.length - 1 ? weeks[i + 1] : null, 'No earlier weeks with games'),
+      h('div', { class: 'rep-week-label' }, hint, h('strong', {}, weekLabel(ui.week))),
+      arrow('Later week', '\u203a', i > 0 ? weeks[i - 1] : null, 'No later weeks with games'));
     const detailed = ui.mode === 'detail';
     const toggle = h('label', { class: 'rep-dv' },
       h('input', { type: 'checkbox', role: 'switch', checked: detailed, onchange: e => { ui.mode = e.target.checked ? 'detail' : 'summary'; redraw(); } }),
@@ -116,7 +129,7 @@ export async function viewReports(ctx) {
     const cols = detailColumns(form, reports);
 
     const body = !shown.length ? h('p', { class: 'muted rep-none' }, 'Nothing to show for this filter.')
-      : detailed ? detailTable(shown, cols) : summaryList(ctx, shown, form, today);
+      : detailed ? detailTable(shown, cols, x => showReport(ctx, x, form, today)) : summaryList(ctx, shown, form, today);
     setChildren(root, head, offNote,
       tableMissing && h('p', { class: 'notice warn' }, 'The reports table is not set up in the database yet (migration 0011), so no reports can be sent or shown. Until then this shows who was appointed.'),
       h('div', { class: 'rep-bar' }, nav, filterBtn),
@@ -132,49 +145,64 @@ function summaryList(ctx, rows, form, today) {
     h('button', { type: 'button', class: 'rep-row', onclick: () => showReport(ctx, x, form, today) },
       h('span', { class: 'rep-who' }, h('strong', {}, x.name), h('span', { class: 'muted small' }, `${gradeShort(x.g.grade)} · ${gameTitle(x.g)}`),
         h('span', { class: 'muted small' }, [compLabel(x.comp), x.rnd, x.player && 'Player umpire'].filter(Boolean).join(' · '))),
-      h('span', { class: 'rep-state' }, chip(x.status), (t => t && h('span', { class: 'muted small' }, t))(x.reopen ? `Edit open until ${fmtWhen(x.reopen)}` : x.rep ? '' : dueDate(x.g, form) ? `Due ${fmtDay(dueDate(x.g, form))}` : 'No due date'))))));
+      h('span', { class: 'rep-state' }, chip(x.status))))));
 }
 
 function showReport(ctx, x, form, today) {
-  const qs = x.rep ? (x.rep.questions && x.rep.questions.length ? x.rep.questions : form.questions) : [];
-  const facts = h('dl', { class: 'rep-facts' },
-    [['Game', `${gradeShort(x.g.grade)} · ${gameTitle(x.g)}`], ['Competition', compLabel(x.comp)], ...(x.rnd ? [['Round', x.rnd]] : []), ['Date', dates(x.g)], ['Venue', venue(x.g)], ['Umpire', `${x.name} · ${x.kind}`],
-      ['Partner', x.partners.join(', ') || '—']].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
-  const answers = x.rep
-    ? h('dl', { class: 'rep-answers' }, qs.filter(q => !isHidden(q, x.rep.answers, qs, x.g)).map(q => {
-      const ls = answerLines(q, x.rep.answers, x.g);
-      return [h('dt', {}, q.label), h('dd', {}, ls.length ? ls.map(t => h('div', {}, t)) : h('span', { class: 'muted' }, '—'))];
-    }))
-    : h('p', { class: 'muted' }, isClosed(x.g, form, today, x.reopen) ? `Not submitted. It was due ${fmtDay(dueDate(x.g, form))} and is now closed.` : dueDate(x.g, form) ? `Not submitted yet. Due ${fmtDay(dueDate(x.g, form))}.` : 'Not submitted yet.');
-  // After the due date a report is closed. An admin can open one report again for 24 hours (to correct a mistake), or close it early.
   const { store, S } = ctx;
-  const again = async fn => { await fn(); pop.close(); if (ctx.reportsReload) await ctx.reportsReload(); };
-  const lockBox = !form.enabled ? null : x.reopen
-    ? h('div', { class: 'rep-lock open' }, h('span', {}, h('strong', {}, 'Open for edits'), h('span', { class: 'muted small' }, ` until ${fmtWhen(x.reopen)}`)),
-      (b => { b.onclick = busy(b, () => again(async () => { await store.closeReport(x.g.id, x.pid); toast('Editing closed', 'ok'); })); return b; })(h('button', { type: 'button', class: 'btn small' }, 'Close editing now')))
-    : isClosed(x.g, form, today)
-      ? h('div', { class: 'rep-lock' }, h('span', {}, h('strong', {}, 'Closed'), h('span', { class: 'muted small' }, ` since ${fmtDay(dueDate(x.g, form))}. ${x.name} cannot change it.`)),
-        (b => { b.onclick = busy(b, () => again(async () => { await store.reopenReport(x.g.id, x.pid, new Date(Date.now() + REOPEN_HOURS * 3600e3).toISOString(), S.user.email); toast(`${x.name} can edit for 24 hours`, 'ok'); })); return b; })(h('button', { type: 'button', class: 'btn small primary' }, 'Allow edit for 24 hours')))
-      : null;
-  const pop = popup('rep-view', x.name, chip(x.status), facts, answers,
-    lockBox,
-    x.rep && h('p', { class: 'muted small' }, `Sent ${fmtWhen(x.rep.submittedAt)}${x.rep.updatedAt && x.rep.updatedAt !== x.rep.submittedAt ? ` · changed ${fmtWhen(x.rep.updatedAt)}` : ''}`),
-    x.rep && h('div', { class: 'modal-actions' }, (() => {
-      const b = h('button', { type: 'button', class: 'btn danger' }, 'Remove report');
-      b.onclick = busy(b, async () => {
-        if (!await ask(`Remove ${x.name}'s report?\n\nThey can fill it in again from My Appointments.`, { ok: 'Remove', danger: true })) return;
-        await ctx.store.deleteReport(x.g.id, x.pid);
-        pop.close(); toast('Report removed', 'ok'); if (ctx.reportsReload) await ctx.reportsReload();
-      });
-      return b;
-    })()));
+  const box = h('div', {});
+  let note = '';                                           // feedback after opening or closing editing: it stays until the admin closes the pop-up
+  // After the due date a report is closed. An admin can open one report again for 24 hours (to correct a mistake), or close it early.
+  const change = async (fn, msg) => {
+    await fn();
+    x.reopen = reopenUntil(await store.listReopens().catch(() => []), x.g.id, x.pid);
+    x.status = statusOf(x.rep, x.g, form, today, x.reopen);
+    note = typeof msg === 'function' ? msg() : msg;
+    fill();
+    if (ctx.reportsReload) ctx.reportsReload();             // the list behind refreshes; this pop-up stays put
+  };
+  const fill = () => {
+    const qs = x.rep ? (x.rep.questions && x.rep.questions.length ? x.rep.questions : form.questions) : [];
+    const facts = h('dl', { class: 'rep-facts' },
+      [['Game', `${gradeShort(x.g.grade)} · ${gameTitle(x.g)}`], ['Competition', compLabel(x.comp)], ...(x.rnd ? [['Round', x.rnd]] : []), ['Date', dates(x.g)], ['Venue', venue(x.g)], ['Umpire', `${x.name} · ${x.kind}`],
+        ['Partner', x.partners.join(', ') || '—']].map(([k, v]) => [h('dt', {}, k), h('dd', {}, v)]));
+    const answers = x.rep
+      ? h('dl', { class: 'rep-answers' }, qs.filter(q => !isHidden(q, x.rep.answers, qs, x.g)).map(q => {
+        const ls = answerLines(q, x.rep.answers, x.g);
+        return [h('dt', {}, q.label), h('dd', {}, ls.length ? ls.map(t => h('div', {}, t)) : h('span', { class: 'muted' }, '—'))];
+      }))
+      : h('p', { class: 'muted' }, isClosed(x.g, form, today, x.reopen) ? `Not submitted. It was due ${fmtDay(dueDate(x.g, form))} and is now closed.` : dueDate(x.g, form) ? `Not submitted yet. Due ${fmtDay(dueDate(x.g, form))}.` : 'Not submitted yet.');
+    const lockBox = !form.enabled ? null : x.reopen
+      ? h('div', { class: 'rep-lock open' }, h('span', {}, h('strong', {}, 'Open for edits'), h('span', { class: 'muted small' }, ` until ${fmtWhen(x.reopen)}`)),
+        (b => { b.onclick = busy(b, () => change(() => store.closeReport(x.g.id, x.pid), () => `Editing closed. ${x.name} can no longer change this report.`)); return b; })(h('button', { type: 'button', class: 'btn small' }, 'Close editing now')))
+      : isClosed(x.g, form, today)
+        ? h('div', { class: 'rep-lock' }, h('span', {}, h('strong', {}, 'Closed'), h('span', { class: 'muted small' }, ` since ${fmtDay(dueDate(x.g, form))}. ${x.name} cannot change it.`)),
+          (b => { b.onclick = busy(b, () => change(() => store.reopenReport(x.g.id, x.pid, new Date(Date.now() + REOPEN_HOURS * 3600e3).toISOString(), S.user.email), () => `${x.name} can now edit this report until ${fmtWhen(x.reopen)}.`)); return b; })(h('button', { type: 'button', class: 'btn small primary' }, 'Allow edit for 24 hours')))
+        : null;
+    setChildren(box, chip(x.status), facts, answers,
+      lockBox,
+      note && h('p', { class: 'rep-note', role: 'status' }, '\u2713 ', note),
+      x.rep && h('p', { class: 'muted small' }, `Sent ${fmtWhen(x.rep.submittedAt)}${x.rep.updatedAt && x.rep.updatedAt !== x.rep.submittedAt ? ` · changed ${fmtWhen(x.rep.updatedAt)}` : ''}`),
+      x.rep && h('div', { class: 'modal-actions' }, (() => {
+        const b = h('button', { type: 'button', class: 'btn danger' }, 'Remove report');
+        b.onclick = busy(b, async () => {
+          if (!await ask(`Remove ${x.name}'s report?\n\nThey can fill it in again from My Appointments.`, { ok: 'Remove', danger: true })) return;
+          await ctx.store.deleteReport(x.g.id, x.pid);
+          pop.close(); toast('Report removed', 'ok'); if (ctx.reportsReload) await ctx.reportsReload();
+        });
+        return b;
+      })()));
+  };
+  const pop = popup('rep-view', x.name, box);
+  fill();
 }
 
 const APPT_COLS = ['Umpire', 'Report', 'Competition', 'Round', 'Grade', 'Game', 'Date', 'Venue', 'Player Umpire', 'Partner'];
-function detailTable(rows, cols) {
+function detailTable(rows, cols, open) {
   return h('div', { class: 'rep-scroll' }, h('table', { class: 'rep-table' },
     h('thead', {}, h('tr', {}, APPT_COLS.map((c, i) => h('th', { class: i === 0 ? 'stick' : '' }, c)), cols.map(q => h('th', { class: 'ans' }, q.label)))),
-    h('tbody', {}, rows.map(x => h('tr', { class: x.rep ? '' : 'not-sent' },
+    h('tbody', {}, rows.map(x => h('tr', { class: (x.rep ? '' : 'not-sent') + ' rep-tap', tabindex: '0', role: 'button', 'aria-label': `Open ${x.name}'s report`,
+      onclick: () => open(x), onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(x); } } },
       h('td', { class: 'stick' }, h('strong', {}, x.name), h('div', { class: 'muted small' }, x.kind)),
       h('td', {}, chip(x.status), x.rep && h('div', { class: 'muted small' }, fmtWhen(x.rep.updatedAt || x.rep.submittedAt))),
       h('td', {}, compLabel(x.comp)), h('td', { class: 'nowrap' }, x.rnd || '\u2014'), h('td', { class: 'nowrap' }, gradeShort(x.g.grade)), h('td', { class: 'wide' }, gameTitle(x.g)), h('td', { class: 'nowrap' }, (x.g.days || []).map(d => h('div', {}, fmtDay(d.date)))),
