@@ -405,8 +405,8 @@ export async function reportsDueSection(ctx) {
         const rep = sent.get(l.g.id);
         const ru = reopenUntil(reopens, l.g.id, x.pid);
         const closed = isClosed(l.g, form, today, ru);
-        const recent = lastDayOf(l.g) >= addDays(today, -SENT_TILE_DAYS);
-        if (!(ru || (!rep && !closed) || (rep && recent))) continue;
+        if (rep) continue;                          // sent: the card goes; a report is edited from Past Allocations
+        if (!ru && closed) continue;
         cards.push(h('li', { class: 'rep-due' + (rep ? ' sent' : ''), 'data-sort': lastDayOf(l.g) },
           h('div', { class: 'row-between' }, h('span', { class: 'muted small' }, `${dates(l.g)} · ${gradeShort(l.g.grade)}${roundOf(l.g, l.r) ? ' · ' + roundOf(l.g, l.r) : ''}${x.id !== (ctx.store.org && ctx.store.org.id) ? ' · ' + x.org.name : ''}`),
             ru ? h('span', { class: 'chip warn' }, `Open until ${fmtWhen(ru)}`) : rep ? h('span', { class: 'chip ok' }, '✓ Submitted') : h('span', { class: 'chip warn' }, dueDate(l.g, form) ? `Due ${fmtDay(dueDate(l.g, form))}` : 'Report Due')),
