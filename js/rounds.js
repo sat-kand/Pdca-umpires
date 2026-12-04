@@ -3,7 +3,7 @@
 // rebuilt from the same fetch.
 
 import { fixtureApi, fetchSeasons, fetchCompetitions, loadFixtures, mergeFixtures } from './fixtures.js';
-import { buildCalendar, compKeyOf, summarise, changedStamp, COMPS, groupOrder, suggestGroups, suggestUmpires, firstGroup, needsUmpires } from './logic.js';
+import { buildCalendar, mergeAdded, compKeyOf, summarise, changedStamp, COMPS, groupOrder, suggestGroups, suggestUmpires, firstGroup, needsUmpires } from './logic.js';
 import { applyOrg } from './org-setup.js';
 
 // Bump when the information saved on each round changes shape, so stored rounds are rebuilt on the next visit.
@@ -55,7 +55,8 @@ export function buildRound({ key, win, games, season, compIds = [], source = nul
     id: `${key}-${win.from}`, comp: key, title: majorityRound(games),
     start: dates[0], end: dates[dates.length - 1], dates, published: false,
     season: { id: season.id, name: season.name },
-    source: source || { type: 'playhq', seasonId: season.id, comps: compIds, from: win.from, to: win.to },
+    // A season the officer started before PlayHQ had it keeps its own id (its answers are saved under it); PlayHQ's id is playhqId.
+    source: source || { type: 'playhq', seasonId: season.playhqId || season.id, comps: compIds, from: win.from, to: win.to },
     ...summarise(games),
   };
 }
@@ -102,7 +103,8 @@ export function needsSync(season, rounds, today, now = Date.now(), org = null) {
   if (org && !org.gradeComps) return true;                   // the grade list from PlayHQ has not been saved yet
   if (!season || !season.calendar || season.schema !== SCHEMA) return true;
   if (now - Date.parse(season.updatedAt || 0) > STALE_MS) return true;
-  return season.calendar.some(c => !currentRound(rounds, c.comp || firstGroup(), today) && c.dates.some(d => d >= today));
+  // Dates the officer added have no games until PlayHQ publishes them, so they never call for a fetch on their own.
+  return season.calendar.some(c => !c.added && !currentRound(rounds, c.comp || firstGroup(), today) && c.dates.some(d => d >= today));
 }
 
 // A round's games as members may see them: no allocations, no officer notes.
@@ -198,9 +200,32 @@ export async function ensureGroups(store, games, comps = []) {
 }
 
 // Shared with the demo: turn a season's games into the calendar plus one next round per competition.
+// Which saved season a PlayHQ season is. The same one (by id, or linked earlier); or a season the officer started
+// with their own dates before PlayHQ had it, which joins the first PlayHQ season other than the one before it.
+export function seasonRecord(stored, season) {
+  if (!stored) return { ...season };
+  const keep = { added: stored.added, kept: stored.kept };
+  if (stored.id === season.id) return { ...season, ...keep };
+  if (stored.playhqId === season.id) return { ...season, id: stored.id, playhqId: season.id, ...keep };
+  if (stored.manual && !stored.playhqId) {
+    if (stored.after && stored.after === season.id) return null;          // PlayHQ still has the season before: wait
+    return { ...season, id: stored.id, playhqId: season.id, linkedAt: new Date().toISOString(), ...keep };
+  }
+  return { ...season };
+}
+
 export async function saveSeasonAndRounds(store, { season, games, comps = [], today, source = undefined }) {
   await ensureGroups(store, games, comps);
-  await store.saveSeason({ ...season, calendar: buildCalendar(games), schema: SCHEMA, updatedAt: new Date().toISOString() });
+  const stored = store.getSeason ? await store.getSeason().catch(() => null) : null;
+  const rec = seasonRecord(stored, season);
+  const at = new Date().toISOString();
+  if (!rec) {
+    // The officer's new season is not in PlayHQ yet: keep it (only its check time moves on) and leave the old season's games alone.
+    await store.saveSeason({ ...stored, calendar: mergeAdded(stored.calendar, stored.added), schema: SCHEMA, updatedAt: at });
+    return [];
+  }
+  await store.saveSeason({ ...rec, calendar: mergeAdded(buildCalendar(games), rec.added), schema: SCHEMA, updatedAt: at });
+  season = { id: rec.id, name: rec.name, ...(rec.playhqId ? { playhqId: rec.playhqId } : {}) };
   const settings = await store.getSettings();
   const existing = await store.listRounds();
   const made = [];

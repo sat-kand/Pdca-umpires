@@ -728,12 +728,52 @@ export function buildCalendar(games) {
 //   { comp, label, mode: 'rounds', rounds: [{ label, rows: [{ date, dayNo, of }] }], dates }
 //   { comp, label, mode: 'dates',  rounds: [],                                       dates }
 // groups: another association's [{ key, label }]; by default the open association's.
-export function upcomingDates(calendar, today, groups = COMPS) {
+// ---------- dates the officer adds (before PlayHQ has the fixtures, or beyond them) ----------
+// season.added = { group: ['2027-02-13', ...] }: dates the officer added. They sit in the calendar as one extra
+// entry per group, { comp, dates, added: true }, holding only the dates PlayHQ does not have for that group.
+// Availability is kept per group and date, so when PlayHQ publishes games on an added date the same answers
+// apply to them: nothing needs moving.
+
+// The calendar entries that came from PlayHQ (added ones left out).
+export const playhqEntries = calendar => (calendar || []).filter(e => !e.added);
+
+// The PlayHQ calendar with the officer's added dates put in.
+export function mergeAdded(calendar, added) {
+  const base = playhqEntries(calendar);
+  const out = [...base];
+  for (const [comp, list] of Object.entries(added || {})) {
+    const have = new Set(base.filter(e => (e.comp || firstGroup()) === comp).flatMap(e => e.dates));
+    const extra = [...new Set(list || [])].filter(d => !have.has(d)).sort();
+    if (extra.length) out.push({ comp, dates: extra, added: true });
+  }
+  return out;
+}
+
+// Added dates PlayHQ has no games on, though it has the group's games after them: the officer decides whether
+// to keep each one. Everything else merges on its own. season.kept lists 'group:date' already kept.
+export function addedConflicts(season, today) {
+  if (!season) return [];
+  const kept = new Set(season.kept || []);
+  const out = [];
+  for (const [comp, list] of Object.entries(season.added || {})) {
+    const ph = playhqEntries(season.calendar).filter(e => (e.comp || firstGroup()) === comp).flatMap(e => e.dates);
+    if (!ph.length) continue;
+    const last = ph.reduce((a, b) => (b > a ? b : a));
+    const have = new Set(ph);
+    for (const d of [...new Set(list || [])].sort()) {
+      if (d >= today && !have.has(d) && d < last && !kept.has(availKey(comp, d))) out.push({ comp, date: d });
+    }
+  }
+  return out;
+}
+
+// byDate: every group as a plain list of dates (what umpires answer), without round headings.
+export function upcomingDates(calendar, today, groups = COMPS, { byDate = false } = {}) {
   const by = new Map();
   for (const r of calendar || []) { const k = r.comp || (groups[0] && groups[0].key) || firstGroup(); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
   return groups.filter(c => by.has(c.key)).map(c => {
     const entries = by.get(c.key);
-    if (entries.every(e => e.label)) {
+    if (!byDate && entries.every(e => e.label)) {
       const rounds = entries.map(e => ({
         label: e.label,
         rows: e.dates.map((date, i) => ({ date, dayNo: i + 1, of: e.dates.length })).filter(x => x.date >= today),

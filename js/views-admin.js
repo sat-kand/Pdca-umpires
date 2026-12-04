@@ -5,7 +5,7 @@ import {
   fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
-  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
+  availStatus, availKey, addedConflicts, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
 } from './logic.js';
 import { saveReportPdf } from './report-pdf.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
@@ -18,6 +18,7 @@ import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
+import { openAddDates, openAddedConflicts, seasonIsOver } from './added-dates.js';
 import { syncFixtures, currentRound, visibleRounds, needsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
 
 // Suspended or rejected: not offered for games and left off availability sheets.
@@ -212,6 +213,10 @@ export async function viewAdminHome(ctx) {
           h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Updated ${ago(state.season.updatedAt)}` : ''),
           store.playhq && h('button', { class: 'btn', type: 'button', disabled: state.syncing, onclick: () => sync(true) }, 'Update fixtures'))),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync(true) }, 'Try again')),
+      // Dates the officer added that PlayHQ left empty while it has later games: the only time added dates need a word.
+      ((cf) => cf.length > 0 && h('div', { class: 'notice warn added-conflicts' },
+        h('span', {}, `PlayHQ has no games on ${cf.length === 1 ? `${fmtDay(cf[0].date)}, a date you added` : `${cf.length} dates you added`}.`), ' ',
+        h('button', { class: 'btn small', type: 'button', onclick: () => openAddedConflicts({ store, season: state.season, conflicts: cf, onSaved: s => { state.season = s; draw(); } }) }, 'Review')))(addedConflicts(state.season, today)),
       state.dropouts.length > 0 && h('section', { class: 'dropouts alert-bad' },
         h('button', { class: 'alert-head', type: 'button', 'aria-expanded': String(!!state.dropsOpen), onclick: () => { state.dropsOpen = !state.dropsOpen; draw(); } },
           h('strong', {}, `${state.dropouts.length} ${state.dropouts.length === 1 ? 'umpire has' : 'umpires have'} pulled out of published games`),
@@ -797,8 +802,15 @@ export async function viewSeasonAvailability(ctx) {
   const { store } = ctx;
   const today = todayLocal();
   const season = await store.getSeason();
-  if (!season || !season.calendar || !season.calendar.length) {
-    return h('div', {}, h('h1', {}, 'Availabilities'), h('p', { class: 'notice' }, 'No season dates yet. They load from the fixtures when you open Allocate.'));
+  const again = () => navigate(location.pathname + location.search, { replace: true });
+  // Nothing left to answer (no season yet, or the last one is over): the next season can start with the officer's own
+  // dates, before PlayHQ has published even its first round.
+  if (seasonIsOver(season, today)) {
+    return h('div', {}, h('div', { class: 'page-title' }, h('h1', {}, 'Availabilities')),
+      h('div', { class: 'card empty-dates' },
+        h('h2', {}, 'No dates yet'),
+        h('p', { class: 'muted' }, 'When PlayHQ publishes the fixtures, their dates show here on their own. To get availability sooner, add the dates you know now.'),
+        h('button', { type: 'button', class: 'btn primary', onclick: () => openAddDates({ store, season, newSeason: true, onSaved: again }) }, 'Add dates')));
   }
   const seasonId = season.id || 'manual';
   const [umpires, availList] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);
@@ -816,6 +828,7 @@ export async function viewSeasonAvailability(ctx) {
   const openImport = () => popup('avail-import-pop', `Bulk upload ${compLabel(ui.comp)} availability`,
     availabilityImportCard({ store, season, comp: () => ui.comp, people: () => people, by: () => Object.values(by), reload, ui, bare: true }));
   const draw = () => setChildren(wrap, build());
+  const addDates = () => openAddDates({ store, season, comp: ui.comp, onSaved: again });
   const reload = async () => {
     const [us, list] = await Promise.all([store.listUmpires(), store.listAvailability(seasonId)]);
     people = us.slice().sort((a, b) => Number(canUmpire(b)) - Number(canUmpire(a)) || compareMembers(a, b));
@@ -928,6 +941,7 @@ export async function viewSeasonAvailability(ctx) {
     const moreBtn = h('button', { type: 'button', class: 'btn tools-more', 'aria-label': 'More actions', onclick: () => {
       const p = popup('tools-menu', 'More', h('div', { class: 'menu-list' },
         emails.length > 0 && h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); emailRest(); } }, emailLabel),
+        h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); addDates(); } }, 'Add dates'),
         h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); openImport(); } }, 'Bulk upload')));
     } }, '\u22ef');
 
@@ -937,6 +951,7 @@ export async function viewSeasonAvailability(ctx) {
       h('div', { class: 'page-tools noprint' },
         search, filterButton(nOn, openFilter),
         h('span', { class: 'tools-gap' }),
+        h('button', { type: 'button', class: 'btn tools-wide', onclick: addDates }, 'Add dates'),
         h('button', { type: 'button', class: 'btn tools-wide', onclick: openImport }, 'Bulk upload'),
         emails.length > 0 && h('button', { type: 'button', class: 'btn tools-wide', onclick: emailRest }, emailLabel),
         moreBtn),

@@ -688,15 +688,15 @@ with sync_playwright() as p:
     check(titles == ["Senior", "T20", "Junior"], f"one section per group, in the association's order: {titles}")
     sen = page.locator(".comp-section:has(h2:has-text('Senior'))")
     jun = page.locator(".comp-section:has(h2:has-text('Junior'))")
-    # Senior and T20 games are all the same length -> by round with Day 1 / Day 2; Junior mixes lengths -> date list
-    check(sen.locator(".tile").count() == 6 and sen.locator(".drow").count() == 12, "Senior (all two-day): six rounds, 12 rows")
-    check(sen.locator(".tile h3").first.inner_text() == "Round 2", "Senior tile is titled 'Round 2'")
+    # Umpires answer by date: every group is a plain list of dates under month headings, with no round names or Day 1 / Day 2
+    # (whatever PlayHQ plays on a date, Round 7 or a final, is allocated from the answers for that date).
+    check(sen.locator(".drow").count() == 12, "Senior (all two-day): 12 dates")
+    check(re.fullmatch(r"[A-Z][a-z]+ 20\d\d", sen.locator(".tile h3").first.inner_text()) is not None, "Senior's dates sit under month headings, not rounds")
     first_label = sen.locator(".dlabel").first.inner_text()
-    check(first_label.startswith("Day 1 \u00b7 "), f"Senior row label reads '{first_label}' (date shown once)")
-    date_part = first_label.split("\u00b7 ")[1]
-    check(sen.locator(".tile").first.inner_text().count(date_part) == 1, f"'{date_part}' appears once in the tile")
-    tt = [t for t in page.locator(".comp-section:has(h2:has-text('T20')) .tile h3").all_inner_texts()]
-    check(tt and tt[0] == "Round 1", f"T20 (all one-day) is also by round: {tt[:2]}")
+    check(re.fullmatch(r"[A-Z][a-z]{2}, \d{1,2} [A-Z][a-z]{2}", first_label) is not None, f"Senior row label is just the date: '{first_label}'")
+    date_part = first_label
+    tt = page.locator(".comp-section:has(h2:has-text('T20'))").inner_text()
+    check("Round" not in tt, "T20 is also a date list")
     jtxt = jun.inner_text()
     check("Round" not in jtxt and "Day 1" not in jtxt and "Day 2" not in jtxt, "Junior (mixed lengths) has no round or Day 1 / Day 2 text")
     jlabels = jun.locator(".dlabel").all_inner_texts()
@@ -1956,7 +1956,7 @@ with sync_playwright() as p:
     check(page.locator(".drow").count() == 7, "umpire sees the 7 synced dates")
     check(page.locator(".comp-section:has(h2:has-text('Junior')) .drow").count() == 3, "Junior: its 3 dates, even though U14 is two-day and U13 one-day")
     check(page.locator(".comp-section:has(h2:has-text('Senior'))").get_by_text("Round").count() == 0 and page.locator(".comp-section:has(h2:has-text('Junior'))").get_by_text("Round").count() == 0, "mixed-length competitions have no round text")
-    check(page.locator(".comp-section:has(h2:has-text('T20'))").get_by_text("Round 1").count() == 1, "the all-one-day T20 competition is shown by round")
+    check(page.locator(".comp-section:has(h2:has-text('T20'))").get_by_text("Round").count() == 0, "the all-one-day T20 competition is a date list too")
     check(page.locator(".dlabel", has_text=fmt_day_check()).count() == 1, "a date plays out as just the date")
     chips = page.locator(".comp-section:not(.player-card) .comp-head .chip").all_inner_texts()
     check(chips == ["Not Submitted"] * 3, "a fresh season: every group starts as 'Not Submitted'")

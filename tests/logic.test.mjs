@@ -485,3 +485,23 @@ test('a round only counts as changed since publishing when who is on which game 
   assert.notEqual(changedStamp(round, [g('g1', {}), g('g2', {})]), round.publishedAt, 'an umpire taken off: changed');
   assert.notEqual(changedStamp({}, games), undefined);
 });
+
+test('added dates: merged beside PlayHQ dates; only an added date PlayHQ skipped (with later games) needs a word', async () => {
+  const { mergeAdded, addedConflicts, playhqEntries, upcomingDates } = await import('../js/logic.js');
+  const phq = [{ comp: 'senior', label: 'Round 10', dates: ['2027-02-06'] }, { comp: 'senior', label: 'Round 11', dates: ['2027-02-13'] }, { comp: 'senior', label: 'Final', dates: ['2027-03-13', '2027-03-14'] }];
+  const added = { senior: ['2027-02-13', '2027-02-20', '2027-03-13'], junior: ['2027-02-07'] };
+  const cal = mergeAdded(phq, added);
+  // A date PlayHQ already has is not repeated; the rest sit in one added entry per group.
+  assert.deepEqual(cal.filter(e => e.added), [{ comp: 'senior', dates: ['2027-02-20'], added: true }, { comp: 'junior', dates: ['2027-02-07'], added: true }]);
+  assert.deepEqual(playhqEntries(cal), phq);
+  assert.deepEqual(mergeAdded(cal, added), cal);                           // merging again changes nothing
+  const season = { calendar: cal, added };
+  // 20 Feb: added, no PlayHQ games, PlayHQ has later games -> ask. Junior: PlayHQ has nothing for it yet -> silent.
+  assert.deepEqual(addedConflicts(season, '2027-01-01'), [{ comp: 'senior', date: '2027-02-20' }]);
+  assert.deepEqual(addedConflicts({ ...season, kept: ['senior:2027-02-20'] }, '2027-01-01'), []);
+  assert.deepEqual(addedConflicts(season, '2027-02-21'), []);              // past dates are left alone
+  // Umpires get plain dates, whichever way a date came in.
+  const up = upcomingDates(cal, '2027-02-01', [{ key: 'senior', label: 'Senior' }], { byDate: true });
+  assert.deepEqual(up[0].dates, ['2027-02-06', '2027-02-13', '2027-02-20', '2027-03-13', '2027-03-14']);
+  assert.equal(up[0].mode, 'dates');
+});

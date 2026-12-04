@@ -449,7 +449,7 @@ export async function viewMy(ctx, mode = 'availability') {
   if (mode === 'appointments') return appointmentsPage(ctx, host);
 
   // ---- availability: one card for each group, answered and saved on its own
-  const comps = season ? upcomingDates(season.calendar, today).filter(c => groupNeedsUmpires(c.comp) && groupOpen(c.comp)) : [];   // not groups that need no umpires, or that the officer has not opened
+  const comps = season ? upcomingDates(season.calendar, today, COMPS, { byDate: true }).filter(c => groupNeedsUmpires(c.comp) && groupOpen(c.comp)) : [];   // not groups that need no umpires, or that the officer has not opened
   const compsOffered = comps.map(c => c.comp);
   // A status for each group and for player umpiring.
   const statusChips = Object.fromEntries([...ALL_COMPS, 'player'].map(k => [k, h('span', { class: 'chip' })]));
@@ -461,10 +461,12 @@ export async function viewMy(ctx, mode = 'availability') {
     await placeOtherOrgs(ctx, root, card, u.email, undefined, null);
     return root;
   }
-  const paintChip = (c, changed, has, fresh = false) => {
-    c.className = 'chip ' + (changed ? 'warn' : has ? 'ok' : fresh ? 'new' : 'muted-chip');
-    c.textContent = changed ? 'Unsaved Changes' : has ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted';
+  // newDates: dates added since this group was answered, not answered yet.
+  const paintChip = (c, changed, has, fresh = false, newDates = 0) => {
+    c.className = 'chip ' + (changed ? 'warn' : has && newDates ? 'new' : has ? 'ok' : fresh ? 'new' : 'muted-chip');
+    c.textContent = changed ? 'Unsaved Changes' : has && newDates ? `${newDates} New Date${newDates === 1 ? '' : 's'}` : has ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted';
   };
+  const newTags = {};
   const buttons = {};
   const rowEl = {};
   const paint = key => {
@@ -491,7 +493,8 @@ export async function viewMy(ctx, mode = 'availability') {
       const yes = optBtn(key, 'yes', 'Available'), no = optBtn(key, 'no', 'Not Available');
       buttons[key] = [['yes', yes], ['no', no]];
       yes.classList.toggle('on', days[key] === 'yes'); no.classList.toggle('on', days[key] === 'no');
-      return (rowEl[key] = h('div', { class: 'drow' }, h('span', { class: 'dlabel' }, label), h('div', { class: 'opts' }, yes, no)));
+      newTags[key] = h('span', { class: 'chip new date-new', hidden: '' }, 'New');
+      return (rowEl[key] = h('div', { class: 'drow' }, h('span', { class: 'dlabel' }, label, ' ', newTags[key]), h('div', { class: 'opts' }, yes, no)));
     };
     // Same-length groups: Round 2 -> Day 1 / Day 2. Mixed lengths (Juniors): a plain list of dates grouped by month.
     const tiles = c.mode === 'rounds'
@@ -513,7 +516,10 @@ export async function viewMy(ctx, mode = 'availability') {
     const update = () => {
       const on = !!editing[k], dirty = dirtyOf(k), sent = sentOf(k);
       const yes = keys.filter(x => savedDays[x] === 'yes').length, no = keys.filter(x => savedDays[x] === 'no').length;
-      paintChip(chip, dirty, sent, isNewGroup(k) && !sent);
+      // A date this member has not answered, in a group they already sent: new to them (added since).
+      const fresh = sent ? keys.filter(x => !savedDays[x]) : [];
+      for (const x of keys) if (newTags[x]) newTags[x].hidden = !fresh.includes(x);
+      paintChip(chip, dirty, sent, isNewGroup(k) && !sent, fresh.length);
       summary.textContent = sent ? `${yes} available · ${no} not available` : '';
       summary.hidden = on; body.hidden = !on; foot.hidden = !on;
       head.classList.toggle('tap', !on); head.setAttribute('aria-expanded', String(on));
@@ -684,7 +690,7 @@ async function otherOrgCards(ctx, email, today, host) {
       }
       const avail = season ? await view.getAvailability(season.id, email) : null;
       const groups = (org.groups && org.groups.length) ? org.groups : [{ key: 'all', name: 'All grades' }];
-      const comps = season ? upcomingDates(season.calendar, today, groups.map(g => ({ key: g.key, label: g.name }))) : [];   // that association's groups, not the open one's
+      const comps = season ? upcomingDates(season.calendar, today, groups.map(g => ({ key: g.key, label: g.name })), { byDate: true }) : [];   // that association's groups, not the open one's
       const saved = (avail && avail.days) || {};
       const go = key => ctx.chooseOrg(m.orgId, { open: key });          // only for player umpiring, which needs its own game list
       const sv = Object.assign(view, { org });                         // this association, read and saved as the member
@@ -708,7 +714,8 @@ async function otherOrgCards(ctx, email, today, host) {
         const row = (date, label, key = availKey(g.key, date)) => {
           const yes = h('button', { type: 'button', class: 'opt yes', onclick: () => pick(key, 'yes') }, 'Available');
           const no = h('button', { type: 'button', class: 'opt no', onclick: () => pick(key, 'no') }, 'Not Available');
-          rowEls[key] = { el: h('div', { class: 'drow' }, h('span', { class: 'dlabel' }, label), h('div', { class: 'opts' }, yes, no)), yes, no };
+          const tag = h('span', { class: 'chip new date-new', hidden: '' }, 'New');
+          rowEls[key] = { el: h('div', { class: 'drow' }, h('span', { class: 'dlabel' }, label, ' ', tag), h('div', { class: 'opts' }, yes, no)), yes, no, tag };
           return rowEls[key].el;
         };
         const tiles = c.mode === 'rounds'
@@ -731,8 +738,9 @@ async function otherOrgCards(ctx, email, today, host) {
         const paint = () => {
           const sent = Object.keys(savedDays).some(x => x.startsWith(g.key + ':')), d = dirty(), fresh = !sent && isNewFor(g, last);
           const yes = keys.filter(x => savedDays[x] === 'yes').length, no = keys.filter(x => savedDays[x] === 'no').length;
-          chip.className = 'chip ' + (d ? 'warn' : sent ? 'ok' : fresh ? 'new' : 'muted-chip');
-          chip.textContent = d ? 'Unsaved Changes' : sent ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted';
+          const nNew = sent ? keys.filter(x => !savedDays[x]).length : 0;     // dates added since they answered this group
+          chip.className = 'chip ' + (d ? 'warn' : sent && nNew ? 'new' : sent ? 'ok' : fresh ? 'new' : 'muted-chip');
+          chip.textContent = d ? 'Unsaved Changes' : sent && nNew ? `${nNew} New Date${nNew === 1 ? '' : 's'}` : sent ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted';
           summary.textContent = sent ? `${yes} available · ${no} not available` : '';
           summary.hidden = open; body.hidden = !open; foot.hidden = !open;
           head.classList.toggle('tap', !open); head.setAttribute('aria-expanded', String(open));
@@ -741,6 +749,7 @@ async function otherOrgCards(ctx, email, today, host) {
             r.yes.classList.toggle('on', days[x] === 'yes'); r.no.classList.toggle('on', days[x] === 'no');
             r.yes.setAttribute('aria-pressed', String(days[x] === 'yes')); r.no.setAttribute('aria-pressed', String(days[x] === 'no'));
             if (days[x]) r.el.classList.remove('missing');
+            r.tag.hidden = !(sent && !savedDays[x]);
           }
           const left = keys.filter(x => !days[x]).length;
           hint.textContent = left ? `${left} date${left > 1 ? 's' : ''} not answered yet` : 'All dates answered';

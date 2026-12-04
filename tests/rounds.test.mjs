@@ -364,3 +364,18 @@ test('rounds of a group that was removed are not shown', async () => {
   assert.deepEqual(upcomingRounds(rounds, '2026-11-18').map(r => r.id), ['shires-2026-11-23']);
   (await import('./pdca-groups.mjs')).usePdcaGroups();
 });
+
+test('a season the officer started joins the next PlayHQ season and keeps its own id (its answers stay)', async () => {
+  const { seasonRecord, needsSync, SCHEMA } = await import('../js/rounds.js');
+  const own = { id: 'own-2027-28-x', name: '2027-28', manual: true, after: 'phq-old', added: { senior: ['2027-10-09'] } };
+  assert.equal(seasonRecord(own, { id: 'phq-old', name: '2026-27' }), null);               // PlayHQ still on the old season: wait
+  const linked = seasonRecord(own, { id: 'phq-new', name: '2027/28 Season' });
+  assert.equal(linked.id, 'own-2027-28-x'); assert.equal(linked.playhqId, 'phq-new'); assert.deepEqual(linked.added, own.added);
+  assert.equal(seasonRecord({ ...own, playhqId: 'phq-new' }, { id: 'phq-new', name: 'x' }).id, 'own-2027-28-x');
+  // A PlayHQ season keeps the officer's added dates; a new PlayHQ season starts clean.
+  assert.deepEqual(seasonRecord({ id: 'a', added: { senior: ['2027-03-06'] } }, { id: 'a', name: 'A' }).added, { senior: ['2027-03-06'] });
+  assert.equal(seasonRecord({ id: 'a', added: { senior: ['x'] } }, { id: 'b', name: 'B' }).added, undefined);
+  // Added dates alone never call for a fetch.
+  const season = { schema: SCHEMA, updatedAt: new Date().toISOString(), calendar: [{ comp: 'senior', dates: ['2027-10-09'], added: true }] };
+  assert.equal(needsSync(season, [], '2027-01-01'), false);
+});
