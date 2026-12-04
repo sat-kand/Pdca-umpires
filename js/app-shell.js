@@ -18,6 +18,13 @@ export function isAppMode() {
   return (installed || preview) && matchMedia(PHONE).matches;
 }
 
+// Installed (or previewed as installed) at any width: the installed app keeps its own menus, never the browser's drawer.
+export function isInstalled() {
+  let preview = false;
+  try { preview = sessionStorage.getItem(PREVIEW_KEY) === '1'; } catch { /* private mode */ }
+  return matchMedia(STANDALONE).matches || navigator.standalone === true || preview;
+}
+
 export function setupAppMode(onChange, onRefresh) {
   try {
     const q = new URLSearchParams(location.search).get('app');
@@ -28,6 +35,7 @@ export function setupAppMode(onChange, onRefresh) {
   const sync = () => {
     const on = isAppMode();
     document.documentElement.classList.toggle('app', on);
+    document.documentElement.classList.toggle('installed', isInstalled());
     if (was !== null && on !== was) onChange();
     was = on;
   };
@@ -56,6 +64,8 @@ export const ICONS = {
   player: () => svg('<circle cx="12" cy="7" r="3"/><path d="M6 21v-2a6 6 0 0 1 12 0v2"/><path d="M17.5 4.5 20 2"/>'),
   sheet: () => svg('<rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/>'),
   chevron: () => svg('<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>'),
+  menu: () => svg('<path d="M4 7h16M4 12h16M4 17h16"/>'),
+  close: () => svg('<path d="M6 6l12 12M18 6 6 18"/>'),
 };
 
 // The tabs: officers get Allocate, Availability, Members and More; umpires get Availability and Profile.
@@ -186,4 +196,31 @@ export function accountList({ email, signOut }) {
     h('ul', { class: 'list' },
       h('li', {}, h('div', { class: 'list-row static' }, h('span', { class: 'list-icon blue' }, ICONS.profile()), h('span', { class: 'list-label' }, 'Signed in as', h('span', { class: 'list-sub' }, email)))),
       h('li', {}, h('button', { type: 'button', class: 'list-row danger', onclick: signOut }, h('span', { class: 'list-icon red' }, ICONS.signout()), h('span', { class: 'list-label' }, 'Sign Out')))));
+}
+
+// In a browser (not the installed app), the page links live in a drawer that slides in from the left, opened by the
+// hamburger at the top left. groups: [{ head?, items: [{ href?, label, icon, badge?, onclick? }] }]. The current page is tinted.
+export function navDrawer({ path, groups, go }) {
+  const isOn = href => href && (href === '/admin' ? /^\/admin(\/round\/|$)/.test(path) : path === href || path.startsWith(href + '/'));
+  const waiting = groups.filter(Boolean).flatMap(g => g.items).reduce((n, it) => n + (it.badge || 0), 0);   // e.g. join requests, shown on the button too
+  const close = () => { dlg.classList.remove('shown'); setTimeout(() => { if (dlg.open) dlg.close(); dlg.remove(); }, 180); };
+  const row = it => {
+    const on = isOn(it.href);
+    const inner = [h('span', { class: 'drawer-icon' }, it.icon()), h('span', { class: 'drawer-label' }, it.label),
+      it.badge > 0 && h('span', { class: 'badge', 'aria-label': `${it.badge} waiting` }, it.badge)];
+    return it.href
+      ? h('a', { href: it.href, class: 'drawer-item' + (on ? ' on' : ''), 'aria-current': on ? 'page' : null,
+          onclick: e => { e.preventDefault(); close(); if (!on || location.pathname !== it.href) go(it.href); } }, ...inner)
+      : h('button', { type: 'button', class: 'drawer-item', onclick: () => { close(); it.onclick(); } }, ...inner);
+  };
+  const dlg = h('dialog', { class: 'nav-drawer', 'aria-label': 'Menu' },
+    h('div', { class: 'drawer-top' }, h('button', { type: 'button', class: 'drawer-close', 'aria-label': 'Close menu', onclick: close }, ICONS.close())),
+    h('nav', { class: 'drawer-body', 'aria-label': 'Main' }, groups.filter(g => g && g.items.length).map((g, i) => h('div', { class: 'drawer-group' },
+      i > 0 && h('hr', { class: 'drawer-rule' }), g.head && h('div', { class: 'drawer-head' }, g.head), g.items.map(row)))));
+  dlg.addEventListener('click', e => { if (e.target === dlg) close(); });            // a tap on the dimmed page closes it
+  dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });              // Escape
+  const btn = h('button', { type: 'button', class: 'hamburger', 'aria-label': 'Open menu', 'aria-haspopup': 'dialog',
+    onclick: () => { for (const d of document.querySelectorAll('dialog.nav-drawer')) if (d !== dlg) d.remove(); if (!dlg.isConnected) document.body.append(dlg); dlg.showModal(); requestAnimationFrame(() => dlg.classList.add('shown')); } }, ICONS.menu(),
+    waiting > 0 && h('span', { class: 'hamburger-badge', 'aria-label': `${waiting} waiting` }, waiting > 9 ? '9+' : String(waiting)));
+  return btn;
 }

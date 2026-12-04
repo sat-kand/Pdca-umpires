@@ -1,6 +1,6 @@
 import { registerServiceWorker, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
-import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, rememberTab, viewMore, accountList } from './app-shell.js';
+import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkError } from './ui.js';
@@ -179,6 +179,20 @@ const ROUTES = [
 document.addEventListener('click', e => { for (const m of document.querySelectorAll('details.menu[open]')) if (!m.contains(e.target) || e.target === m || (e.target.closest('a, button') && m.querySelector('.menu-items').contains(e.target))) m.open = false; });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const m of document.querySelectorAll('details.menu[open]')) m.open = false; });
 
+// The drawer's contents. Officers: the weekly pages, then their association's pages and any other association to switch to.
+// Umpires: their two pages.
+function drawerGroups() {
+  const others = (S.myOrgs || []).filter(o => !S.org || o.id !== S.org.id);
+  const switchGroup = others.length && (S.isAdmin || (S.officerIn || []).length)
+    ? { head: 'Switch Association', items: others.map(o => ({ label: o.name, icon: ICONS.swap, onclick: () => chooseOrg(o.id) })) } : null;
+  if (!S.isAdmin) return [{ items: [{ href: '/appointments', label: 'My Appointments', icon: ICONS.allocate }, { href: '/my', label: 'My Availability', icon: ICONS.availability }] }, switchGroup];
+  return [
+    { items: [{ href: '/admin', label: 'Allocate', icon: ICONS.allocate }, { href: '/admin/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/admin/reports', label: 'Reports', icon: ICONS.sheet }] },
+    { head: S.org ? S.org.name : 'My Organisation', items: [{ href: '/admin/members', label: 'Members', icon: ICONS.members, badge: S.pending },
+      { href: '/admin/past', label: 'Past Allocations', icon: ICONS.history }, { href: '/admin/settings', label: 'Settings', icon: ICONS.settings }] },
+    switchGroup];
+}
+
 function drawHeader() {
   const demo = S.store.mode === 'demo';
   const link = (href, label) => h('a', { href, class: 'nav-link' }, label);
@@ -193,12 +207,15 @@ function drawHeader() {
     h('div', { class: 'bar' },
       // Installed app on a phone: a back arrow on inner pages, and the page title once it scrolls away (see app-shell.js).
       isAppMode() && S.user && !isTopPage(routePath(), S.isAdmin) && backButton(routePath(), go, S.isAdmin),
+      // In a browser: a hamburger at the top left opens the menu drawer (the installed app has its bottom tabs instead).
+      !isInstalled() && S.user && (S.isAdmin || S.org) && navDrawer({ path: routePath(), go, groups: drawerGroups() }),
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),
       h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName,
         ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
+      // The installed app keeps its own top menu (hidden on a phone, where the bottom tabs take over).
       // Umpires: their appointments and their availability, two pages.
-      !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'), link('/my', 'My Availability')),
-      S.isAdmin && h('nav', { class: 'nav' }, link('/admin', 'Allocate'), link('/admin/availability', 'Availabilities'), link('/admin/reports', 'Reports'),
+      isInstalled() && !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'), link('/my', 'My Availability')),
+      isInstalled() && S.isAdmin && h('nav', { class: 'nav' }, link('/admin', 'Allocate'), link('/admin/availability', 'Availabilities'), link('/admin/reports', 'Reports'),
         // Members, Settings and the association picker sit together, out of the way of the weekly work.
         h('details', { class: 'menu' }, h('summary', { class: 'nav-link' }, 'My Organisation', S.pending > 0 && h('span', { class: 'badge', 'aria-label': `${S.pending} waiting to join` }, S.pending)),
           h('div', { class: 'menu-items' }, S.org && h('div', { class: 'menu-head' }, h('strong', { class: 'menu-org' }, S.org.name)),
@@ -213,7 +230,7 @@ function drawHeader() {
             h('div', { class: 'menu-items' },
               h('div', { class: 'menu-head' }, h('strong', {}, name), name !== S.user.email && h('span', { class: 'muted small' }, S.user.email)),
               link('/profile', 'My Profile'), S.isAdmin && link('/appointments', 'My Appointments'), S.isAdmin && link('/my', 'My Availability'), // what they are in is on their profile; what they can join is on My availability
-              ...(S.isAdmin || !(S.officerIn || []).length ? [] : switchItems()),   // only officers switch; everyone else sees all their associations on My availability
+              ...(isInstalled() && !S.isAdmin && (S.officerIn || []).length ? switchItems() : []),   // in a browser switching is in the menu drawer
               installMenuItem(),
               h('hr'),
               h('button', { class: 'nav-link menu-signout', type: 'button', onclick: async () => { clearOfflineData(); await S.store.signOut(); freshStart('/'); } }, 'Sign out'))));

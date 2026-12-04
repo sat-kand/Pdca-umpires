@@ -1432,3 +1432,38 @@ dialog.avail-import-pop { width: min(46rem, calc(100vw - 2rem)); }
 .season-grid thead .datebtn .sort-arrow { font-size: .7rem; }
 .season-grid thead th .sort-btn.datebtn.on { color: var(--ink); }
 .season-grid td.m-first a.member-link, .season-grid td.m-first a.member-link:hover { text-decoration: none; border-bottom: 0; }
+
+/* Browser (not the installed app): hamburger at the top left, the name in the middle, the account at the right.
+   The page links live in a drawer that slides in from the left over a dimmed page. */
+html:not(.installed) #top .bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; column-gap: .5rem; min-height: 3.4rem; padding-top: .35rem; padding-bottom: .35rem; }
+html:not(.installed) #top .bar > .hamburger { grid-column: 1; justify-self: start; }
+html:not(.installed) #top .bar > .brand { grid-column: 2; justify-self: center; }
+html:not(.installed) #top .bar > .who { grid-column: 3; justify-self: end; margin-left: 0; }
+.hamburger { display: inline-grid; place-items: center; width: 2.6rem; height: 2.6rem; margin-left: -.4rem; border: 0; border-radius: 10px; background: none; color: #fff; cursor: pointer; }
+.hamburger:hover { background: rgba(255,255,255,.14); }
+.hamburger:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
+html.app .hamburger { display: none; }
+
+dialog.nav-drawer { position: fixed; inset: 0 auto 0 0; margin: 0; width: min(18.5rem, 86vw); max-width: none; height: 100%; max-height: none; padding: 0; border: 0; border-radius: 0;
+  background: #fff; color: var(--ink); box-shadow: 0 0 28px rgba(15,23,42,.18); transform: translateX(-100%); transition: transform .18s ease-out; overflow-y: auto; }
+dialog.nav-drawer.shown { transform: none; }
+dialog.nav-drawer::backdrop { background: rgba(15,23,42,0); transition: background .18s ease-out; }
+dialog.nav-drawer.shown::backdrop { background: rgba(15,23,42,.38); }
+.drawer-top { display: flex; align-items: center; padding: .55rem .6rem .3rem; }
+.drawer-close { display: inline-grid; place-items: center; width: 2.6rem; height: 2.6rem; border: 0; border-radius: 10px; background: none; color: var(--ink); cursor: pointer; }
+.drawer-close:hover { background: #F1F4FA; }
+.drawer-body { padding: 0 .5rem 1rem; }
+.drawer-head { font-size: .74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); padding: .35rem .75rem .3rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drawer-rule { border: 0; border-top: 1px solid var(--line); margin: .55rem .75rem; }
+.drawer-item { display: flex; align-items: center; gap: .8rem; width: 100%; min-height: 2.9rem; padding: .5rem .75rem; border: 0; border-radius: 10px; background: none;
+  font: inherit; font-size: .97rem; font-weight: 500; color: var(--ink); text-decoration: none; text-align: left; cursor: pointer; }
+.drawer-item:hover { background: #F4F6FB; }
+.drawer-item.on { background: var(--royal-l); color: var(--royal); font-weight: 600; }
+.drawer-item:focus-visible { outline: 2px solid var(--royal); outline-offset: -2px; }
+.drawer-icon { display: inline-grid; place-items: center; flex: none; width: 1.4rem; height: 1.4rem; }
+.drawer-icon svg { width: 1.3rem; height: 1.3rem; }
+.drawer-label { flex: 1; min-width: 0; }
+.drawer-item .badge { margin-left: auto; }
+@media (prefers-reduced-motion: reduce) { dialog.nav-drawer, dialog.nav-drawer::backdrop { transition: none; } }
+.hamburger { position: relative; }
+.hamburger-badge { position: absolute; top: .15rem; right: .05rem; min-width: 1.1rem; height: 1.1rem; padding: 0 .3rem; border-radius: 999px; background: var(--amber, #b45309); color: #fff; font-size: .68rem; font-weight: 700; line-height: 1.1rem; text-align: center; }

@@ -190,6 +190,14 @@ def sign_in(page, email, open_form=True, stay=False):
         unfold(page)
 
 
+def drawer(page, label=None):
+    """Open the menu drawer (hamburger, top left); with a label, tap that item."""
+    page.click("#top .hamburger"); page.wait_for_selector("dialog.nav-drawer.shown")
+    if label:
+        page.locator("dialog.nav-drawer .drawer-item", has_text=label).first.click()
+        page.wait_for_selector("dialog.nav-drawer", state="hidden")
+
+
 def to_appts(page):
     """My Appointments (the umpire's landing page)."""
     goto(page, BASE + "appointments"); page.wait_for_selector(".appts-page"); page.wait_for_timeout(300)
@@ -634,16 +642,17 @@ with sync_playwright() as p:
           "it lists their published games (with a map link), and no availability")
     n_appts = page.locator("li.appt-game").count()
     check(re.search(r"Round \d", page.locator("li.appt-game").first.locator(".chip.grade").first.locator("xpath=..").inner_text()) is not None, "each appointment shows its round next to the grade")
-    check([x.strip() for x in page.locator("header .nav .nav-link").all_inner_texts()] == ["My Appointments", "My Availability"],
+    drawer(page)
+    check([x.strip() for x in page.locator("dialog.nav-drawer .drawer-item").all_inner_texts()] == ["My Appointments", "My Availability"],
           "their header has two pages: My Appointments and My Availability")
-    page.click("header .nav a:has-text('My Availability')")
+    page.locator("dialog.nav-drawer .drawer-item", has_text="My Availability").click()
     page.wait_for_selector(".comp-section")
     check(page.locator("li.appt-game").count() == 0, "My Availability is availability only")
     check(page.locator(".tile:visible").count() == 0 and page.locator(".avail-head button").count() == 0,
           "answered groups are folded to one line each; no button opens them all")
     unfold(page)
     page.wait_for_selector(".tile")
-    check(page.locator("nav .nav-link:has-text('Allocate')").count() == 0, "umpire header has no officer navigation")
+    check(page.locator(".drawer-item:has-text('Allocate')").count() == 0, "umpire header has no officer navigation")
     # Asking to join another association (one that approves new members first) never switches this page: their
     # association and its availability stay, the request is one more card, and their appointments are unchanged.
     page.evaluate("""() => { const key = 'pdca-umpires-demo-v2', db = JSON.parse(localStorage.getItem(key)); const x = JSON.parse(JSON.stringify(db.orgs.pdca));
@@ -771,8 +780,7 @@ with sync_playwright() as p:
     goto(page, BASE + "admin")
     page.wait_for_selector(".tile-round")
     check(page.locator(".past-rounds").count() == 0, "Past allocations is no longer on the Allocate page")
-    page.click("nav .menu > summary")
-    page.click(".menu-items .nav-link:has-text('Past Allocations')")
+    drawer(page, "Past Allocations")
     page.wait_for_selector("h1:has-text('Past Allocations')")
     check(page.locator(".past-row").count() == 3, "it is its own page under My Organisation: three finished rounds from the sample data")
     rows = page.locator(".past-row").all_inner_texts()
@@ -870,7 +878,7 @@ with sync_playwright() as p:
     page.wait_for_selector(".tile-round")
 
     print("Admin: season availability dashboard")
-    page.click(".nav-link:has-text('Availabilit')")
+    drawer(page, "Availabilit")
     page.wait_for_selector(".season-grid table")
     check(page.locator(".tabs button.tab").all_inner_texts() == ["Senior", "T20", "Junior"], "dashboard has a tab per group")
     check(page.locator(".season-grid tbody tr:not(.nonmember)").count() == 10, "one row per member")
@@ -955,9 +963,8 @@ with sync_playwright() as p:
     sign_out(page)
     sign_in(page, "admin@demo.test")
     page.wait_for_selector(".alloc-home")
-    check(page.locator("nav .menu > summary .badge").inner_text() == "5", "and a count beside My Organisation")
-    page.click("nav .menu > summary")
-    page.click(".menu-items .nav-link:has-text('Members')")
+    check(page.locator("#top .hamburger-badge").inner_text() == "5", "and a count on the menu button")
+    drawer(page, "Members")
     page.wait_for_selector("table.board")
     check(page.locator("h1").first.inner_text() == "Members", "the Umpires page is now called Members")
     check(page.locator(".join-requests .request").count() == 5, "a Join requests card lists everyone waiting")
@@ -1038,7 +1045,7 @@ with sync_playwright() as p:
     page.wait_for_selector("tr[data-pid] >> text=Member")
     page.locator(".join-requests .request:has-text('socialmember@demo.test') button:has-text('Approve')").click()
     page.wait_for_selector(".join-requests .request:has-text('socialmember@demo.test')", state="detached")
-    expect(page.locator("nav .menu > summary .badge")).to_have_text("3")
+    expect(page.locator("#top .hamburger-badge")).to_have_text("3")
     check(page.locator(".join-requests .request").count() == 3, "approving from the card takes the person off it, and the count follows")
     sign_out(page)
     sign_in(page, "newbie@demo.test", open_form=False)
@@ -1238,15 +1245,14 @@ with sync_playwright() as p:
     check(page.locator("h1").first.inner_text() == "Members", "the old /admin/umpires link still opens it")
 
     print("Admin: no Membership section in Settings (it comes with payments)")
-    page.click("nav .menu > summary")
-    check(page.locator(".menu-head .menu-org").evaluate("e => e.scrollWidth <= e.clientWidth + 1") and page.locator(".menu-head .menu-org").inner_text().startswith("Parramatta"), "My Organisation shows the whole association name, not cut off")
-    page.click(".menu-items .nav-link:has-text('Settings')")
+    drawer(page)
+    check(page.locator("dialog.nav-drawer .drawer-head").first.text_content().startswith("Parramatta"), "the menu names the association above its pages")
+    page.locator("dialog.nav-drawer .drawer-item", has_text="Settings").click()
     page.wait_for_selector(".settings-nav")
     check(page.locator(".settings-nav a[href='/admin/settings/membership']").count() == 0, "Settings has no Membership section")
 
     print("Members: membership type and fee")
-    page.click("nav .menu > summary")
-    page.click(".menu-items .nav-link:has-text('Members')")
+    drawer(page, "Members")
     page.wait_for_selector("table.members")
     check("renews" not in page.inner_text("body"), "no renewal note on the Members page (not built yet)")
     check(row_of(page, "umpire1@demo.test").locator("select").count() == 0, "the Members list shows the membership type as text: it is changed on the profile, not in the list")
@@ -1278,7 +1284,7 @@ with sync_playwright() as p:
     col_filter(page, "umpiring", "")
 
     print("Availability: import a season from a spreadsheet")
-    page.click(".nav-link:has-text('Availabilit')")
+    drawer(page, "Availabilit")
     page.wait_for_selector(".season-grid")
     before_rows = page.locator(".season-grid tbody tr").count()
     check(page.locator(".page-tools .rep-filter-btn").count() == 1 and page.locator(".import-card").count() == 0 and page.locator(".season-card .summary").count() == 0,
@@ -1545,8 +1551,7 @@ with sync_playwright() as p:
     sign_out(page)
     sign_in(page, "admin@demo.test")
     page.wait_for_selector(".comp-tile")
-    page.click("nav .menu > summary")
-    page.click(".menu-items .nav-link:has-text('Settings')")
+    drawer(page, "Settings")
     page.click(".settings-nav a[href='/admin/settings/player-umpires']")
     page.wait_for_selector("form:has(h2:has-text('Player Umpires'))")
     pu_form = page.locator("form:has(h2:has-text('Player Umpires'))")
@@ -1574,8 +1579,7 @@ with sync_playwright() as p:
     sign_out(page)
     sign_in(page, "admin@demo.test")
     page.wait_for_selector(".comp-tile")
-    page.click("nav .menu > summary")
-    page.click(".menu-items .nav-link:has-text('Settings')")
+    drawer(page, "Settings")
     page.click(".settings-nav a[href='/admin/settings/player-umpires']")
     pu_form = page.locator("form:has(h2:has-text('Player Umpires'))")
     pu_form.locator("input[type=checkbox]").first.check()
@@ -1594,8 +1598,7 @@ with sync_playwright() as p:
     sign_out(page)
     sign_in(page, "admin@demo.test")
     page.wait_for_selector(".comp-tile")
-    page.click("nav .menu > summary")
-    page.click(".menu-items .nav-link:has-text('Settings')")
+    drawer(page, "Settings")
     page.click(".settings-nav a[href='/admin/settings/player-umpires']")
     pu_form = page.locator("form:has(h2:has-text('Player Umpires'))")
     pu_form.locator("textarea").fill("Pick any Senior game you would like to umpire.")
@@ -1870,7 +1873,7 @@ with sync_playwright() as p:
           "once every date is answered it saves, and T20 is complete")
     sign_out(page)
     sign_in(page, "admin@demo.test")
-    page.click(".nav-link:has-text('Availabilit')")
+    drawer(page, "Availabilit")
     page.wait_for_selector(".season-grid")
     page.click(".tabs button.tab:has-text('Junior')")
     page.click(".page-tools .rep-filter-btn"); filter_pills(page, "Answers").filter(has_text=re.compile(r"^✓?Not Answered")).click(); page.click("dialog.rep-filter button:has-text('Done')")
@@ -2024,9 +2027,11 @@ with sync_playwright() as p:
     print("Associations: settings, officers, join link")
     goto(page, BASE + "admin")
     page.wait_for_selector(".tile-round")
-    check(page.locator("nav .menu > summary").inner_text().startswith("My Organisation") and "Parramatta" in (page.locator("nav .menu .menu-head").text_content() or ""), "the header menu is called My Organisation, with the association named inside")
-    page.click("nav .menu > summary")
-    page.click(".menu-items .nav-link:has-text('Settings')")
+    check(page.locator("#top .nav").count() == 0 and page.locator("#top .hamburger").is_visible(), "in a browser the page links sit behind a hamburger at the top left")
+    drawer(page)
+    check("Parramatta" in (page.locator("dialog.nav-drawer .drawer-head").first.text_content() or ""), "the drawer names the association above Members, Past Allocations and Settings")
+    page.keyboard.press("Escape"); page.wait_for_selector("dialog.nav-drawer", state="hidden")
+    drawer(page, "Settings")
     page.click(".settings-nav a[href='/admin/settings/new-umpires']")
     page.wait_for_selector(".join-link")
     check(page.locator(".join-link").inner_text().endswith("/join/pdca"), "Settings shows the link umpires join with")
@@ -2060,12 +2065,10 @@ with sync_playwright() as p:
     goto(page, BASE + "admin/past")
     page.wait_for_selector("h1:has-text('Past Allocations')")
     check(page.locator(".past-row").count() == 0 and "Nothing here yet" in page.inner_text("main"), "it starts with no history of its own")
-    page.click("nav .menu > summary")
-    page.click(".menu-items .nav-link:has-text('Members')")
+    drawer(page, "Members")
     page.wait_for_selector(".import-step")
     check(page.locator("table.members tbody tr").count() == 0, "its member list is empty: PDCA's members are not visible")
-    page.click("nav .menu > summary")
-    page.click(".menu-items .nav-link:has-text('Settings')")
+    drawer(page, "Settings")
     page.click(".settings-nav a[href='/admin/settings/association']")
     page.wait_for_selector(".officers")
     check(page.locator(".officers li").count() == 1 and "founder@demo.test" in page.locator(".officers").inner_text(), "its only officer is the founder")
@@ -2112,8 +2115,7 @@ with sync_playwright() as p:
           "My availability offers Hills to join, and the menu has no Associations page")
     goto(page, BASE + "admin")
     page.wait_for_selector(".tile-round")
-    page.click("nav .menu > summary")
-    page.click(".menu-items .nav-link:has-text('Members')")
+    drawer(page, "Members")
     page.wait_for_selector("table.members")
     check(row_of(page, "umpire1@demo.test").count() == 1, "switching back works")
 
@@ -2371,7 +2373,7 @@ with sync_playwright() as p:
       db.orgs.second = x; localStorage.setItem(k, JSON.stringify(db));
       return JSON.stringify({ given: !!window.__given, u4: !!u4, today, rounds: Object.values(x.rounds).map(r => [r.id, r.published, r.start, r.end, Object.keys(x.games[r.id] || {}).length]) }); }""")
     page.reload()
-    page.wait_for_selector('.nav, #login-email')
+    page.wait_for_selector('#top .hamburger, #login-email')
     sign_out(page)
     sign_in(page, "umpire4@demo.test")
     page.evaluate("() => localStorage.setItem('pdca-org', 'pdca')")          # they last used PDCA
@@ -2469,15 +2471,15 @@ with sync_playwright() as p:
     page.wait_for_selector("h2:has-text('Association')")
     check(page.locator("form:has(h2:has-text('Player Umpires'))").count() == 0, "with the feature off, Settings has no Player umpires section")
     check(page.locator("label:has-text('PlayHQ organisation ID')").count() == 0, "and officers cannot enter a PlayHQ organisation ID")
-    page.click("nav .menu > summary")
-    check(page.locator(".menu-items .menu-switch:has-text('Second Association')").count() == 1, "an officer of two associations can switch from the menu")
-    page.locator(".menu-items .menu-switch:has-text('Second Association')").click()
+    drawer(page)
+    check(page.locator("dialog.nav-drawer .drawer-item:has-text('Second Association')").count() == 1, "an officer of two associations can switch from the menu")
+    page.locator("dialog.nav-drawer .drawer-item:has-text('Second Association')").click()
     page.wait_for_timeout(800)
     check(page.url.endswith("/admin/settings") and page.locator("label:has-text('Name') input").first.input_value() == "Second Association", "switching keeps the page (Settings), now showing Second Association's")
-    page.click("nav .menu > summary")
-    check(page.locator(".menu-items .menu-head").first.inner_text() == "Second Association"
-          and page.locator(".menu-items .menu-switch:has-text('Parramatta')").count() == 1, "now in Second Association, with a way back")
-    page.locator(".menu-items .menu-switch:has-text('Parramatta')").click()
+    drawer(page)
+    check(page.locator("dialog.nav-drawer .drawer-head").first.text_content() == "Second Association"
+          and page.locator("dialog.nav-drawer .drawer-item:has-text('Parramatta')").count() == 1, "now in Second Association, with a way back")
+    page.locator("dialog.nav-drawer .drawer-item:has-text('Parramatta')").click()
     page.wait_for_timeout(800)
     sign_out(page)
     sign_in(page, "umpire4@demo.test", open_form=False)
@@ -2551,10 +2553,9 @@ with sync_playwright() as p:
     sign_out(page)
     sign_in(page, "admin@demo.test", open_form=False)
     goto(page, BASE + "admin/settings/new-umpires")
-    page.wait_for_selector(".joining-card, .nav")
+    page.wait_for_selector(".joining-card, #top .hamburger")
     if page.locator(".joining-card").count() == 0:                 # an officer of two, none remembered on this browser: the first by name opens; switch from the menu
-        page.click("nav .menu > summary")
-        page.click(".menu-items .menu-switch:has-text('Parramatta')")
+        drawer(page, "Parramatta")
     page.wait_for_selector(".joining-card")
     page.locator(".joining-card label:has-text('Open for new members') input").uncheck()
     page.locator(".joining-card button[type=submit]").click()
@@ -2665,7 +2666,7 @@ with sync_playwright() as p:
     page.goto(BASE + "#/admin/members")
     page.wait_for_selector("table.members")
     check(page.url.endswith("/admin/members") and "#" not in page.url, "an old link with # still opens, and is tidied to the clean address")
-    page.evaluate("() => document.querySelector('a[href=\"/admin/settings\"]').click()")   # a link in the menu
+    drawer(page, "Settings")   # a link in the menu
     page.wait_for_selector(".settings-nav")
     check(page.url.endswith("/admin/settings"), "tapping a menu link changes the address without a #")
     page.go_back()

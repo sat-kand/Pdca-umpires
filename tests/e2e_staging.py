@@ -90,15 +90,15 @@ def run_officer(browser):
     page.on("pageerror", lambda e: errors.append(f"PAGE ERROR (officer): {e}"))
     try:
         sign_in(page, "officer")
-        page.wait_for_selector(".nav", timeout=30000)
-        page.click("header summary:has-text('My Organisation')")      # the association's name is the heading of this menu
-        check(ORG_NAME in page.inner_text("header .menu-org"), f"the My Organisation menu shows the association ({ORG_NAME})")
+        page.wait_for_selector("#top .hamburger", timeout=30000)
+        page.click("#top .hamburger"); page.wait_for_selector("dialog.nav-drawer.shown")      # the association's name heads its pages in the menu
+        check(ORG_NAME in page.inner_text("dialog.nav-drawer .drawer-body"), f"the menu shows the association ({ORG_NAME})")
+        page.keyboard.press("Escape"); page.wait_for_selector("dialog.nav-drawer", state="hidden")
         # The installable app: the manifest and service worker are deployed, and the worker carries this build's id.
         man = page.request.get(BASE + "manifest.webmanifest"); sw = page.request.get(BASE + "sw.js")
         check(man.ok and man.json().get("name") == "Third Umpire (Staging)" and "staging" in man.json()["icons"][0]["src"] and sw.ok and "__BUILD__" not in sw.text(),
               "the app can be installed as Third Umpire (Staging), with the orange icon: manifest and service worker are deployed")
         check(page.locator("header .env-chip").inner_text().strip().lower() == "staging", "the header says Staging")
-        page.click("header summary:has-text('My Organisation')")
         page.wait_for_selector(".week, .comp-tile, .notice", timeout=60000)
         page.wait_for_timeout(2000)
         check(page.locator(".notice.err").count() == 0, "Allocate loads without a fixtures error")

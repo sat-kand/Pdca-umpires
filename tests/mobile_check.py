@@ -124,14 +124,10 @@ def main():
         page.wait_for_selector(".tile-round")
         shot("02-allocate", ".tile-round")
         page.click(".who-name"); shot("03-account-menu", ".who-menu[open] .menu-items"); page.click(".who-name")
-        page.click("nav .menu > summary"); shot("04-org-menu", "nav .menu[open] .menu-items"); page.click("nav .menu > summary")
-        # A long association name must show in full in the menu, not run off the edge of a phone.
-        page.click("nav .menu > summary")
-        page.evaluate("document.querySelector('.menu-org').textContent = 'Parramatta District Cricket Umpires Association'")
-        shot("04b-org-menu-long-name", "nav .menu[open] .menu-items")
-        if page.evaluate("(() => { const r = document.querySelector('.menu-org').getBoundingClientRect(); return r.right > innerWidth || r.left < 0; })()"):
-            problems["04b-org-menu-long-name"] = ["the association name runs off the screen"]
-        page.click("nav .menu > summary")
+        page.click("#top .hamburger"); page.wait_for_selector("dialog.nav-drawer.shown"); shot("04-menu-drawer")
+        if page.evaluate("(() => { const r = document.querySelector('dialog.nav-drawer').getBoundingClientRect(); return r.right > innerWidth || r.left < 0; })()"):
+            problems["04-menu-drawer"] = ["the menu drawer runs off the screen"]
+        page.keyboard.press("Escape"); page.wait_for_selector("dialog.nav-drawer", state="hidden")
         rid = page.evaluate("() => location.pathname")  # placeholder
         page.locator("a.tile-body").first.click()
         page.wait_for_selector("table.board")
@@ -154,12 +150,12 @@ def main():
         goto(page, BASE + f"admin/round/{rid}/report"); shot("08-report")
         goto(page, BASE + "admin/availability"); shot("09-season-availability")
         goto(page, BASE + "admin/members"); page.wait_for_selector("table.members")
-        shot("09b-join-requests", ".join-requests")
+        shot("09b-join-requests", ".join-bar")
         shot("10-members", "table.members")
         page.click("details.import-card:has(> summary:has-text('Bulk upload')) > summary"); shot("10b-members-import", ".import-step"); page.click(".add-member-btn"); page.wait_for_selector("dialog.add-member-modal[open]"); page.screenshot(path="/tmp/mobile/10c-add-member.png"); page.click("dialog.add-member-modal button:has-text('Cancel')"); page.set_input_files(".import-step input[type=file]", os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures-members.xlsx")); page.wait_for_selector(".import-map .map-row"); shot("10d-import-columns", ".import-step"); page.click(".import-step button:has-text('Check it')"); shot("10e-import-preview", ".import-out"); page.set_input_files(".import-step input[type=file]", {"name": "m.csv", "mimeType": "text/plain", "buffer": ("Email,First name,Last name,Shirt size,Timestamp\n" + "\n".join(f"p{n}@x.test,P{n},Test,M,2025" for n in range(14))).encode()}); page.wait_for_selector(".import-map .chip.new"); page.click(".import-map .map-row:has(strong:text-is('Timestamp')) button.map-remove"); page.click(".import-step button:has-text('Check it')"); shot("10f-import-newfield", ".import-step")
         page.locator("a.member-link").first.click(); shot("11-member-profile", ".member-profile")
         goto(page, BASE + "admin/past"); shot("12-past-allocations")
-        goto(page, BASE + "admin/settings"); shot("13-settings"); page.click("nav .menu > summary"); page.screenshot(path="/tmp/mobile/13f-org-menu.png"); page.click("nav .menu > summary"); goto(page, BASE + "admin/settings/groups"); shot("13a-settings-groups", ".groups-card"); page.locator(".grade-pill").first.click(); page.wait_for_selector("dialog.grades-modal[open]"); page.screenshot(path=os.path.join(OUT, "13c-grades-modal.png")) if 'OUT' in dir() else page.screenshot(path="/tmp/mobile/13c-grades-modal.png"); page.locator("dialog.grades-modal details.bring-grades > summary").click(); page.wait_for_timeout(600); page.screenshot(path="/tmp/mobile/13e-bring-grades.png"); page.locator("dialog.grades-modal button:has-text('Cancel')").click(); page.click(".groups-card button:has-text('Add group')"); page.locator(".groups-card .grade-pill").last.click(); page.wait_for_selector("dialog.grades-modal[open]"); page.screenshot(path="/tmp/mobile/13d-new-group-grades.png"); page.locator("dialog.grades-modal button:has-text('Cancel')").click(); goto(page, BASE + "admin/settings/new-umpires"); page.click(".joining-card button:has-text('Add a question')"); page.locator(".question-row select").first.select_option("choice"); shot("13b-new-umpires-settings", ".joining-card")
+        goto(page, BASE + "admin/settings"); shot("13-settings"); page.click("#top .hamburger"); page.wait_for_selector("dialog.nav-drawer.shown"); page.screenshot(path="/tmp/mobile/13f-org-menu.png"); page.keyboard.press("Escape"); page.wait_for_selector("dialog.nav-drawer", state="hidden"); goto(page, BASE + "admin/settings/groups"); shot("13a-settings-groups", ".groups-card"); page.locator(".grade-pill").first.click(); page.wait_for_selector("dialog.grades-modal[open]"); page.screenshot(path=os.path.join(OUT, "13c-grades-modal.png")) if 'OUT' in dir() else page.screenshot(path="/tmp/mobile/13c-grades-modal.png"); page.locator("dialog.grades-modal details.bring-grades > summary").click(); page.wait_for_timeout(600); page.screenshot(path="/tmp/mobile/13e-bring-grades.png"); page.locator("dialog.grades-modal button:has-text('Cancel')").click(); page.click(".groups-card button:has-text('Add group')"); page.locator(".groups-card .grade-pill").last.click(); page.wait_for_selector("dialog.grades-modal[open]"); page.screenshot(path="/tmp/mobile/13d-new-group-grades.png"); page.locator("dialog.grades-modal button:has-text('Cancel')").click(); goto(page, BASE + "admin/settings/new-umpires"); page.click(".joining-card button:has-text('Add a question')"); page.locator(".question-row select").first.select_option("choice"); shot("13b-new-umpires-settings", ".joining-card")
         goto(page, BASE + "profile"); shot("14-profile-associations")
         sign_in("umpire4@demo.test")
         goto(page, BASE + "my"); shot("15-my-availability-summary", ".comp-section")
