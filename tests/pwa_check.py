@@ -154,7 +154,7 @@ with sync_playwright() as p:
     check(page.locator("#launch img").count() == 1, "opening the app shows the logo while it gets everything ready")
     page.wait_for_selector("#launch", state="detached", timeout=15000)
     instant = {}
-    for href, sel in [("/admin/availability", ".season-grid, .avail-empty, main h1"), ("/more", ".more-page"), ("/admin/members", "table.members")]:
+    for href, sel in [("/availability", ".season-grid, .avail-empty, main h1"), ("/more", ".more-page"), ("/members", "table.members")]:
         page.tap(f".tabbar a[href='{href}']")
         instant[href] = page.locator(sel).count() > 0 and page.locator("main .loading").count() == 0
     check(all(instant.values()), f"once the logo has gone, every tab opens at once with its content ({instant})")
@@ -165,21 +165,21 @@ with sync_playwright() as p:
     page.tap(".tabbar a[href='/allocate']"); page.wait_for_selector(".tile-round")       # tapped again: back to Allocate's home
     check(page.locator(".nav-pending").count() == 0 and not page.evaluate("document.documentElement.classList.contains('working')"),
           "back to Allocate from a board: shown at once, and nothing left looking busy")
-    page.tap(".tabbar a[href='/admin/members']")
+    page.tap(".tabbar a[href='/members']")
     page.wait_for_selector("table.members")
     check(page.locator(".tabbar .tab.on .tab-label").inner_text() == "Members" and page.locator(".app-back").count() == 0, "Members tab: highlighted, and no back arrow on a tab's own page")
     page.tap("table.members tbody tr >> nth=0"); page.wait_for_selector(".member-profile")
     check(page.locator(".app-back").is_visible() and page.locator(".back-btn").is_hidden(), "a member's page has the back arrow (and not the website's Back button)")
     page.tap(".app-back"); page.wait_for_selector("table.members")
-    check(page.evaluate("location.pathname") == "/admin/members", "the back arrow goes back to Members")
+    check(page.evaluate("location.pathname") == "/members", "the back arrow goes back to Members")
     # Each tab remembers where it was left; tapping the tab you are on goes to its home.
     page.tap("table.members tbody tr >> nth=0"); page.wait_for_selector(".member-profile")
     page.tap(".tabbar a[href='/allocate']"); page.wait_for_selector(".tile-round")
-    page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector(".member-profile")
-    check(page.evaluate("location.pathname").startswith("/admin/member/"), "coming back to the Members tab returns to the member's page it was left on")
+    page.tap(".tabbar a[href='/members']"); page.wait_for_selector(".member-profile")
+    check(page.evaluate("location.pathname").startswith("/member/"), "coming back to the Members tab returns to the member's page it was left on")
     check(page.locator(".member-profile").is_visible() and page.locator("main .loading").count() == 0, "...at once, with no loading ring")
-    page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector("table.members")
-    check(page.evaluate("location.pathname") == "/admin/members", "tapping the tab you are on goes back to that tab's home")
+    page.tap(".tabbar a[href='/members']"); page.wait_for_selector("table.members")
+    check(page.evaluate("location.pathname") == "/members", "tapping the tab you are on goes back to that tab's home")
     page.tap(".tabbar a[href='/allocate']"); page.wait_for_selector(".tile-round")
     page.tap(".tile-round >> nth=0"); page.wait_for_selector(".board, .alloc-board")
     page.goto(BASE + page.evaluate("location.pathname") + "/availability"); page.wait_for_selector(".app-back")
@@ -187,13 +187,13 @@ with sync_playwright() as p:
     check(page.evaluate("location.pathname") == "/allocate", "back from a round's Availability goes to Allocate, the tab's home")
     # A board left open comes back at once: no dimmed screen, no loading ring.
     page.tap(".tabbar a[href='/allocate']"); page.wait_for_selector(".tile-round"); page.tap(".tile-round >> nth=0"); page.wait_for_selector(".board, .alloc-board")
-    page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector("table.members")
+    page.tap(".tabbar a[href='/members']"); page.wait_for_selector("table.members")
     page.tap(".tabbar a[href='/allocate']"); page.wait_for_selector(".board, .alloc-board", timeout=1500)
-    check(page.evaluate("location.pathname").startswith("/admin/round/") and page.locator("main.busy").count() == 0 and page.locator("main .loading").count() == 0,
+    check(page.evaluate("location.pathname").startswith("/round/") and page.locator("main.busy").count() == 0 and page.locator("main .loading").count() == 0,
           "an Allocate board left open comes straight back when you return to the tab (no dimmed screen)")
     page.tap(".tabbar a[href='/allocate']"); page.wait_for_selector(".tile-round")
     # Coming back to the app (an officer): nothing is redrawn or read again; another person's change is only met when saving.
-    page.tap(".tabbar a[href='/admin/members']"); page.wait_for_selector("table.members")
+    page.tap(".tabbar a[href='/members']"); page.wait_for_selector("table.members")
     page.evaluate("document.querySelector('table.members').__same = 'same'")
     page.evaluate("""() => { const k = 'pdca-umpires-demo-v2'; const d = JSON.parse(localStorage.getItem(k)); const o = d.orgs.pdca;
       const u = Object.values(o.umpires)[0]; u.name = 'Changed Elsewhere'; u.firstName = 'Changed'; u.lastName = 'Elsewhere'; localStorage.setItem(k, JSON.stringify(d)); }""")
@@ -210,11 +210,11 @@ with sync_playwright() as p:
     check("Changed" in page.inner_text("table.members"), "Reload reads the database again and shows their change")
     # Back always returns to the screen the person came from (profile -> report -> back = profile).
     page.evaluate("window.__pdca.S.navigate ? 0 : 0")
-    page.evaluate("() => { history.pushState({inApp: true}, '', '/admin/members'); history.pushState({inApp: true}, '', '/admin/settings'); }")
+    page.evaluate("() => { history.pushState({inApp: true}, '', '/members'); history.pushState({inApp: true}, '', '/settings'); }")
     page.evaluate("dispatchEvent(new PopStateEvent('popstate', {state: {inApp: true}}))"); page.wait_for_timeout(300)
     if page.locator(".app-back").count():
         page.tap(".app-back"); page.wait_for_timeout(400)
-        check(page.url.endswith("/admin/members"), f"Back goes to the screen before, not a fixed parent ({page.url})")
+        check(page.url.endswith("/members"), f"Back goes to the screen before, not a fixed parent ({page.url})")
     check(page.locator(".brand").count() == 1, "the logo is there")
     check(page.evaluate("document.querySelector('#top .brand').tagName") == "SPAN" and page.evaluate("getComputedStyle(document.querySelector('#top .brand')).pointerEvents") == "none", "the name in the app's top bar is not a link and does not react to a tap")
 
@@ -309,11 +309,11 @@ with sync_playwright() as p:
     page.wait_for_selector(".tabbar")
     check(page.evaluate("window.__before") is None, "signing in starts the app afresh too, loading everything for that person")
     page.screenshot(path="/tmp/mobile/app-umpire-profile.png", full_page=True)
-    page.goto(BASE + "admin/members?app=0"); page.wait_for_selector("main")
+    page.goto(BASE + "members?app=0"); page.wait_for_selector("main")
     page.once("dialog", lambda d: d.accept())
     page.click(".who-name"); page.click(".who-menu button:has-text('Sign out')"); page.wait_for_selector("#login-email")
     page.fill("#login-email", "admin@demo.test"); page.click("button:has-text('Sign in')"); page.wait_for_selector(".who")
-    page.goto(BASE + "admin/members"); page.wait_for_selector("table.members")
+    page.goto(BASE + "members"); page.wait_for_selector("table.members")
     check(not page.evaluate("document.documentElement.classList.contains('app')"), "?app=0 switches the preview off")
     check(errs == [], f"no errors ({errs[:2]})")
     ctx.close()

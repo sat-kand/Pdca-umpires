@@ -210,7 +210,7 @@ def run_applicant(browser, officer_page):
         check(True, f"the request was sent ({'waiting for approval' if waiting else 'membership not required: in at once'})")
         check("officer" not in page.inner_text("body").lower(), "the applicant's page never says officer")
         # the officer sees it
-        officer_page.goto(BASE + "admin/members")
+        officer_page.goto(BASE + "members")
         officer_page.wait_for_selector("table.members, .join-requests", timeout=30000)
         officer_page.wait_for_timeout(1500)
         check(officer_page.locator(f".join-requests .request:has-text('{email}')").count() == 1, "the officer sees the request in the Join requests card")

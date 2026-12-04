@@ -468,13 +468,13 @@ export async function viewOrgSettings(ctx, section) {
 
     const nav = h('nav', { class: 'settings-nav', 'aria-label': 'Settings sections' },
       h('ul', { class: 'plain' }, list.map(x => h('li', {},
-        h('a', { href: `/admin/settings/${x.key}`, class: 'settings-link' + (x === cur ? ' active' : ''), 'aria-current': x === cur ? 'page' : null },
+        h('a', { href: `/settings/${x.key}`, class: 'settings-link' + (x === cur ? ' active' : ''), 'aria-current': x === cur ? 'page' : null },
           // In the installed app: a drawn icon on a coloured tile, as in a phone's own Settings.
           isAppMode() ? h('span', { class: `list-icon ${x.tint}`, 'aria-hidden': 'true' }, ICONS[x.app]()) : h('span', { class: 'settings-icon', 'aria-hidden': 'true' }, x.icon),
           h('span', { class: 'settings-text' }, h('strong', {}, x.title), h('span', { class: 'muted small' }, summary[x.key])),
           h('span', { class: 'settings-chev', 'aria-hidden': 'true' }, '›'))))));
     const content = h('div', { class: 'settings-content', 'data-section': cur.key },
-      h('a', { href: '/admin/settings', class: 'settings-back' }, '‹ Settings'),
+      h('a', { href: '/settings', class: 'settings-back' }, '‹ Settings'),
       h('h1', { class: 'section-title' }, cur.title),                 // the big title of a section, in the installed app
       await body[cur.key]());
     return h('div', { class: 'settings-page' + (section ? ' has-section' : '') },

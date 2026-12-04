@@ -69,19 +69,19 @@ export const ICONS = {
 };
 
 // The tabs: officers get Allocate, Availability, Members and More; umpires get Availability and Profile.
-const TOP_ADMIN = { '/allocate': 1, '/admin': 1, '/admin/availability': 1, '/admin/reports': 1, '/admin/members': 1, '/admin/umpires': 1, '/more': 1 };
+const TOP_ADMIN = { '/allocate': 1, '/availability': 1, '/reports': 1, '/members': 1, '/umpires': 1, '/more': 1 };
 const TOP_UMPIRE = { '/': 1, '/appointments': 1, '/my': 1, '/profile': 1 };
 export const isTopPage = (path, isAdmin) => !!(isAdmin ? TOP_ADMIN : TOP_UMPIRE)[path];
 
 // Where Back goes when there is nothing to go back to (the app was opened straight onto an inner page).
 export function parentOf(path, isAdmin) {
-  if (/^\/admin\/member\//.test(path)) return '/admin/members';
-  if (/^\/admin\/round\//.test(path)) return '/allocate';              // a round's board, its Availability and its Report: back to Allocate
-  if (/^\/admin\/settings\/./.test(path)) return '/admin/settings';
-  if (/^\/admin\/reports\//.test(path)) return '/admin/reports';
+  if (/^\/member\//.test(path)) return '/members';
+  if (/^\/round\//.test(path)) return '/allocate';              // a round's board, its Availability and its Report: back to Allocate
+  if (/^\/settings\/./.test(path)) return '/settings';
+  if (/^\/reports\//.test(path)) return '/reports';
   if (/^\/report\//.test(path)) return '/appointments';
-  if (/^\/admin\/(settings|past)$/.test(path) || (['/my', '/profile', '/appointments'].includes(path) && isAdmin)) return '/more';
-  if (/^\/admin\//.test(path)) return '/allocate';
+  if (/^\/(settings|past)$/.test(path) || (['/my', '/profile', '/appointments'].includes(path) && isAdmin)) return '/more';
+  if (/^\/(availability|reports|members|umpires|past|settings)(\/|$)/.test(path)) return '/allocate';
   if (path === '/profile/edit') return '/profile';
   if (/^\/(join\/|associations$)/.test(path)) return '/my';            // joining is started from My Availability
   return '/';
@@ -90,8 +90,8 @@ export function parentOf(path, isAdmin) {
 // Each tab remembers the page it was left on; tapping the tab you are already on goes back to its home.
 const lastIn = new Map();
 const tabsFor = isAdmin => isAdmin
-  ? [['/allocate', /^\/(allocate|admin)$|^\/admin\/(round\/|past$)/], ['/admin/availability', /^\/admin\/availability$/], ['/admin/reports', /^\/admin\/reports(\/|$)/], ['/admin/members', /^\/admin\/(members|umpires|member\/)/],
-    ['/more', /^\/(more|admin\/settings|admin\/past|my|profile|appointments|report)(\/|$)/]]
+  ? [['/allocate', /^\/(allocate|past)$|^\/round\//], ['/availability', /^\/availability$/], ['/reports', /^\/reports(\/|$)/], ['/members', /^\/(members|umpires|member\/)/],
+    ['/more', /^\/(more|settings|past|my|profile|appointments|report)(\/|$)/]]
   : [['/appointments', /^\/(appointments$|report\/)/], ['/my', /^\/(my)?$/], ['/profile', /^\/profile/]];
 export function rememberTab(path, isAdmin) {
   const t = tabsFor(isAdmin).find(([, re]) => re.test(path));
@@ -106,9 +106,9 @@ export function tabBar({ path, isAdmin, pending, go }) {
   const on = href => tabsFor(isAdmin).find(([h0]) => h0 === href)[1].test(path);
   const tabs = isAdmin
     ? [tab('/allocate', 'Allocate', ICONS.allocate, on('/allocate')),
-      tab('/admin/availability', 'Availabilities', ICONS.availability, on('/admin/availability')),
-      tab('/admin/reports', 'Reports', ICONS.sheet, on('/admin/reports')),
-      tab('/admin/members', 'Members', ICONS.members, on('/admin/members'), pending),
+      tab('/availability', 'Availabilities', ICONS.availability, on('/availability')),
+      tab('/reports', 'Reports', ICONS.sheet, on('/reports')),
+      tab('/members', 'Members', ICONS.members, on('/members'), pending),
       tab('/more', 'More', ICONS.more, on('/more'))]
     : [tab('/appointments', 'Appointments', ICONS.allocate, on('/appointments')),
       tab('/my', 'Availability', ICONS.availability, on('/my')),
@@ -183,7 +183,7 @@ export function viewMore({ S, orgName, others, switchTo, signOut, install }) {
     h('h1', {}, 'More'),
     h('div', { class: 'more-who' }, h('img', { src: '/img/logo.svg', alt: '', width: 44, height: 44 }),
       h('div', {}, h('strong', {}, orgName), h('span', { class: 'list-sub' }, `${name} · Officer`))),
-    group('Association', [row(ICONS.history, 'Past Allocations', { href: '/admin/past' }), row(ICONS.settings, 'Settings', { href: '/admin/settings', tint: 'grey' })]),
+    group('Association', [row(ICONS.history, 'Past Allocations', { href: '/past' }), row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),
     group('You', [row(ICONS.allocate, 'My Appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
     others.length > 0 && group('Switch Association', others.map(o => row(ICONS.swap, o.name, { tint: 'amber', onclick: () => switchTo(o.id) }))),
     group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign Out', { tint: 'red', danger: true, onclick: signOut })]));
@@ -201,7 +201,7 @@ export function accountList({ email, signOut }) {
 // In a browser (not the installed app), the page links live in a drawer that slides in from the left, opened by the
 // hamburger at the top left. groups: [{ head?, items: [{ href?, label, icon, badge?, onclick? }] }]. The current page is tinted.
 export function navDrawer({ path, groups, go }) {
-  const isOn = href => href && (href === '/allocate' ? /^\/(allocate|admin)$|^\/admin\/round\//.test(path) : path === href || path.startsWith(href + '/'));
+  const isOn = href => href && (href === '/allocate' ? /^\/allocate$|^\/round\//.test(path) : path === href || path.startsWith(href + '/'));
   const waiting = groups.filter(Boolean).flatMap(g => g.items).reduce((n, it) => n + (it.badge || 0), 0);   // e.g. join requests, shown on the button too
   const close = () => { dlg.classList.remove('shown'); setTimeout(() => { if (dlg.open) dlg.close(); dlg.remove(); }, 180); };
   const row = it => {

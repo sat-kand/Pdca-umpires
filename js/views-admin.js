@@ -13,7 +13,7 @@ import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-um
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
 import { membershipTypes, feeFor, money } from './views-org.js';
 import { membershipLink } from './views-member.js';
-const profileLink = (u, text) => h('a', { class: 'member-link', href: `/admin/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, text === undefined ? u.name : text);
+const profileLink = (u, text) => h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, title: 'Open profile' }, text === undefined ? u.name : text);
 import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey, calendarFor, choiceDates, roundOptions, AVAIL_FIELDS, ANSWER_CHOICES } from './import-availability.js';
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
@@ -31,7 +31,7 @@ const roundHeading = r => `${r.comp ? compLabel(r.comp) + ' · ' : ''}${r.title}
 function tabs(rid, active) {
   const t = [['', 'Assign'], ['/availability', 'Availability'], ['/report', 'Report & email']];
   return h('nav', { class: 'tabs noprint' }, t.map(([p, label]) =>
-    h('a', { class: 'tab' + (active === p ? ' active' : ''), href: `/admin/round/${rid}${p}` }, label)),
+    h('a', { class: 'tab' + (active === p ? ' active' : ''), href: `/round/${rid}${p}` }, label)),
   h('a', { class: 'tab right back-btn', href: '/allocate' }, '← Back to Allocate'));
 }
 
@@ -151,7 +151,7 @@ export async function viewAdminHome(ctx) {
     const n = st.gamesFilled ?? 0, of = st.games || 0;
     const pct = of ? Math.round(n / of * 100) : 0;
     return h('div', { class: 'card comp-tile' },
-      h('a', { class: 'tile-body', href: `/admin/round/${r.id}` },
+      h('a', { class: 'tile-body', href: `/round/${r.id}` },
         h('div', { class: 'tile-top' },
           h('h2', {}, c.label),
           picked > 0 && h('span', { class: 'tag ' + (pub.key === 'live' ? 'ok' : pub.key === 'stale' ? 'warn' : '') }, pub.short)),
@@ -218,15 +218,15 @@ export async function viewAdminHome(ctx) {
           h('span', { class: 'alert-toggle' }, state.dropsOpen ? 'Hide' : 'Review')),
         state.dropsOpen && h('div', { class: 'alert-body' },
           h('ul', { class: 'plain' }, state.dropouts.map(d => h('li', {}, h('strong', {}, d.name), ' can’t do ',
-            d.shown.map((g, i) => [i ? ', ' : '', h('a', { href: `/admin/round/${g.roundId}` }, `${g.label} (${fmtDay(g.date)})`)])))),
+            d.shown.map((g, i) => [i ? ', ' : '', h('a', { href: `/round/${g.roundId}` }, `${g.label} (${fmtDay(g.date)})`)])))),
           h('p', { class: 'muted small' }, 'Those places are now empty and the games are flagged on the board.'),
           h('button', { class: 'btn small', type: 'button', onclick: async ev => { ev.currentTarget.disabled = true; await dismissWithdrawals(store, state.dropouts); state.dropouts = []; draw(); } }, 'Got it'))),
       state.pu && (state.pu.added.length + state.pu.removed.length + state.pu.blocked.length) > 0 && h('div', { class: 'notice pu-note' },
         h('span', { class: 'tag info' }, 'Player Umpires'),
         h('ul', { class: 'plain' },
-          state.pu.added.map(x => h('li', {}, `${x.name} chose `, h('a', { href: `/admin/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' — added to the board')),
-          state.pu.removed.map(x => h('li', {}, `${x.name} no longer wants `, h('a', { href: `/admin/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' — taken off')),
-          state.pu.blocked.map(x => h('li', { class: 'warn-text' }, `${x.name} chose `, h('a', { href: `/admin/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ', but both places are taken')))),
+          state.pu.added.map(x => h('li', {}, `${x.name} chose `, h('a', { href: `/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' — added to the board')),
+          state.pu.removed.map(x => h('li', {}, `${x.name} no longer wants `, h('a', { href: `/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ' — taken off')),
+          state.pu.blocked.map(x => h('li', { class: 'warn-text' }, `${x.name} chose `, h('a', { href: `/round/${x.roundId}` }, `${x.label} (${fmtDay(x.date)})`), ', but both places are taken')))),
       shown.sets.map(set => h('section', { class: 'week' },
         h('div', { class: 'week-head' }, h('h2', {}, weekName(set.week)), h('span', { class: 'muted' }, `${fmtDay(set.week)} – ${fmtDay(addDays(set.week, 6))}`)),
         h('div', { class: 'cards' }, weekTiles(set)))),
@@ -260,7 +260,7 @@ export async function viewPastAllocations(ctx) {
     h('section', { class: 'card past-rounds' },
       !past.length && h('p', { class: 'muted' }, 'Nothing here yet. A round moves here once its last day has passed, if it was published or had umpires allocated.'),
       h('ul', { class: 'plain' }, past.map(r => { const st = r.stats || { needed: 0, filled: 0 };
-        return h('li', {}, h('a', { class: 'past-row', href: `/admin/round/${r.id}` },
+        return h('li', {}, h('a', { class: 'past-row', href: `/round/${r.id}` },
           h('strong', {}, fmtRange(r.dates || [r.start, r.end])), h('span', {}, r.comp ? compLabel(r.comp) : (r.title || '')), h('span', { class: 'muted' }, r.formats || ''),
           h('span', { class: 'chip' }, `${st.filled}/${st.needed} slots filled`), h('span', { class: 'chip ' + (r.published ? 'ok' : 'warn') }, r.published ? 'Published' : 'Not published'))); }))));
 }
@@ -766,7 +766,7 @@ export async function viewAvailabilityOverview(ctx, rid) {
   // out as the full name) and the two names light up together, so there is no separate underline on each.
   const row = u => h('tr', { class: 'm-row' + (canUmpire(u) ? '' : ' nonmember'), 'data-pid': u.pid,
       onclick: e => { if (!e.target.closest('a, button, select, input')) { const a = e.currentTarget.querySelector('a.member-link'); if (a) a.click(); } } },
-    h('td', { class: 'm-first' }, h('a', { class: 'member-link', href: `/admin/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${u.name}, open profile` }, nameParts(u).firstName || u.name)),
+    h('td', { class: 'm-first' }, h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${u.name}, open profile` }, nameParts(u).firstName || u.name)),
     h('td', { class: 'm-last' }, nameParts(u).lastName && h('span', { class: 'm-name' }, nameParts(u).lastName), !canUmpire(u) && h('span', { class: 'chip warn tag' }, 'Non-member')),
     cols.map(c => {
       const p = pickOf(u.pid, c.date, c.comp);
@@ -1651,7 +1651,7 @@ export async function viewUmpires(ctx) {
           // as one on hover, and a chevron at the end says it goes somewhere.
           h('tbody', {}, shown.map(u => { const st = statusOf(u); return h('tr', { class: 'm-row ' + (st === 'applied' ? 'needs' : ['suspended', 'rejected', 'nonmember'].includes(st) ? 'inactive' : ''), 'data-pid': u.pid,
               onclick: e => { if (!e.target.closest('a, button, select, input')) { const a = e.currentTarget.querySelector('a.member-link'); if (a) a.click(); } } },
-            h('td', { class: 'm-first' }, h('a', { class: 'member-link', href: `/admin/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${u.name}, open profile` }, nameParts(u).firstName || u.name)),
+            h('td', { class: 'm-first' }, h('a', { class: 'member-link', href: `/member/${encodeURIComponent(u.pid)}`, 'aria-label': `${u.name}, open profile` }, nameParts(u).firstName || u.name)),
             h('td', { class: 'm-last' }, nameParts(u).lastName ? h('span', { class: 'm-name' }, nameParts(u).lastName) : ''),
             h('td', {}, umpiringCell(u)),
             h('td', { class: 'm-mship' }, membershipCell(u),                                    // on a phone the type sits beside it, as a second pill

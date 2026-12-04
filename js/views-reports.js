@@ -36,7 +36,7 @@ export async function viewReports(ctx) {
   const head = h('div', { class: 'page-head rep-head' }, h('h1', {}, 'Match Reports'));
   const offNote = off && h('section', { class: 'card rep-off-note' }, h('div', {}, h('strong', {}, 'Match Reports Are Off'),
     h('p', { class: 'muted small' }, 'Umpires are not being asked for new reports. The reports already sent are below.')),
-    h('a', { class: 'btn small', href: '/admin/settings/match-reports' }, 'Open settings'));
+    h('a', { class: 'btn small', href: '/settings/match-reports' }, 'Open settings'));
 
   const [rounds, byRound, umpires] = await Promise.all([store.listRounds(), store.gamesByRound(), store.listUmpires()]);
   const lines = appointedUmpires({ rounds, gamesByRound: byRound, allocOf: publishedAllocFor });
@@ -237,13 +237,13 @@ export async function viewReportForm(ctx, { embedded = false } = {}) {
     const due = h('select', { 'aria-label': 'Reports due', onchange: e => save({ ...form, dueDays: e.target.value === 'none' ? null : Number(e.target.value) }) },
       [0, 1, 2, 3, 5, 7, null].map(n => h('option', { value: n == null ? 'none' : String(n), selected: n === form.dueDays }, dueText({ dueDays: n }))));
     setChildren(root,
-      !embedded && h('div', { class: 'page-head' }, h('div', {}, h('a', { href: '/admin/reports', class: 'small' }, '‹ Match Reports'), h('h1', {}, 'Report Questions'))),
+      !embedded && h('div', { class: 'page-head' }, h('div', {}, h('a', { href: '/reports', class: 'small' }, '‹ Match Reports'), h('h1', {}, 'Report Questions'))),
       h('section', { class: 'card rep-settings' },
         h('label', { class: 'rep-switch' }, enabled, h('span', {}, h('strong', {}, 'Ask Umpires for Match Reports'), h('span', { class: 'muted small' }, 'Every umpire on a published game, once it is over'))),
         h('label', { class: 'rep-due-set' }, h('span', {}, 'Due'), due),
         h('p', { class: 'muted small rep-due-help' }, 'Umpires can send or change a report until the due date, then it locks. From the Reports page you can open one report again for 24 hours.'),
         h('div', { class: 'rep-preview-btns' }, h('span', { class: 'small muted' }, 'Preview as an umpire'),
-          h('a', { class: 'btn small', href: '/admin/settings/match-reports/preview/1' }, 'One-day game'), h('a', { class: 'btn small', href: '/admin/settings/match-reports/preview/2' }, 'Two-day game'))),
+          h('a', { class: 'btn small', href: '/settings/match-reports/preview/1' }, 'One-day game'), h('a', { class: 'btn small', href: '/settings/match-reports/preview/2' }, 'Two-day game'))),
       h('section', { class: 'card' },
         h('div', { class: 'row-between' }, h('h2', {}, `Questions on the Form · ${qs.length}`),
           h('button', { class: 'btn primary', type: 'button', onclick: () => editQuestion(null) }, 'Add your own question')),

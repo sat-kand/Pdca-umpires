@@ -3,7 +3,7 @@ import { applyOrg } from './org-setup.js';
 import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
-import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkError } from './ui.js';
+import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkError, OFFICER_PATH } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
@@ -69,8 +69,8 @@ async function switchOrg(id, opts = {}) {
   if (S.user) await loadUser(S.user);
   const path = routePath();
   if (path === '/associations' || path.startsWith('/join/')) return go('/');
-  if ((path.startsWith('/admin') || path === '/allocate') && !S.isAdmin) return go('/');      // not an officer there: their umpire page
-  if (path.startsWith('/admin/round/')) return go('/allocate');        // a round belongs to the association it came from
+  if (OFFICER_PATH.test(path) && !S.isAdmin) return go('/');      // not an officer there: their umpire page
+  if (path.startsWith('/round/')) return go('/allocate');        // a round belongs to the association it came from
   render();
 }
 // Someone in more than one association (an officer of several, say) can switch at any time from the menu.
@@ -82,10 +82,10 @@ function switchItems() {
 }
 if (CONFIG.supabase && CONFIG.supabase.url) { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = new URL(CONFIG.supabase.url).origin; l.crossOrigin = ''; document.head.append(l); }   // start the connection to the database early
 // Warm the next page: pointing at (or touching) a menu link starts the reads that page makes first, so by the click they are in memory.
-const WARM = [[/^\/admin\/(?:members|umpires)$/, st => [st.listUmpires(), st.getSeason()]], [/^\/admin\/availability$/, st => [st.getSeason(), st.listUmpires()]],
-  [/^\/admin$/, st => [st.listRounds(), st.getSeason()]], [/^\/admin\/past$/, st => [st.listRounds()]]];
+const WARM = [[/^\/(?:members|umpires)$/, st => [st.listUmpires(), st.getSeason()]], [/^\/availability$/, st => [st.getSeason(), st.listUmpires()]],
+  [/^\/allocate$/, st => [st.listRounds(), st.getSeason()]], [/^\/past$/, st => [st.listRounds()]]];
 function warm(ev) {
-  const a = ev.target.closest && ev.target.closest('a[href^="/admin"], a[href="/allocate"]');
+  const a = ev.target.closest && ev.target.closest('a[href^="/"]');
   if (!a || !S.store || !S.isAdmin || S.store.mode !== 'supabase') return;
   const hit = WARM.find(([re]) => re.test(a.getAttribute('href')));
   if (hit) for (const p of hit[1](S.store)) Promise.resolve(p).catch(() => {});
@@ -156,20 +156,19 @@ const ROUTES = [
   [/^\/profile$/, () => (S.umpire ? viewMyProfile(ctx) : viewProfile(ctx))],
   [/^\/profile\/edit$/, () => viewProfile(ctx)],
   [/^\/allocate$/, () => viewAdminHome(ctx), true],
-  [/^\/admin$/, () => { history.replaceState(history.state, '', '/allocate'); drawHeader(); return viewAdminHome(ctx); }, true],   // the old address still works
-  [/^\/admin\/past$/, () => viewPastAllocations(ctx), true],
-  [/^\/admin\/reports$/, () => viewReports(ctx), true],
+  [/^\/past$/, () => viewPastAllocations(ctx), true],
+  [/^\/reports$/, () => viewReports(ctx), true],
   // The questions moved to Settings; the old address still works.
-  [/^\/admin\/reports\/form$/, () => { history.replaceState(history.state, '', '/admin/settings/match-reports'); return viewOrgSettings(ctx, 'match-reports'); }, true],
-  [/^\/admin\/settings\/match-reports\/preview\/([12])$/, d => viewReportPreview(ctx, d), true],
+  [/^\/reports\/form$/, () => { history.replaceState(history.state, '', '/settings/match-reports'); return viewOrgSettings(ctx, 'match-reports'); }, true],
+  [/^\/settings\/match-reports\/preview\/([12])$/, d => viewReportPreview(ctx, d), true],
   [/^\/report\/([^/]+)\/([^/]+)\/([^/]+)$/, (o, r, g) => viewUmpireReport(ctx, o, r, g)],
-  [/^\/admin\/availability$/, () => viewSeasonAvailability(ctx), true],
-  [/^\/admin\/(?:members|umpires)$/, () => viewUmpires(ctx), true],   // the old /umpires link still works
-  [/^\/admin\/settings(?:\/([a-z-]+))?$/, section => viewOrgSettings(ctx, section), true],
-  [/^\/admin\/member\/([^/]+)$/, pid => viewMember(ctx, pid), true],
-  [/^\/admin\/round\/([^/]+)$/, rid => viewBoard(ctx, rid), true],
-  [/^\/admin\/round\/([^/]+)\/availability$/, rid => viewAvailabilityOverview(ctx, rid), true],
-  [/^\/admin\/round\/([^/]+)\/report$/, rid => viewReport(ctx, rid), true],
+  [/^\/availability$/, () => viewSeasonAvailability(ctx), true],
+  [/^\/(?:members|umpires)$/, () => viewUmpires(ctx), true],   // the old /umpires link still works
+  [/^\/settings(?:\/([a-z-]+))?$/, section => viewOrgSettings(ctx, section), true],
+  [/^\/member\/([^/]+)$/, pid => viewMember(ctx, pid), true],
+  [/^\/round\/([^/]+)$/, rid => viewBoard(ctx, rid), true],
+  [/^\/round\/([^/]+)\/availability$/, rid => viewAvailabilityOverview(ctx, rid), true],
+  [/^\/round\/([^/]+)\/report$/, rid => viewReport(ctx, rid), true],
   // The installed app's More tab (officers); in a browser the same things are in the header's menus.
   [/^\/more$/, () => viewMore({ S, orgName: S.org ? S.org.name : '', others: (S.myOrgs || []).filter(o => !S.org || o.id !== S.org.id),
     switchTo: id => chooseOrg(id), install: canInstall() ? () => installApp() : null,
@@ -188,9 +187,9 @@ function drawerGroups() {
     ? { head: 'Switch Association', items: others.map(o => ({ label: o.name, icon: ICONS.swap, onclick: () => chooseOrg(o.id) })) } : null;
   if (!S.isAdmin) return [{ head: S.org && S.org.name, top: true, items: [{ href: '/appointments', label: 'My Appointments', icon: ICONS.allocate }, { href: '/my', label: 'My Availability', icon: ICONS.availability }] }, switchGroup];
   return [
-    { head: S.org ? S.org.name : 'My Organisation', top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/admin/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/admin/reports', label: 'Reports', icon: ICONS.sheet }] },
-    { items: [{ href: '/admin/members', label: 'Members', icon: ICONS.members, badge: S.pending },
-      { href: '/admin/past', label: 'Past Allocations', icon: ICONS.history }, { href: '/admin/settings', label: 'Settings', icon: ICONS.settings }] },
+    { head: S.org ? S.org.name : 'My Organisation', top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet },
+      { href: '/members', label: 'Members', icon: ICONS.members, badge: S.pending },
+      { href: '/past', label: 'Past Allocations', icon: ICONS.history }, { href: '/settings', label: 'Settings', icon: ICONS.settings }] },
     switchGroup];
 }
 
@@ -216,11 +215,11 @@ function drawHeader() {
       // The installed app keeps its own top menu (hidden on a phone, where the bottom tabs take over).
       // Umpires: their appointments and their availability, two pages.
       isInstalled() && !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'), link('/my', 'My Availability')),
-      isInstalled() && S.isAdmin && h('nav', { class: 'nav' }, link('/allocate', 'Allocate'), link('/admin/availability', 'Availabilities'), link('/admin/reports', 'Reports'),
+      isInstalled() && S.isAdmin && h('nav', { class: 'nav' }, link('/allocate', 'Allocate'), link('/availability', 'Availabilities'), link('/reports', 'Reports'),
         // Members, Settings and the association picker sit together, out of the way of the weekly work.
         h('details', { class: 'menu' }, h('summary', { class: 'nav-link' }, 'My Organisation', S.pending > 0 && h('span', { class: 'badge', 'aria-label': `${S.pending} waiting to join` }, S.pending)),
           h('div', { class: 'menu-items' }, S.org && h('div', { class: 'menu-head' }, h('strong', { class: 'menu-org' }, S.org.name)),
-            link('/admin/members', 'Members'), link('/admin/past', 'Past Allocations'), link('/admin/settings', 'Settings'), ...switchItems()))),
+            link('/members', 'Members'), link('/past', 'Past Allocations'), link('/settings', 'Settings'), ...switchItems()))),
       // The account menu, top right as on most sites: their name, then profile, availability and Sign out.
       S.user && (() => {
         const name = (S.umpire && S.umpire.name) || S.user.email;
@@ -274,7 +273,7 @@ for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListen
 const touchedSince = t => lastTouch > t;
 
 // Every tab's first page is built quietly once the app is open, so tapping a tab shows it at once.
-const TAB_HOMES = isAdmin => isAdmin ? ['/allocate', '/admin/availability', '/admin/reports', '/admin/members', '/more'] : ['/appointments', '/my', '/profile'];
+const TAB_HOMES = isAdmin => isAdmin ? ['/allocate', '/availability', '/reports', '/members', '/more'] : ['/appointments', '/my', '/profile'];
 let warming = null;
 function prewarmTabs() {
   if (warming || !isAppMode() || !S.user || !S.org || typeof S.store.dataVersion !== 'number') return warming || Promise.resolve();
@@ -293,7 +292,7 @@ function prewarmTabs() {
     for (const path of TAB_HOMES(S.isAdmin)) await ready(path);
     // Officers: the boards of the next few rounds too (the Allocate tiles), so opening one is instant.
     const home = pages.get(who + '/allocate') || (main.dataset.path === '/allocate' && { view: main });
-    const boards = home && home.view ? [...new Set([...home.view.querySelectorAll('a[href^="/admin/round/"]')].map(a => a.getAttribute('href')))].filter(x => /^\/admin\/round\/[^/]+$/.test(x)).slice(0, 4) : [];
+    const boards = home && home.view ? [...new Set([...home.view.querySelectorAll('a[href^="/round/"]')].map(a => a.getAttribute('href')))].filter(x => /^\/round\/[^/]+$/.test(x)).slice(0, 4) : [];
     for (const path of boards) await ready(path);
     document.documentElement.dataset.warm = '1';
   })().finally(() => { warming = null; });
@@ -309,7 +308,7 @@ async function buildPage(path) {
   }
   return null;
 }
-const PAGE_KEEP = /^\/(?:admin(?:\/(?:members|availability|past|reports|member\/[^/]+|round\/[^/]+(?:\/(?:availability|report))?))?|my|appointments|profile|more)$/;
+const PAGE_KEEP = /^\/(?:allocate|members|availability|past|reports|member\/[^/]+|round\/[^/]+(?:\/(?:availability|report))?|my|appointments|profile|more)$/;
 const pages = new Map();
 // Something is loading: after a moment a small spinner shows in the app's top bar (and the page dims on the
 // website), and the tapped link or row stays marked, so a tap never goes unanswered.

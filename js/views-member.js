@@ -31,7 +31,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const { store } = ctx;
   const today = todayLocal();
   const u = self ? ctx.S.umpire : store.getUmpireByPid ? await store.getUmpireByPid(pid) : (await store.listUmpires()).find(x => x.pid === pid);
-  if (!u) return h('p', { class: 'notice warn' }, 'Member not found. ', h('a', { href: '/admin/members' }, 'Back to Members'));
+  if (!u) return h('p', { class: 'notice warn' }, 'Member not found. ', h('a', { href: '/members' }, 'Back to Members'));
 
   // Everything at once: one round trip's wait, not one after another.
   const season = await store.getSeason();
@@ -191,7 +191,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       a.g.days.length > 1 && (a.dates || []).length === 1 ? h('span', { class: 'muted' }, ` · Day ${a.d.day}`) : null),
     h('span', {}, a.pu && h('span', { class: 'chip pu' }, 'Player Umpire'), ' ',
       a.d.date >= today && !a.published && h('span', { class: 'chip muted-chip' }, 'Not Published Yet'),
-      !self && h('a', { class: 'muted small', href: `/admin/round/${a.r.id}` }, ' Open')));
+      !self && h('a', { class: 'muted small', href: `/round/${a.r.id}` }, ' Open')));
 
   const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
 
@@ -199,7 +199,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     h('div', { class: 'row-between' },
       h('h1', {}, u.name || `${n.firstName} ${n.lastName}`),
       self ? h('span', { class: 'row-gap' }, h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details'), ' ', h('a', { class: 'btn back-btn', href: '/' }, '← My availability'))
-        : h('a', { class: 'btn back-btn', href: '/admin/members' }, '← Members')),
+        : h('a', { class: 'btn back-btn', href: '/members' }, '← Members')),
 
     h('div', { class: 'stats' },
       stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game Umpired Here' : 'Games Umpired Here'),
@@ -266,7 +266,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       catch (e) { console.error(e); toast(`Could not delete ${name} (${e.message || e})`, 'err'); return; }
       toast(`${name} deleted from ${store.org.name || 'the association'}`, 'ok');
       if (ctx.refreshPending) ctx.refreshPending();
-      ctx.go('/admin/members');
+      ctx.go('/members');
     });
     return h('section', { class: 'card delete-member' }, h('h2', {}, 'Delete Member'),
       h('p', { class: 'muted small' }, onGames
