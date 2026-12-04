@@ -633,6 +633,7 @@ with sync_playwright() as p:
     check(page.locator("li.appt-game a[href*='maps']").count() >= 1 and page.locator(".comp-section").count() == 0,
           "it lists their published games (with a map link), and no availability")
     n_appts = page.locator("li.appt-game").count()
+    check(re.search(r"Round \d", page.locator("li.appt-game").first.locator(".chip.grade").first.locator("xpath=..").inner_text()) is not None, "each appointment shows its round next to the grade")
     check([x.strip() for x in page.locator("header .nav .nav-link").all_inner_texts()] == ["My Appointments", "My Availability"],
           "their header has two pages: My Appointments and My Availability")
     page.click("header .nav a:has-text('My Availability')")
