@@ -261,6 +261,7 @@ def run(width, height, label):
         shot(pg, f"{label}-admin-report-pop")
         pg.keyboard.press("Escape"); pg.wait_for_timeout(200)
         check(pg.locator(".rep-toggle").count() == 0, "no Summary/Detail tabs")
+        shot(pg, f"{label}-admin-compact")
         check(re.search(r"Round \d", pg.locator(".rep-row").first.inner_text()) is not None and "Senior" in pg.locator(".rep-row").first.inner_text(), "the list shows the competition and round, not the date or ground")
         check(not re.search(r"\d{1,2}:\d\d\s?(am|pm)", pg.locator(".rep-row", has_text="Needs Attention").first.inner_text(), re.I) if pg.locator(".rep-row", has_text="Needs Attention").count() else True, "no timestamp in the list")
         off_arrow = pg.locator(".rep-arrow.is-off").first

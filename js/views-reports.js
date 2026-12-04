@@ -139,8 +139,8 @@ export async function viewReports(ctx) {
 function summaryList(ctx, rows, form, today) {
   return h('ul', { class: 'plain rep-list' }, rows.map(x => h('li', {},
     h('button', { type: 'button', class: 'rep-row', onclick: () => showReport(ctx, x, form, today) },
-      h('span', { class: 'rep-who' }, h('strong', {}, x.name), h('span', { class: 'muted small' }, `${gradeShort(x.g.grade)} · ${gameTitle(x.g)}`),
-        h('span', { class: 'muted small' }, [compLabel(x.comp), x.rnd, x.player && 'Player umpire'].filter(Boolean).join(' · '))),
+      h('span', { class: 'rep-who' }, h('strong', {}, x.name),
+        h('span', { class: 'muted small' }, [`${gradeShort(x.g.grade)} · ${gameTitle(x.g)}`, compLabel(x.comp), x.rnd, x.player && 'Player umpire'].filter(Boolean).join(' · '))),
       h('span', { class: 'rep-state' }, chip(x.status))))));
 }
 
