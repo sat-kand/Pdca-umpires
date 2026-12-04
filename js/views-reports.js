@@ -408,12 +408,12 @@ export async function reportsDueSection(ctx) {
         const recent = lastDayOf(l.g) >= addDays(today, -SENT_TILE_DAYS);
         if (!(ru || (!rep && !closed) || (rep && recent))) continue;
         cards.push(h('li', { class: 'rep-due' + (rep ? ' sent' : ''), 'data-sort': lastDayOf(l.g) },
-          h('div', { class: 'row-between' }, h('span', { class: 'muted small' }, `${dates(l.g)} · ${gradeShort(l.g.grade)}${x.id !== (ctx.store.org && ctx.store.org.id) ? ' · ' + x.org.name : ''}`),
+          h('div', { class: 'row-between' }, h('span', { class: 'muted small' }, `${dates(l.g)} · ${gradeShort(l.g.grade)}${roundOf(l.g, l.r) ? ' · ' + roundOf(l.g, l.r) : ''}${x.id !== (ctx.store.org && ctx.store.org.id) ? ' · ' + x.org.name : ''}`),
             ru ? h('span', { class: 'chip warn' }, `Open until ${fmtWhen(ru)}`) : rep ? h('span', { class: 'chip ok' }, '✓ Submitted') : h('span', { class: 'chip warn' }, dueDate(l.g, form) ? `Due ${fmtDay(dueDate(l.g, form))}` : 'Report Due')),
           h('strong', { class: 'rep-due-title' }, gameTitle(l.g)),
           h('span', { class: 'muted small' }, venue(l.g), l.partners.length ? ` · With ${l.partners.join(', ')}` : ''),
           h('a', { class: 'btn ' + (rep ? '' : 'primary') + ' rep-due-go', href: `/report/${encodeURIComponent(x.id)}/${encodeURIComponent(l.r.id)}/${encodeURIComponent(l.g.id)}` },
-            rep ? (closed ? 'View my report' : 'Edit my report') : 'Fill in report')));
+            rep ? (closed ? 'View my report' : 'Edit my report') : 'Submit match report')));
       }
     } catch (e) { console.warn('reports due', x.id, e); }
   }
@@ -437,9 +437,9 @@ export function reportBadge(states, roundId, g) {
   const { date: today, time: now } = nowIn(states.zone);
   if (!reportOpen(g, today, now)) return null;
   const rep = states.sent.get(g.id), ru = reopenUntil(states.reopens, g.id, states.pid), closed = isClosed(g, states.form, today, ru);
-  const [cls, text, act] = ru ? (rep ? ['ok', '✓ Submitted', 'Edit report'] : ['warn', 'Open for Edit', 'Fill in report'])
+  const [cls, text, act] = ru ? (rep ? ['ok', '✓ Submitted', 'Edit report'] : ['warn', 'Open for Edit', 'Submit match report'])
     : rep ? ['ok', '✓ Submitted', closed ? 'View report' : 'Edit report']
-    : closed ? ['no', 'Report Closed', null] : ['warn', 'Report Due', 'Fill in report'];
+    : closed ? ['no', 'Report Closed', null] : ['warn', 'Report Due', 'Submit match report'];
   const href = `/report/${encodeURIComponent(states.orgId)}/${encodeURIComponent(roundId)}/${encodeURIComponent(g.id)}`;
   return h('span', { class: 'rep-badge' }, h('span', { class: `chip ${cls}` }, text), ru && !closed ? h('span', { class: 'muted small' }, ` until ${fmtWhen(ru)}`) : null,
     act && h('a', { class: 'btn small', href }, act));
@@ -486,7 +486,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
   const keep = () => { if (preview) return; try { localStorage.setItem(DRAFT, JSON.stringify(answers)); } catch { /* full or private */ } };
 
   const head = h('section', { class: 'card rep-game' },
-    h('div', { class: 'muted small' }, `${dates(g)} · ${gradeShort(g.grade)}${x.id !== (store.org && store.org.id) ? ' · ' + x.org.name : ''}`),
+    h('div', { class: 'muted small' }, `${dates(g)} · ${gradeShort(g.grade)}${roundOf(g, round) ? ' · ' + roundOf(g, round) : ''}${x.id !== (store.org && store.org.id) ? ' · ' + x.org.name : ''}`),
     h('h1', {}, gameTitle(g)),
     h('div', { class: 'muted small' }, venue(g), line.partners.length ? ` · With ${line.partners.join(', ')}` : '', line.player ? ' · Player umpire game' : ''),
     preview && h('div', { class: 'small rep-game-due' }, h('span', { class: 'chip new' }, 'Preview'), h('span', { class: 'muted' }, ' This is how umpires see the form for a ' + (preview === 'two' ? 'two-day' : 'one-day') + ' game. Nothing is saved.')),
@@ -599,6 +599,6 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
     ctx.go('/appointments');
   });
   return h('div', { class: 'narrow-page rep-fill' }, head, list, err,
-    h('div', { class: 'savebar rep-send' }, send, clear, h('p', { class: 'muted small' }, preview ? 'Preview: nothing is saved or sent.' : 'Your answers are kept on this device until you send them.')));
+    h('div', { class: 'savebar rep-send' }, send, clear, preview ? h('p', { class: 'muted small' }, 'Preview: nothing is saved or sent.') : null));
 }
 
