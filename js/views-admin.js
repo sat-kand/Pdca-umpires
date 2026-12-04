@@ -862,8 +862,6 @@ export async function viewSeasonAvailability(ctx) {
     const months = [];
     for (const d of dates) { const m = new Date(d + 'T00:00:00Z').toLocaleDateString('en-AU', { month: 'long', timeZone: 'UTC' }); if (months.length && months[months.length - 1][0] === m) months[months.length - 1][1]++; else months.push([m, 1]); }
     const dayHead = d => { const x = new Date(d + 'T00:00:00Z'); return [x.toLocaleDateString('en-AU', { weekday: 'short', timeZone: 'UTC' }), String(x.getUTCDate())]; };
-    const tallyCells = {};
-    const tally = u => `${dates.filter(d => d >= today && st(u, d) === 'yes').length}/${dates.filter(d => d >= today).length}`;
 
     const cell = (u, d) => {
       const td = h('td', {});
@@ -878,7 +876,6 @@ export async function viewSeasonAvailability(ctx) {
       btn.onclick = async () => {
         try { await setCell(u, d, NEXT[st(u, d)]); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); }
         paint();
-        if (tallyCells[u.pid]) tallyCells[u.pid].textContent = tally(u);
       };
       paint();
       td.append(btn);
@@ -928,7 +925,7 @@ export async function viewSeasonAvailability(ctx) {
                 return h('th', { class: (d < today ? 'past ' : '') + (ui.on === d ? 'on' : '') }, h('button', { type: 'button', class: 'datebtn', title: 'Show only umpires available on ' + fmtDay(d), onclick: () => { ui.on = ui.on === d ? null : d; draw(); } }, h('span', { class: 'sub' }, w), h('span', {}, n))); })),
             ),
             h('tbody', {}, rows.map(u => h('tr', { class: canUmpire(u) ? '' : 'nonmember' },
-              h('td', { class: 'stick' }, profileLink(u), ' ', (tallyCells[u.pid] = h('span', { class: 'muted tally' }, tally(u))),
+              h('td', { class: 'stick' }, profileLink(u),
                 !canUmpire(u) && h('span', { class: 'chip warn tag' }, STATUS_LABEL[memberStatus(u)])),
               dates.map(d => cell(u, d)))),
               !rows.length && h('tr', {}, h('td', { class: 'stick muted' }, 'Nobody matches'), dates.map(() => h('td', {})))))),
