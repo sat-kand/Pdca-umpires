@@ -1424,5 +1424,10 @@ dialog.avail-import-pop { width: min(46rem, calc(100vw - 2rem)); }
 .season-grid th.namehead { text-align: left; font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; vertical-align: bottom; padding: .4rem .5rem; }
 .season-grid td.m-first { text-align: left; font-weight: 600; padding: .3rem .3rem .3rem .5rem; }
 .season-grid td.m-last { text-align: left; font-weight: 600; padding: .3rem 1rem .3rem .3rem; }
-.season-grid thead th:not(.namehead) .sort-btn { display: block; margin: 0 auto; padding: 0 .2rem; font-size: .8rem; line-height: 1.1; background: none; border: 0; cursor: pointer; color: var(--muted); }
-.season-grid thead th:not(.namehead) .sort-btn.on { color: var(--ink); }
+.season-grid td.m-tap { cursor: pointer; }
+.season-grid tr:hover td.m-tap { background: #F6F8FE; }
+.season-grid tr.months th.namehead { border-left: 0; }
+.season-grid thead th .sort-btn.datebtn { display: flex; font-size: .85rem; color: var(--muted); flex-direction: column; align-items: center; width: 100%; min-height: 3.1rem; padding: .2rem .15rem; border-radius: 8px; line-height: 1.15; }
+.season-grid thead .datebtn:hover { background: #F0F3FB; }
+.season-grid thead .datebtn .sort-arrow { font-size: .7rem; }
+.season-grid thead th .sort-btn.datebtn.on { color: var(--ink); }

@@ -886,6 +886,8 @@ export async function viewSeasonAvailability(ctx) {
     for (const d of dates) { const m = new Date(d + 'T00:00:00Z').toLocaleDateString('en-AU', { month: 'long', timeZone: 'UTC' }); if (months.length && months[months.length - 1][0] === m) months[months.length - 1][1]++; else months.push([m, 1]); }
     const dayHead = d => { const x = new Date(d + 'T00:00:00Z'); return [x.toLocaleDateString('en-AU', { weekday: 'short', timeZone: 'UTC' }), String(x.getUTCDate())]; };
 
+    // Tapping anywhere in a name cell opens that person's profile, like a row on the Assign board.
+    const openProfile = e => { if (!e.target.closest('a')) e.currentTarget.parentElement.querySelector('a.member-link').click(); };
     const cell = (u, d) => {
       const td = h('td', {});
       const btn = h('button', { type: 'button', class: 'avbtn' });
@@ -934,7 +936,6 @@ export async function viewSeasonAvailability(ctx) {
       h('nav', { class: 'tabs noprint' }, comps.map(c => h('button', { class: 'tab' + (c.key === ui.comp ? ' active' : ''), type: 'button', onclick: () => { ui.comp = c.key; ui.on = null; ui.mem = []; draw(); } }, c.label))),
       h('div', { class: 'page-tools noprint' },
         search, filterButton(nOn, openFilter),
-        ui.on && h('button', { class: 'chip ok', type: 'button', onclick: () => { ui.on = null; draw(); } }, `Available ${fmtDay(ui.on)} \u2715`),
         h('span', { class: 'tools-gap' }),
         h('button', { type: 'button', class: 'btn tools-wide', onclick: openImport }, 'Bulk upload'),
         emails.length > 0 && h('button', { type: 'button', class: 'btn tools-wide', onclick: emailRest }, emailLabel),
@@ -946,18 +947,19 @@ export async function viewSeasonAvailability(ctx) {
               h('tr', { class: 'months' }, h('th', { colspan: 2, class: 'namehead' }, ''), months.map(([m, n]) => h('th', { colspan: n }, m))),
               h('tr', {}, h('th', { class: 'namehead' }, sortBtn('first', 'First Name', 'Sort by first name')), h('th', { class: 'namehead' }, sortBtn('last', 'Last Name', 'Sort by last name')),
                 dates.map(d => { const [w, n] = dayHead(d);
-                  return h('th', { class: (d < today ? 'past ' : '') + (ui.on === d ? 'on' : '') },
-                    h('button', { type: 'button', class: 'datebtn', title: 'Show only umpires available on ' + fmtDay(d), onclick: () => { ui.on = ui.on === d ? null : d; draw(); } }, h('span', { class: 'sub' }, w), h('span', {}, n)),
-                    sortBtn(d, '', 'Sort by ' + fmtDay(d))); })),
+                  const on = dirOf(d);
+                  return h('th', { class: d < today ? 'past' : '', 'aria-sort': on === 'asc' ? 'ascending' : on === 'desc' ? 'descending' : 'none' },
+                    h('button', { type: 'button', class: 'sort-btn datebtn' + (on ? ' on' : ''), 'data-sort': d, title: 'Sort by ' + fmtDay(d), 'aria-label': 'Sort by ' + fmtDay(d), onclick: () => sortOn(d) },
+                      h('span', { class: 'sub' }, w), h('span', {}, n), h('span', { class: 'sort-arrow', 'aria-hidden': 'true' }, on === 'asc' ? '\u25b2' : on === 'desc' ? '\u25bc' : '\u21c5'))); })),
             ),
             h('tbody', {}, rows.map(u => h('tr', { class: canUmpire(u) ? '' : 'nonmember' },
-              h('td', { class: 'm-first' }, profileLink(u, nameParts(u).firstName || u.name)),
-              h('td', { class: 'm-last' }, nameParts(u).lastName && h('span', { class: 'm-name' }, nameParts(u).lastName),
+              h('td', { class: 'm-first m-tap', onclick: openProfile }, profileLink(u, nameParts(u).firstName || u.name)),
+              h('td', { class: 'm-last m-tap', onclick: openProfile }, nameParts(u).lastName && h('span', { class: 'm-name' }, nameParts(u).lastName),
                 !canUmpire(u) && h('span', { class: 'chip warn tag' }, STATUS_LABEL[memberStatus(u)])),
               dates.map(d => cell(u, d)))),
               !rows.length && h('tr', {}, h('td', { class: 'muted', colspan: 2 }, 'Nobody matches'), dates.map(() => h('td', {})))))),
         ),
-      h('p', { class: 'muted small grid-hint' }, 'Tap a cell to change it: \u2713 available \u2192 \u2717 not available \u2192 blank (no answer). A dot marks cells you set. Tap a date to see who is free that day.'),
+      h('p', { class: 'muted small grid-hint' }, 'Tap a cell to change it: \u2713 available \u2192 \u2717 not available \u2192 blank (no answer). A dot marks cells you set. Tap a date to sort by who is free that day, or a name to open their profile.'),
     ];
   }
   draw();
