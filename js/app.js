@@ -3,13 +3,14 @@ import { applyOrg } from './org-setup.js';
 import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
-import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkError, OFFICER_PATH } from './ui.js';
+import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { membershipOf } from './logic.js';
+import { newDatesFor, totalOf, noticeToShow, markSeen, newDatesPopup } from './notify.js';
 import { viewReports, viewReportPreview, viewUmpireReport } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
 
@@ -60,6 +61,28 @@ async function refreshPending(quiet) {
   if (!S.isAdmin || !S.store.listJoinRequests) { S.pending = 0; return; }
   try { S.pending = (await S.store.listJoinRequests()).filter(u => membershipOf(u) === 'applied').length; } catch (e) { console.warn('join requests', e); S.pending = 0; }
   if (!quiet) drawHeader();
+}
+// New dates a member has not answered (see notify.js): the count on their availability tab and menu item, and, the first
+// time they open My Appointments or My Availability after the officer added dates, a pop-up.
+let newDatesPop = false;
+async function checkNewDates(quiet) {
+  const member = S.user && S.org && S.umpire && membershipOf(S.umpire) === 'member';
+  try {
+    let list = [], season = null;
+    if (member) {
+      season = await S.store.getSeason();
+      const avail = season ? await S.store.getAvailability(season.id, S.user.email) : null;
+      list = newDatesFor({ season, avail, today: todayLocal() });
+    }
+    const n = totalOf(list);
+    if (n !== (S.newDates || 0)) { S.newDates = n; drawHeader(); }
+    if (quiet || !n || newDatesPop || !/^\/(appointments|my)$/.test(routePath())) return;
+    const note = noticeToShow(season, S.org.id, S.user.email);
+    if (!note) return;
+    newDatesPop = true;
+    newDatesPopup({ list, orgName: S.org.name, onAnswer: () => { S.openNew = true; if (routePath() !== '/my') go('/my'); else render(); },
+      onLater: () => { newDatesPop = false; markSeen(S.org.id, S.user.email, note.id); } });
+  } catch (e) { console.warn('new dates', e); }
 }
 // Switching association keeps the page they are on, showing that association's content instead.
 function chooseOrg(id, opts = {}) { document.documentElement.classList.add('working'); return busyWhile(() => switchOrg(id, opts)); }
@@ -116,7 +139,8 @@ if ('serviceWorker' in navigator) {
   navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage('network?')).catch(() => {});
 }
 for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, warm, { passive: true });
-const ctx = { get store() { return S.store; }, S, go, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader() };
+const ctx = { get store() { return S.store; }, S, go, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader(),
+  newDatesChanged: () => checkNewDates(true) };
 
 // Worked out once per sign-in (and again after they save availability for the first time).
 async function landsOnAppointments() {
@@ -183,7 +207,7 @@ function drawerGroups() {
   const others = (S.myOrgs || []).filter(o => !S.org || o.id !== S.org.id);
   const switchGroup = others.length && (S.isAdmin || (S.officerIn || []).length)
     ? { head: 'Switch Association', items: others.map(o => ({ label: o.name, icon: ICONS.swap, onclick: () => chooseOrg(o.id) })) } : null;
-  if (!S.isAdmin) return [{ head: S.org && S.org.name, top: true, items: [{ href: '/appointments', label: 'My Appointments', icon: ICONS.allocate }, { href: '/my', label: 'My Availability', icon: ICONS.availability }] }, switchGroup];
+  if (!S.isAdmin) return [{ head: S.org && S.org.name, top: true, items: [{ href: '/appointments', label: 'My Appointments', icon: ICONS.allocate }, { href: '/my', label: 'My Availability', icon: ICONS.availability, badge: S.newDates }] }, switchGroup];
   return [
     { head: S.org ? S.org.name : 'My Organisation', top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet },
       { href: '/members', label: 'Members', icon: ICONS.members, badge: S.pending },
@@ -212,7 +236,8 @@ function drawHeader() {
         ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
       // The installed app keeps its own top menu (hidden on a phone, where the bottom tabs take over).
       // Umpires: their appointments and their availability, two pages.
-      isInstalled() && !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'), link('/my', 'My Availability')),
+      isInstalled() && !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'),
+        h('a', { href: '/my', class: 'nav-link' }, 'My Availability', S.newDates > 0 && h('span', { class: 'badge', 'aria-label': `${S.newDates} new dates to answer` }, S.newDates))),
       isInstalled() && S.isAdmin && h('nav', { class: 'nav' }, link('/allocate', 'Allocate'), link('/availability', 'Availabilities'), link('/reports', 'Reports'),
         // Members, Settings and the association picker sit together, out of the way of the weekly work.
         h('details', { class: 'menu' }, h('summary', { class: 'nav-link' }, 'My Organisation', S.pending > 0 && h('span', { class: 'badge', 'aria-label': `${S.pending} waiting to join` }, S.pending)),
@@ -238,7 +263,7 @@ function drawHeader() {
   header.classList.toggle('officer', !!S.isAdmin);
   // The bottom tab bar (only shown in the installed app on a phone).
   const old = document.getElementById('tabbar');
-  const bar = isAppMode() && S.user && S.org && (S.isAdmin || S.umpire) && tabBar({ path: routePath(), isAdmin: S.isAdmin, pending: S.pending, go });
+  const bar = isAppMode() && S.user && S.org && (S.isAdmin || S.umpire) && tabBar({ path: routePath(), isAdmin: S.isAdmin, pending: S.pending, newDates: S.newDates || 0, go });
   if (bar && old && old.dataset.sig === bar.dataset.sig) {
     // Same tabs: only the highlighted one changes, so the bar itself never redraws or jumps.
     [...old.children].forEach((t, i) => { const n = bar.children[i]; t.className = n.className; if (n.getAttribute('aria-current')) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
@@ -366,6 +391,7 @@ async function renderPage(quiet) {
     if (wasFresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
     afterRender(main, header); restoreScroll(path);
+    checkNewDates();
     if (!ownChange) return;                           // shown as it was; it is checked against the database only when something is saved
     background = true;
   }
@@ -432,6 +458,7 @@ async function renderPage(quiet) {
   if (isAppMode() && S.user && !(view instanceof Node && view.matches && view.matches('.notice.warn'))) rememberTab(routePath(), S.isAdmin);
   afterRender(main, header);
   restoreScroll(path);
+  checkNewDates();
   if (isAppMode() && !launching) setTimeout(prewarmTabs, 400);       // the other tabs, made ready while the person looks at this one
 }
 

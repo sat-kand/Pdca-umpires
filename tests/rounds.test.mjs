@@ -379,3 +379,22 @@ test('a season the officer started joins the next PlayHQ season and keeps its ow
   const season = { schema: SCHEMA, updatedAt: new Date().toISOString(), calendar: [{ comp: 'senior', dates: ['2027-10-09'], added: true }] };
   assert.equal(needsSync(season, [], '2027-01-01'), false);
 });
+
+test('the officer\'s own group (Friday Night) stays without grades, and a new PlayHQ competition on its dates joins it', async () => {
+  const { ensureGroups, ownGroupFor } = await import('../js/rounds.js');
+  const org = { id: 'x', name: 'X', groups: [{ key: 'senior', name: 'Senior' }, { key: 'friday-night', name: 'Friday Night', own: true, addedAt: '2026-12-01T00:00:00Z' }],
+    gradeGroups: { A1: 'senior' }, gradeUmpires: { A1: 2 }, gradeComps: { A1: 'Saturday Senior' } };
+  const store = { org: structuredClone(org), async saveOrg(p) { Object.assign(this.org, p); } };
+  const g = (grade, comp, date) => ({ grade, comp, days: [{ date }] });
+  // A sync with no Friday competition in PlayHQ yet: Friday Night is kept.
+  await ensureGroups(store, [g('A1', 'Saturday Senior', '2027-01-16')], [], { 'friday-night': ['2027-01-15', '2027-01-22'] });
+  assert.ok(store.org.groups.some(x => x.key === 'friday-night'));
+  // PlayHQ publishes the Friday Twilight League on those Fridays: its grades join Friday Night, nobody is asked.
+  await ensureGroups(store, [g('A1', 'Saturday Senior', '2027-01-16'), g('FT1', 'Friday Twilight League', '2027-01-15'), g('FT2', 'Friday Twilight League', '2027-01-22')], [],
+    { 'friday-night': ['2027-01-15', '2027-01-22'] });
+  assert.equal(store.org.gradeGroups.FT1, 'friday-night'); assert.equal(store.org.gradeGroups.FT2, 'friday-night');
+  assert.deepEqual(store.org.groupChoices, []);
+  // Its dates in two own groups: the one with most, and the officer is asked.
+  assert.deepEqual(ownGroupFor(new Set(['a', 'b', 'c']), [{ key: 'p' }, { key: 'q' }], { p: ['a'], q: ['b', 'c'] }), { key: 'q', options: ['q', 'p'] });
+  assert.deepEqual(ownGroupFor(new Set(['z']), [{ key: 'p' }], { p: ['a'] }), { key: null, options: [] });
+});

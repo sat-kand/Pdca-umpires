@@ -98,7 +98,7 @@ export function rememberTab(path, isAdmin) {
   if (t) lastIn.set(t[0], path + location.search);
 }
 
-export function tabBar({ path, isAdmin, pending, go }) {
+export function tabBar({ path, isAdmin, pending, newDates = 0, go }) {
   const tab = (href, label, icon, active, badge) => h('a', { href, class: 'tab' + (active ? ' on' : ''), 'aria-current': active ? 'page' : null,
       onclick: e => { e.preventDefault(); const on = e.currentTarget.classList.contains('on');     // read now: the bar is kept between pages
         if (on && location.pathname === href) scrollTo({ top: 0, behavior: 'smooth' }); else { e.currentTarget.classList.add('nav-pending'); go(on ? href : (lastIn.get(href) || href)); } } },
@@ -111,9 +111,9 @@ export function tabBar({ path, isAdmin, pending, go }) {
       tab('/members', 'Members', ICONS.members, on('/members'), pending),
       tab('/more', 'More', ICONS.more, on('/more'))]
     : [tab('/appointments', 'Appointments', ICONS.allocate, on('/appointments')),
-      tab('/my', 'Availability', ICONS.availability, on('/my')),
+      tab('/my', 'Availability', ICONS.availability, on('/my'), newDates),
       tab('/profile', 'Profile', ICONS.profile, on('/profile'))];
-  return h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'Main', 'data-sig': tabs.map(t => t.getAttribute('href')).join() + '|' + pending }, ...tabs);
+  return h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'Main', 'data-sig': tabs.map(t => t.getAttribute('href')).join() + '|' + pending + '|' + newDates }, ...tabs);
 }
 
 export function backButton(path, go, isAdmin) {

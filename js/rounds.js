@@ -3,7 +3,7 @@
 // rebuilt from the same fetch.
 
 import { fixtureApi, fetchSeasons, fetchCompetitions, loadFixtures, mergeFixtures } from './fixtures.js';
-import { buildCalendar, mergeAdded, compKeyOf, summarise, changedStamp, COMPS, groupOrder, suggestGroups, suggestUmpires, firstGroup, needsUmpires } from './logic.js';
+import { buildCalendar, mergeAdded, restamp, stampDates, compKeyOf, summarise, changedStamp, COMPS, groupOrder, suggestGroups, suggestUmpires, firstGroup, needsUmpires } from './logic.js';
 import { applyOrg } from './org-setup.js';
 
 // Bump when the information saved on each round changes shape, so stored rounds are rebuilt on the next visit.
@@ -161,11 +161,25 @@ export async function syncFixtures(store, { today, onProgress } = {}) {
 // group of the competition PlayHQ currently lists it under (an existing group of that name, or a new one) when
 // it is new or its competition changed; a grade the officer moved keeps its group,
 // drops grades no longer in the fixtures, and removes groups left with no grades. Umpire counts stand.
-export async function ensureGroups(store, games, comps = []) {
+// A competition new to the association whose games fall on dates the officer added to a group of their own (one made in
+// Add dates, e.g. Friday Night) joins that group: silently when only one such group has its dates; when several do, it
+// goes in the one with most of them and the officer is asked (org.groupChoices) on Allocate.
+export function ownGroupFor(compDates, ownGroups, added) {
+  const hits = ownGroups.map(g => ({ key: g.key, n: ((added || {})[g.key] || []).filter(d => compDates.has(d)).length })).filter(x => x.n > 0)
+    .sort((a, b) => b.n - a.n);
+  return { key: hits.length ? hits[0].key : null, options: hits.map(x => x.key) };
+}
+
+export async function ensureGroups(store, games, comps = [], added = null) {
   const org = store.org;
   if (!org || !store.saveOrg || !games.length) return false;
   const gradeComp = new Map();
   for (const g of games) if (!gradeComp.has(g.grade)) gradeComp.set(g.grade, g.comp || '');
+  // Each competition's game dates, to match against the officer's own groups' added dates.
+  const compDates = new Map();
+  for (const g of games) { const c = g.comp || ''; if (!compDates.has(c)) compDates.set(c, new Set()); for (const d of g.days || []) compDates.get(c).add(d.date); }
+  const ownGroups = (org.groups || []).filter(g => g.own);
+  const choices = [...(org.groupChoices || [])];
   const compNames = [...new Set([...comps.map(c => c.name), ...gradeComp.values()])].filter(Boolean);
   let groups = (org.groups || []).map(g => ({ ...g }));
   const gradeGroups = { ...(org.gradeGroups || {}) };
@@ -177,6 +191,16 @@ export async function ensureGroups(store, games, comps = []) {
     // in Settings (T20 into Seniors, say). Only a new grade, or one PlayHQ now lists elsewhere, is placed again.
     const was = gradeGroups[grade];
     if (was && groups.some(g => g.key === was) && (!org.gradeComps || !(grade in org.gradeComps) || org.gradeComps[grade] === comp)) continue;
+    // A new competition on the officer's own group's dates goes there.
+    const own = ownGroupFor(compDates.get(comp) || new Set(), ownGroups, added);
+    if (own.key) {
+      gradeGroups[grade] = own.key;
+      if (own.options.length > 1) {
+        const at = choices.find(x => x.comp === comp);
+        if (at) { if (!at.grades.includes(grade)) at.grades.push(grade); } else choices.push({ comp, grades: [grade], options: own.options });
+      }
+      continue;
+    }
     const s = sug.groups.find(g => g.key === sug.compGroup[comp]) || sug.groups[0];
     const same = groups.find(g => g.name === s.name);
     if (same) gradeGroups[grade] = same.key;
@@ -185,16 +209,17 @@ export async function ensureGroups(store, games, comps = []) {
   }
   for (const gr of Object.keys(gradeGroups)) if (!gradeComp.has(gr)) delete gradeGroups[gr];
   for (const gr of Object.keys(gradeUmpires)) if (!gradeComp.has(gr)) delete gradeUmpires[gr];
-  groups = groups.filter(g => Object.values(gradeGroups).includes(g.key));
+  groups = groups.filter(g => g.own || Object.values(gradeGroups).includes(g.key));   // the officer's own groups stay, grades or not
   // Groups the officer had keep their order; new ones follow in the suggested order (Senior, Junior, T20 first).
   const had = (org.groups || []).map(g => g.key);
   const rank = g => (had.includes(g.key) ? had.indexOf(g.key) : 1000 + sug.groups.findIndex(x => x.key === g.key));
   groups.sort((a, b) => rank(a) - rank(b));
   // The grades and competitions as PlayHQ lists them now: Settings shows exactly these, not games kept from earlier syncs.
   const gradeComps = Object.fromEntries(gradeComp);
-  const same = JSON.stringify([org.groups, org.gradeGroups, org.gradeUmpires, org.gradeComps]) === JSON.stringify([groups, gradeGroups, gradeUmpires, gradeComps]);
+  const groupChoices = choices.filter(x => x.grades.some(gr => gradeComp.has(gr)));
+  const same = JSON.stringify([org.groups, org.gradeGroups, org.gradeUmpires, org.gradeComps, org.groupChoices || []]) === JSON.stringify([groups, gradeGroups, gradeUmpires, gradeComps, groupChoices]);
   if (same) return false;
-  await store.saveOrg({ groups, gradeGroups, gradeUmpires, gradeComps, updatedAt: new Date().toISOString() });
+  await store.saveOrg({ groups, gradeGroups, gradeUmpires, gradeComps, groupChoices, updatedAt: new Date().toISOString() });
   applyOrg(store.org);
   return true;
 }
@@ -215,16 +240,20 @@ export function seasonRecord(stored, season) {
 }
 
 export async function saveSeasonAndRounds(store, { season, games, comps = [], today, source = undefined }) {
-  await ensureGroups(store, games, comps);
   const stored = store.getSeason ? await store.getSeason().catch(() => null) : null;
+  await ensureGroups(store, games, comps, stored && stored.added);
   const rec = seasonRecord(stored, season);
   const at = new Date().toISOString();
   if (!rec) {
     // The officer's new season is not in PlayHQ yet: keep it (only its check time moves on) and leave the old season's games alone.
-    await store.saveSeason({ ...stored, calendar: mergeAdded(stored.calendar, stored.added), schema: SCHEMA, updatedAt: at });
+    const cal = mergeAdded(stored.calendar, stored.added);
+    await store.saveSeason({ ...stored, calendar: cal, firstSeen: restamp(stored, cal), schema: SCHEMA, updatedAt: at });
     return [];
   }
-  await store.saveSeason({ ...rec, calendar: mergeAdded(buildCalendar(games), rec.added), schema: SCHEMA, updatedAt: at });
+  const cal = mergeAdded(buildCalendar(games), rec.added);
+  // Dates new since the last fetch are stamped now; a season seen for the first time has all its dates stamped as old.
+  const same = stored && rec.id === stored.id;
+  await store.saveSeason({ ...rec, ...(same ? { notices: stored.notices } : {}), calendar: cal, firstSeen: same ? restamp(stored, cal) : stampDates(cal), schema: SCHEMA, updatedAt: at });
   season = { id: rec.id, name: rec.name, ...(rec.playhqId ? { playhqId: rec.playhqId } : {}) };
   const settings = await store.getSettings();
   const existing = await store.listRounds();

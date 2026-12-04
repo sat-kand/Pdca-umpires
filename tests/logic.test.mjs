@@ -505,3 +505,36 @@ test('added dates: merged beside PlayHQ dates; only an added date PlayHQ skipped
   assert.deepEqual(up[0].dates, ['2027-02-06', '2027-02-13', '2027-02-20', '2027-03-13', '2027-03-14']);
   assert.equal(up[0].mode, 'dates');
 });
+
+test('new dates for a member: added to a group they answered, or a whole group announced as new; gone once answered', async () => {
+  const { setGroups } = await import('../js/logic.js');
+  const { newDatesFor, totalOf, noticeToShow } = await import('../js/notify.js');
+  setGroups({ groups: [{ key: 'senior', name: 'Senior' }, { key: 'friday', name: 'Friday Night', own: true }] });
+  const season = { calendar: [{ comp: 'senior', dates: ['2027-02-06', '2027-02-13'] }, { comp: 'friday', dates: ['2027-01-15', '2027-01-22'], added: true }],
+    notices: [{ id: 'n1', at: '2026-12-04T00:00:00Z', groups: ['friday'], newGroups: ['friday'] }],
+    firstSeen: { 'senior:2027-02-06': '1970-01-01T00:00:00.000Z', 'senior:2027-02-13': '2026-12-04T00:00:00Z' } };
+  const avail = { updatedAt: '2026-12-01T00:00:00Z', days: { 'senior:2027-02-06': 'yes' } };
+  const list = newDatesFor({ season, avail, today: '2027-01-01' });
+  assert.deepEqual(list.map(x => [x.comp, x.n, x.newGroup]), [['senior', 1, false], ['friday', 2, true]]);
+  assert.equal(totalOf(list), 3);
+  // Never answered anything: still told about the new group.
+  assert.equal(totalOf(newDatesFor({ season, avail: null, today: '2027-01-01' })), 2);
+  const done = { updatedAt: '2026-12-05T00:00:00Z', days: { 'senior:2027-02-06': 'yes', 'senior:2027-02-13': 'no', 'friday:2027-01-15': 'no', 'friday:2027-01-22': 'yes' } };
+  assert.equal(totalOf(newDatesFor({ season, avail: done, today: '2027-01-01' })), 0);
+  assert.equal(noticeToShow(season, 'o', 'e').id, 'n1');
+  // A date left unanswered from before their last save is not new (it is just not answered).
+  assert.equal(totalOf(newDatesFor({ season: { ...season, firstSeen: { 'senior:2027-02-13': '1970-01-01T00:00:00.000Z' } }, avail, today: '2027-01-01' }).filter(x => x.comp === 'senior')), 0);
+  setGroups(null);
+});
+
+test('first-seen stamps: a season stamped the first time is all old; dates that appear later are stamped now', async () => {
+  const { stampDates, restamp, isNewSince } = await import('../js/logic.js');
+  const cal = [{ comp: 'senior', dates: ['2027-02-06'] }];
+  const s0 = { calendar: cal };
+  const fs = restamp(s0, [...cal, { comp: 'senior', dates: ['2027-02-13'], added: true }]);
+  assert.equal(fs['senior:2027-02-06'], '1970-01-01T00:00:00.000Z');
+  assert.ok(fs['senior:2027-02-13'] > '2026');
+  assert.equal(isNewSince({ firstSeen: fs }, { updatedAt: '2026-01-01T00:00:00Z' }, 'senior:2027-02-13'), true);
+  assert.equal(isNewSince({ firstSeen: fs }, { updatedAt: '2026-01-01T00:00:00Z' }, 'senior:2027-02-06'), false);
+  assert.deepEqual(stampDates(cal), { 'senior:2027-02-06': '1970-01-01T00:00:00.000Z' });
+});

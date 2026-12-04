@@ -767,6 +767,19 @@ export function addedConflicts(season, today) {
   return out;
 }
 
+// When each group + date first appeared: season.firstSeen = { 'group:date': iso }. A season stamped for the first time has
+// its dates marked as old (1970), so only dates that appear after that count as new to members who had already answered.
+export function stampDates(calendar, prev) {
+  const out = { ...(prev || {}) };
+  const at = prev ? new Date().toISOString() : '1970-01-01T00:00:00.000Z';
+  for (const e of calendar || []) for (const d of e.dates || []) { const k = availKey(e.comp || firstGroup(), d); if (!(k in out)) out[k] = at; }
+  return out;
+}
+// Stamps for a season's new calendar: its old calendar's dates first (as old if never stamped), then the new ones as now.
+export const restamp = (season, nextCalendar) => stampDates(nextCalendar, stampDates((season && season.calendar) || [], season && season.firstSeen));
+// A date this member has not seen: it appeared after they last saved.
+export const isNewSince = (season, avail, key) => !!(season && season.firstSeen && avail && avail.updatedAt && (season.firstSeen[key] || '') > avail.updatedAt);
+
 // byDate: every group as a plain list of dates (what umpires answer), without round headings.
 export function upcomingDates(calendar, today, groups = COMPS, { byDate = false } = {}) {
   const by = new Map();

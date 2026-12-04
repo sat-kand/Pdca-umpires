@@ -18,7 +18,7 @@ import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
-import { openAddDates, openAddedConflicts, seasonIsOver } from './added-dates.js';
+import { openAddDates, openAddedConflicts, openGroupChoice, seasonIsOver } from './added-dates.js';
 import { syncFixtures, currentRound, visibleRounds, needsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
 
 // Suspended or rejected: not offered for games and left off availability sheets.
@@ -213,6 +213,10 @@ export async function viewAdminHome(ctx) {
           h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Updated ${ago(state.season.updatedAt)}` : ''),
           store.playhq && h('button', { class: 'btn', type: 'button', disabled: state.syncing, onclick: () => sync(true) }, 'Update fixtures'))),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync(true) }, 'Try again')),
+      // A new PlayHQ competition on the dates of more than one of the officer's own groups: which one it joins.
+      ((store.org && store.org.groupChoices) || []).map(ch => h('div', { class: 'notice warn added-conflicts' },
+        h('span', {}, `PlayHQ has a new competition, ${ch.comp}. Choose its group.`), ' ',
+        h('button', { class: 'btn small', type: 'button', onclick: () => openGroupChoice({ store, choice: ch, onSaved: () => (store.playhq ? sync(true) : draw()) }) }, 'Choose'))),
       // Dates the officer added that PlayHQ left empty while it has later games: the only time added dates need a word.
       ((cf) => cf.length > 0 && h('div', { class: 'notice warn added-conflicts' },
         h('span', {}, `PlayHQ has no games on ${cf.length === 1 ? `${fmtDay(cf[0].date)}, a date you added` : `${cf.length} dates you added`}.`), ' ',
