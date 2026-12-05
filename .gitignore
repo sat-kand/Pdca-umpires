@@ -7,3 +7,4 @@ supabase/.branches/
 .env
 .env.*
 dist/
+staging-report/

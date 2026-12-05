@@ -26,8 +26,40 @@ ACCOUNTS = {
 SHOTS = os.environ.get("SHOTS_DIR", "staging-failures")
 CHROME = os.environ.get("CHROME")           # optional: a Chrome/Chromium binary; otherwise Playwright's own
 
+REPORT = os.environ.get("REPORT_DIR", "staging-report")      # results.json and the pictures the HTML report is built from
 passed, errors = 0, []
-os.makedirs(SHOTS, exist_ok=True)
+CASES, CUR = [], {"section": "", "page": None}
+os.makedirs(SHOTS, exist_ok=True); os.makedirs(os.path.join(REPORT, "img"), exist_ok=True)
+
+
+def picture(full=False):
+    """The page as it is now, small, for the report. Never lets a failed screenshot break a test."""
+    page = CUR["page"]
+    if page is None:
+        return None
+    name = f"img/{len(CASES) + 1:03d}.jpg"
+    try:
+        page.screenshot(path=os.path.join(REPORT, name), type="jpeg", quality=55, full_page=full)
+        return name
+    except Exception:
+        return None
+
+
+def record(status, name, detail="", full=False):
+    CASES.append({"n": len(CASES) + 1, "section": CUR["section"], "status": status, "name": name, "detail": detail,
+                  "shot": picture(full), "url": (CUR["page"].url if CUR["page"] else "")})
+
+
+def record_exception(tb):
+    """A step that crashed (not a failed check): what the test was doing, from the last line of the test file in the traceback."""
+    mine = [m for m in re.finditer(r'File ".*e2e_staging\.py", line (\d+), in (\w+)\n\s+(.+)', tb)]
+    step = ""
+    if mine:
+        m = mine[-1]; step = f"{m.group(3).strip()}  (tests/e2e_staging.py line {m.group(1)})"
+    last = [l for l in tb.strip().splitlines() if l.strip()]
+    msg = next((l for l in reversed(last) if "Error" in l or "Exception" in l), last[-1] if last else "")
+    after = next((c["name"] for c in reversed(CASES) if c["status"] == "passed"), "")
+    record("failed", "The test stopped before it could finish", f"Step: {step}\nError: {msg}\nLast check that passed: {after}", full=True)
 
 
 def check(cond, msg):
@@ -35,9 +67,11 @@ def check(cond, msg):
     if cond:
         passed += 1
         print("  ok:", msg)
+        record("passed", msg)
     else:
         errors.append("FAIL: " + msg)
         print("FAIL:", msg)
+        record("failed", msg, "The check did not hold on the page shown.", full=True)
 
 
 def snap(page, name):
@@ -90,12 +124,13 @@ def clear_pop(page):
 
 def section(title):
     print("\n" + title)
+    CUR["section"] = title
 
 
 def run_officer(browser):
     section("Officer")
     ctx = browser.new_context(viewport={"width": 1280, "height": 900})
-    page = ctx.new_page()
+    page = ctx.new_page(); CUR["page"] = page
     page.on("pageerror", lambda e: errors.append(f"PAGE ERROR (officer): {e}"))
     try:
         sign_in(page, "officer")
@@ -138,14 +173,14 @@ def run_officer(browser):
               "the Members table has no Approve / Reject buttons")
     except Exception:
         errors.append("ERROR (officer): " + traceback.format_exc())
-        snap(page, "officer-error")
+        record_exception(traceback.format_exc()); snap(page, "officer-error")
     return ctx, page
 
 
 def run_umpire(browser):
     section("Umpire")
     ctx = browser.new_context(viewport={"width": 390, "height": 844})        # a phone
-    page = ctx.new_page()
+    page = ctx.new_page(); CUR["page"] = page
     page.on("pageerror", lambda e: errors.append(f"PAGE ERROR (umpire): {e}"))
     try:
         sign_in(page, "umpire")
@@ -180,14 +215,14 @@ def run_umpire(browser):
         page.locator("form input[type=tel]").fill(was); page.click("form button[type=submit]"); page.wait_for_selector(".toast", timeout=20000)   # as it was
     except Exception:
         errors.append("ERROR (umpire): " + traceback.format_exc())
-        snap(page, "umpire-error")
+        record_exception(traceback.format_exc()); snap(page, "umpire-error")
     return ctx, page
 
 
 def run_applicant(browser, officer_page):
     section("Applicant: ask to join, the officer sees it, take it back")
     ctx = browser.new_context(viewport={"width": 390, "height": 844})
-    page = ctx.new_page()
+    page = ctx.new_page(); CUR["page"] = page
     page.on("pageerror", lambda e: errors.append(f"PAGE ERROR (applicant): {e}"))
     email = ACCOUNTS["applicant"][0]
     try:
@@ -220,6 +255,7 @@ def run_applicant(browser, officer_page):
         check(True, f"the request was sent ({'waiting for approval' if waiting else 'membership not required: in at once'})")
         check("officer" not in page.inner_text("body").lower(), "the applicant's page never says officer")
         # the officer sees it
+        CUR["page"] = officer_page
         officer_page.goto(BASE + "members")
         officer_page.wait_for_selector("table.members, .join-requests", timeout=30000)
         officer_page.wait_for_timeout(1500)
@@ -230,7 +266,7 @@ def run_applicant(browser, officer_page):
         try: seen_text = " | ".join(x.strip() for x in page.inner_text("body").splitlines() if x.strip())[:700] + f" [url {page.url}]"
         except Exception: seen_text = "(page not readable)"
         errors.append("ERROR (applicant): " + traceback.format_exc() + "\nThe page showed: " + seen_text)
-        snap(page, "applicant-error")
+        record_exception(traceback.format_exc()); snap(page, "applicant-error")
     finally:
         try:
             api(page, "DELETE", f"memberships?association_id=eq.pdca&email=eq.{email}")      # take the request back
@@ -239,6 +275,14 @@ def run_applicant(browser, officer_page):
         except Exception:
             errors.append("ERROR cleaning up the applicant: " + traceback.format_exc())
     return ctx
+
+
+def write_results():
+    import datetime
+    meta = {"sha": os.environ.get("GITHUB_SHA", ""), "run": os.environ.get("GITHUB_RUN_ID", ""), "repo": os.environ.get("GITHUB_REPOSITORY", ""),
+            "site": BASE, "at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds")}
+    with open(os.path.join(REPORT, "results.json"), "w") as f:
+        json.dump({"meta": meta, "cases": CASES}, f)
 
 
 def main():
@@ -256,6 +300,10 @@ def main():
             c.close()
         browser.close()
     print(f"\n{passed} checks passed")
+    for e in errors:
+        if e.startswith("PAGE ERROR"):
+            CASES.append({"n": len(CASES) + 1, "section": "Page errors", "status": "failed", "name": e, "detail": "A script error in the page while the test ran.", "shot": None, "url": ""})
+    write_results()
     if errors:
         print("\nProblems:")
         for e in errors:

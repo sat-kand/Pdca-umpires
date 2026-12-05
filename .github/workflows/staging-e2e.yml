@@ -66,3 +66,16 @@ jobs:
           name: staging-failures
           path: staging-failures/
           if-no-files-found: ignore
+
+      - name: Build the report
+        if: always()
+        run: python tests/make_report.py staging-report
+
+      - name: Keep the report (open report.html from the run's Artifacts, any time in the next 30 days)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: staging-e2e-report
+          path: staging-report/report.html
+          retention-days: 30
+          if-no-files-found: ignore
