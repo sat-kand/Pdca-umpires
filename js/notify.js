@@ -38,9 +38,9 @@ export function newDatesFor({ season, avail, today, org = null }) {
     const sent = Object.keys(days).some(k => k.startsWith(c.comp + ':'));
     const open = keys.filter(k => !days[k]);
     if (!open.length) continue;
-    // Which of them are new: added after they last saved (the date's first-seen stamp), or every date of a new group.
+    // Which of them are new: added since dates were first tracked (the date's first-seen stamp) and not answered yet, or every date of a new group.
     // The rest were already there and simply not answered.
-    const isNew = k => { const at = (season.firstSeen || {})[k] || ''; return at > '1971' && (!avail || !avail.updatedAt || at > avail.updatedAt); };
+    const isNew = k => ((season.firstSeen || {})[k] || '') > '1971';      // added after dates were first tracked, and still not answered: saving other dates does not make it old
     if (sent) { const nk = open.filter(isNew); out.push({ comp: c.comp, label: c.label, n: open.length, newGroup: false, keys: open, newKeys: nk, nNew: nk.length }); }
     else if (fresh.has(c.comp)) out.push({ comp: c.comp, label: c.label, n: open.length, newGroup: true, keys: open, newKeys: open, nNew: open.length });
   }

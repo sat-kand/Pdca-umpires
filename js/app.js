@@ -13,7 +13,7 @@ import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { membershipOf } from './logic.js';
-import { newDatesAcross, totalOf, popupDue, markSeen, newDatesPopup, unviewed, markViewed } from './notify.js';
+import { newDatesAcross, totalOf, unviewed, markViewed } from './notify.js';
 import { viewReports, viewReportPreview, viewUmpireReport } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
 
@@ -69,7 +69,6 @@ async function refreshPending(quiet) {
 }
 // New dates a member has not answered (see notify.js): the count on their availability tab and menu item, and, the first
 // time they open My Appointments or My Availability after the officer added dates, a pop-up.
-let newDatesPop = false, newDatesDlg = null;
 // Every association this person is a member of, read as a member: the open one first.
 async function memberPlaces() {
   const email = S.user && S.user.email, out = [];
@@ -103,19 +102,11 @@ function answerNow(pick) {
   S.openNew = new Set((pick || []).map(x => `${x.orgId}:${x.comp}`));
   if (routePath() !== '/my') go('/my'); else render();
 }
-async function checkNewDates(quiet) {
+async function checkNewDates() {    // the count on the tab and the notice on the page; no pop-up (a push notification will do that later)
   try {
     const list = await newDatesAll();
     const n = totalOf(list);
     if (n !== (S.newDates || 0)) { S.newDates = n; drawHeader(); }
-    // Dates taken off since the pop-up was drawn (it may have come from the copy kept on the phone): it goes too.
-    if (!n && newDatesDlg) { try { newDatesDlg.close(); } catch { /* already closed */ } newDatesDlg = null; newDatesPop = false; }
-    if (quiet || !n || newDatesPop || !/^\/(appointments|my)$/.test(routePath())) return;
-    if (!popupDue(list, S.user.email)) return;
-    newDatesPop = true;
-    document.querySelectorAll('dialog.new-dates-pop').forEach(d => { try { d.close(); } catch { /* gone */ } d.remove(); });   // never two at once
-    newDatesDlg = newDatesPopup({ list, onAnswer: answerNow,
-      onLater: () => { newDatesPop = false; markSeen(list, S.user.email); } });
   } catch (e) { console.warn('new dates', e); }
 }
 // Switching association keeps the page they are on, showing that association's content instead.
