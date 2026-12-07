@@ -1,7 +1,7 @@
 // Screens about associations: choosing one, creating one, and its settings.
 // Every association has its own umpires, officers, fixtures and allocations.
 
-import { h, toast, busy, copyText, setChildren, todayLocal, ask , pageHead, sectionHead } from './ui.js';
+import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead, sectionHead } from './ui.js';
 import { syncFixtures } from './rounds.js';
 import { fixtureApi, fetchSeasons, fetchCompetitions } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
@@ -10,6 +10,7 @@ import { applyOrg } from './org-setup.js';
 import { isAppMode, ICONS } from './app-shell.js';
 import { viewReportForm } from './views-reports.js';
 import { reportForm, TIME_ZONES, orgZone } from './reports.js';
+import { PERMS, PERM_KEYS, permLabels, isFullAdmin, can } from './perms.js';
 
 // Used when the tool's owner sets up an association; it then edits its own list in Settings.
 export const DEFAULT_TYPES = [
@@ -404,19 +405,76 @@ export async function viewOrgSettings(ctx, section) {
     { key: 'new-umpires', title: 'New Umpires', icon: '✉️', app: 'mail', tint: 'amber' },
     { key: 'player-umpires', title: 'Player Umpires', icon: '🙋', app: 'player', tint: 'purple' },
     { key: 'match-reports', title: 'Match Reports', icon: '📝', app: 'sheet', tint: 'green' },
+    { key: 'admins', title: 'Admins', icon: '🔑', app: 'association', tint: 'grey' },
   ];
+
+  let officers = [];                                            // the admins, as last read (build)
+  // Add an admin (o null) or change one: Full Admin, or the ticked permissions.
+  function adminPopup(o) {
+    const isNew = !o;
+    const email = isNew ? h('input', { type: 'email', required: true, placeholder: 'admin@example.com', autocomplete: 'off' }) : null;
+    const has = new Set(o && o.perms ? o.perms : PERM_KEYS);
+    const fullBox = h('input', { type: 'checkbox', checked: isNew ? false : !(o && o.perms) });
+    if (isNew) has.clear();
+    const boxes = Object.fromEntries(PERMS.map(p => [p.key, h('input', { type: 'checkbox', checked: has.has(p.key) })]));
+    const sync = changed => {
+      if (changed === 'full') for (const b of Object.values(boxes)) b.checked = fullBox.checked;
+      if (changed === 'publish' && boxes.publish.checked) boxes.allocate.checked = true;           // publishing is part of allocating
+      if (changed === 'allocate' && !boxes.allocate.checked) boxes.publish.checked = false;
+      if (changed !== 'full') fullBox.checked = false;
+    };
+    fullBox.onchange = () => sync('full');
+    for (const [k, b] of Object.entries(boxes)) b.onchange = () => sync(k);
+    const tick = (box, label, hint, cls = '') => h('label', { class: 'perm-tick ' + cls }, box, h('span', {}, h('strong', {}, label), hint ? h('small', { class: 'muted' }, hint) : null));
+    const save = h('button', { class: 'btn primary', type: 'button' }, isNew ? 'Add admin' : 'Save');
+    const remove = !isNew && h('button', { class: 'btn danger', type: 'button' }, 'Remove admin');
+    const p = popup('admin-pop', isNew ? 'Add admin' : 'Change admin',
+      isNew ? h('label', {}, 'Email Address', email) : h('p', { class: 'muted' }, o.email),
+      tick(fullBox, 'Full Admin', 'Everything, including settings and admins', 'perm-full'),
+      PERMS.map(x => tick(boxes[x.key], x.label, x.hint)),
+      h('p', { class: 'admin-pop-btns' }, save, remove));
+    save.onclick = busy(save, async () => {
+      const perms = fullBox.checked ? null : PERM_KEYS.filter(k => boxes[k].checked);
+      if (perms && !perms.length) { toast('Tick at least one thing they can do', 'err'); return; }
+      if (perms && store.permsReady === false) { toast('Permissions need the database update first. They can only be a Full Admin for now.', 'err'); return; }
+      try {
+        if (isNew) {
+          const e = emailKey(email.value);
+          if (!e) { toast('Type their email address', 'err'); return; }
+          if (officers.some(x => x.email === e)) { toast(`${e} is already an admin`, 'err'); return; }
+          await store.addAdmin(e, perms);
+          toast(`${e} is now an admin. They sign in at ${location.host} with that email.`, 'ok');
+        } else {
+          await store.setAdminPerms(o.email, perms);
+          toast('Saved', 'ok');
+        }
+      } catch (err) { toast(err.message || String(err), 'err'); return; }
+      p.close(); await draw();
+    });
+    if (remove) remove.onclick = busy(remove, async () => {
+      if (!o.perms && officers.filter(x => !x.perms).length < 2) { toast('An association needs at least one Full Admin', 'err'); return; }
+      if (!await ask(`Remove ${o.email} as an admin?`, { ok: 'Remove', danger: true })) return;
+      try { await store.removeAdmin(o.email); } catch (err) { toast(err.message || String(err), 'err'); return; }
+      p.close(); await draw();
+    });
+  }
 
   async function build() {
     const org = store.org;
-    const admins = (await store.listAdmins()).sort();
+    // Admins and what each may do (perms null = Full Admin). Only a Full Admin sees Settings, except Match Reports.
+    officers = (store.listOfficers ? await store.listOfficers() : (await store.listAdmins()).map(email => ({ email, perms: null })))
+      .sort((a, b) => (b.email === S.user.email) - (a.email === S.user.email) || a.email.localeCompare(b.email));
+    const admins = officers.map(o => o.email);
     const link = joinLink(org.id);
     const live = !!store.playhq;                                 // only the live store reads PlayHQ; demo mode has made-up fixtures
-    const list = SECTIONS.filter(x => x.key !== 'player-umpires' || playerUmpireAllowed(org));
+    const full = isFullAdmin(S);
+    const list = SECTIONS.filter(x => (x.key !== 'player-umpires' || playerUmpireAllowed(org)) && (full || (x.key === 'match-reports' && can(S, 'reports'))));
     const cur = list.find(x => x.key === section) || list[0];
     const types = membershipTypes(org), join = joinSettings(org), pu = org.playerUmpire || {};
     const nGroups = Array.isArray(org.groups) ? org.groups.length : 0;
     const summary = {
-      association: `${org.name || ''} · ${admins.length} admin${admins.length === 1 ? '' : 's'}`,
+      association: org.name || '',
+      admins: `${admins.length} admin${admins.length === 1 ? '' : 's'}`,
       groups: nGroups ? `${nGroups} group${nGroups === 1 ? '' : 's'}` : 'Group the grades',
       membership: types.length ? `${types.length} type${types.length === 1 ? '' : 's'}` : 'No types yet',
       'new-umpires': !join.open ? 'Closed to new members' : join.membershipRequired ? 'Open · you approve' : 'Open · no approval',
@@ -425,7 +483,8 @@ export async function viewOrgSettings(ctx, section) {
     };
 
     const body = {
-      association: () => [body._assoc(), body._admins()],
+      association: () => [body._assoc()],
+      admins: () => [body._admins()],
       groups: () => groupsCard(),
       _assoc: () => {
         const name = h('input', { required: true, value: org.name || '' });
@@ -448,21 +507,18 @@ export async function viewOrgSettings(ctx, section) {
         save), save, 'assoc');
       },
       _admins: () => {
-        const add = h('input', { type: 'email', placeholder: 'admin@example.com', 'aria-label': 'Email of the new admin' });
-        const addBtn = h('button', { class: 'btn', type: 'submit' }, 'Add admin');
-        return h('div', { class: 'card' }, h('h2', {}, 'Admins'),
-          h('p', { class: 'muted small' }, 'Admins can use every page of the association, including this one.'),
-          h('ul', { class: 'plain officers' }, admins.map(e => h('li', { class: 'row-between' }, h('span', {}, e),
-            e === S.user.email ? h('span', { class: 'muted' }, 'you')
-              : h('button', { class: 'link', type: 'button', onclick: async () => { if (!await ask(`Remove ${e} as an admin?`, { ok: 'Remove', danger: true })) return; await store.removeAdmin(e); await draw(); } }, 'Remove')))),
-          h('form', { class: 'inline-form', onsubmit: busy(addBtn, async e => {
-            e.preventDefault();
-            const email = emailKey(add.value);
-            if (!email) return;
-            await store.addAdmin(email);
-            toast(`${email} is now an admin. They sign in at ${location.host} with that email.`, 'ok');
-            await draw();
-          }) }, add, addBtn));
+        const tags = perms => h('span', { class: 'perm-tags' }, permLabels(perms).map(l => h('span', { class: 'chip ' + (perms ? 'ok' : 'new') }, l)));
+        const rowOf = o => {
+          const me = o.email === S.user.email;
+          const inner = [h('span', { class: 'admin-email' }, o.email, me ? h('span', { class: 'muted small' }, ' · you') : null), tags(o.perms)];
+          return h('li', {}, me ? h('div', { class: 'admin-row' }, inner)
+            : h('button', { type: 'button', class: 'admin-row', 'aria-label': `Change ${o.email}`, onclick: () => adminPopup(o) }, inner, h('span', { class: 'chev-r', 'aria-hidden': 'true' }, '›')));
+        };
+        return h('div', { class: 'card admins-card' }, h('h2', {}, 'Admins'),
+          h('p', { class: 'muted small' }, 'Tap an admin to choose what they can do. Settings and admins are for Full Admins only.'),
+          store.permsReady === false ? h('p', { class: 'notice warn' }, 'Admin permissions need a database update (migration 0013). Until then every admin is a Full Admin.') : null,
+          h('ul', { class: 'plain admins-list' }, officers.map(rowOf)),
+          h('button', { class: 'btn', type: 'button', onclick: () => adminPopup(null) }, '+ Add admin'));
       },
       'new-umpires': () => [
         h('div', { class: 'card' }, h('h2', {}, 'Link for Umpires'),

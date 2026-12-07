@@ -1,4 +1,5 @@
 import { viewLegal } from './legal.js';
+import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
 import { registerServiceWorker, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
@@ -55,6 +56,8 @@ async function loadUser(user) {
   if (!S.org) return;
   localStorage.setItem(ORG_KEY, S.org.id);
   try { S.isAdmin = await S.store.isAdmin(user.email); } catch (e) { console.warn('admin check failed', e); }
+  S.perms = null;                                       // what this admin may do: null is a Full Admin
+  if (S.isAdmin && S.store.getMyPerms) { try { S.perms = await S.store.getMyPerms(user.email); } catch (e) { console.warn('permissions', e); } }
   try { S.umpire = await S.store.getUmpire(user.email); } catch (e) { console.warn('umpire load failed', e); }
   if (S.isAdmin) await refreshPending(true);
 }
@@ -223,7 +226,7 @@ const ROUTES = [
   [/^\/round\/([^/]+)\/availability$/, rid => viewAvailabilityOverview(ctx, rid), true],
   [/^\/round\/([^/]+)\/report$/, rid => viewReport(ctx, rid), true],
   // The installed app's More tab (officers); in a browser the same things are in the header's menus.
-  [/^\/more$/, () => viewMore({ S, orgName: S.org ? S.org.name : '', others: (S.myOrgs || []).filter(o => !S.org || o.id !== S.org.id),
+  [/^\/more$/, () => viewMore({ S, allowed: p => canOpen(S, p), orgName: S.org ? S.org.name : '', others: (S.myOrgs || []).filter(o => !S.org || o.id !== S.org.id),
     switchTo: id => chooseOrg(id), install: canInstall() ? () => installApp() : null,
     signOut: appSignOut }), true],
 ];
@@ -243,12 +246,12 @@ function drawerGroups() {
     { head: S.org ? S.org.name : 'My Organisation', top: true, items: [{ href: '/allocate', label: 'Allocate', icon: ICONS.allocate }, { href: '/availability', label: 'Availabilities', icon: ICONS.availability }, { href: '/reports', label: 'Reports', icon: ICONS.sheet },
       { href: '/members', label: 'Members', icon: ICONS.members, badge: S.pending },
       { href: '/past', label: 'Past Allocations', icon: ICONS.history }, { href: '/settings', label: 'Settings', icon: ICONS.settings }] },
-    switchGroup];
+    switchGroup].map(g => g && g.items ? { ...g, items: g.items.filter(it => !it.href || canOpen(S, it.href)) } : g);
 }
 
 function drawHeader() {
   const demo = S.store.mode === 'demo';
-  const link = (href, label) => h('a', { href, class: 'nav-link' }, label);
+  const link = (href, label) => canOpen(S, href) ? h('a', { href, class: 'nav-link' }, label) : null;      // only the pages this admin may use
   setChildren(header,
     demo && h('div', { class: 'demo-banner' }, 'Demo mode — data is stored only in this browser. ',
       h('button', { class: 'link', type: 'button', onclick: async ev => {
@@ -294,7 +297,7 @@ function drawHeader() {
   header.classList.toggle('officer', !!S.isAdmin);
   // The bottom tab bar (only shown in the installed app on a phone).
   const old = document.getElementById('tabbar');
-  const bar = isAppMode() && S.user && S.org && (S.isAdmin || S.umpire) && tabBar({ path: routePath(), isAdmin: S.isAdmin, pending: S.pending, newDates: S.newDates || 0, go });
+  const bar = isAppMode() && S.user && S.org && (S.isAdmin || S.umpire) && tabBar({ path: routePath(), isAdmin: S.isAdmin, pending: S.pending, newDates: S.newDates || 0, go, allowed: p => canOpen(S, p) });
   if (bar && old && old.dataset.sig === bar.dataset.sig) {
     // Same tabs: only the highlighted one changes, so the bar itself never redraws or jumps.
     [...old.children].forEach((t, i) => { const n = bar.children[i]; t.className = n.className; if (n.getAttribute('aria-current')) t.setAttribute('aria-current', 'page'); else t.removeAttribute('aria-current'); });
@@ -327,7 +330,7 @@ for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListen
 const touchedSince = t => lastTouch > t;
 
 // Every tab's first page is built quietly once the app is open, so tapping a tab shows it at once.
-const TAB_HOMES = isAdmin => isAdmin ? ['/allocate', '/availability', '/reports', '/members', '/more'] : ['/appointments', '/my', '/profile'];
+const TAB_HOMES = isAdmin => isAdmin ? ['/allocate', '/availability', '/reports', '/members', '/more'].filter(p => canOpen(S, p)) : ['/appointments', '/my', '/profile'];
 let warming = null;
 function prewarmTabs() {
   if (warming || !isAppMode() || !S.user || !S.org || typeof S.store.dataVersion !== 'number') return warming || Promise.resolve();
@@ -357,7 +360,7 @@ async function buildPage(path) {
   for (const [re, fn, adminOnly] of ROUTES) {
     const m = re.exec(path);
     if (!m) continue;
-    if (adminOnly && !S.isAdmin) return null;
+    if (adminOnly && (!S.isAdmin || !canOpen(S, path))) return null;
     return fn(...m.slice(1).map(x => (x == null ? x : decodeURIComponent(x))));
   }
   return null;
@@ -401,7 +404,7 @@ async function renderPage(quiet) {
     const own = sts.find(x => x.orgId === joinId);
     if (!own || own.u) { await chooseOrg(joinId); return; }       // an admin with no membership of their own still joins like anyone else
   }
-  if (S.user && S.org && S.isAdmin && path === '/') { go('/allocate'); return; }
+  if (S.user && S.org && S.isAdmin && path === '/') { go(adminHome(S)); return; }
   // The page being left was on screen while anything was saved, so it already shows those saves: kept as current.
   if (!bg && main.dataset.path && main.dataset.path !== path && S.user && S.org) {
     const out = pages.get(`${S.user.email}|${S.org.id}|${main.dataset.path}`);
@@ -445,6 +448,7 @@ async function renderPage(quiet) {
         const m = re.exec(path);
         if (!m) continue;
         matched = true;
+        if (adminOnly && S.isAdmin && !canOpen(S, path)) { toast('You do not have access to that page. A Full Admin can change this in Settings.'); go(adminHome(S)); return; }
         view = adminOnly && !S.isAdmin
           ? h('p', { class: 'notice warn' }, 'This page is only for the association.')
           : await fn(...m.slice(1).map(x => (x == null ? x : decodeURIComponent(x))));

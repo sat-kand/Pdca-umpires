@@ -9,6 +9,7 @@ import {
 } from './logic.js';
 import { saveReportPdf } from './report-pdf.js';
 import { LEGAL_VERSION } from './legal.js';
+import { can, isFullAdmin } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
 import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-umpire.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
@@ -207,7 +208,7 @@ export async function viewAdminHome(ctx) {
   // Saved with the association: { version, at, by }.
   function termsNotice() {
     const t = store.org && store.org.termsAccepted;
-    if (t && t.version === LEGAL_VERSION) return null;
+    if ((t && t.version === LEGAL_VERSION) || !isFullAdmin(S)) return null;
     const tick = h('input', { type: 'checkbox', class: 'terms-tick' });
     const btn = h('button', { class: 'btn primary small', type: 'button' }, 'Accept');
     btn.onclick = busy(btn, async () => {
@@ -300,6 +301,7 @@ const OPEN_GRADES = new Set();                   // round ids whose grade picker
 const DRAFTS = new Map();                         // round id → unsaved board changes (see viewBoard)
 export async function viewBoard(ctx, rid) {
   const { store } = ctx;
+  const mayPublish = can(ctx.S, 'publish');                    // without it: allocate and save; an admin who can publish sends it out
   try { await applyWithdrawals(store); } catch (e) { console.error('dropouts', e); }               // anyone who pulled out, first
   try { await applyPlayerUmpires(store, { today: todayLocal(), enabled: puEnabled(store) }); } catch (e) { console.error('player umpires', e); }   // games members chose themselves
   const round = await store.getRound(rid);
@@ -704,7 +706,8 @@ export async function viewBoard(ctx, rid) {
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save (other admins can then see them);
         // once they are saved it turns into Publish / Re-publish (umpires see them), or says when it was published.
-        h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt)) ? draftBtn : publishBtn, B.round.published && unpublishBtn),
+        h('div', { class: 'publish' }, (unsaved() || (!B.round.published && !B.round.draftSavedAt) || !mayPublish) ? draftBtn : publishBtn, mayPublish && B.round.published && unpublishBtn,
+          !mayPublish && !unsaved() && B.round.draftSavedAt && publishState(B.round).key !== 'live' && h('span', { class: 'muted small no-publish' }, 'Saved. An admin who can publish sends it to umpires.')),
         h('div', { class: 'fills' },
           fillRow(st.filled, st.needed, ` of ${st.needed} slots filled`),
           pools.map(p => fillRow(p.n, p.of, ` of ${p.of} Available Umpires Allocated${p.label ? ' · ' + p.label : ''}`, p)))),

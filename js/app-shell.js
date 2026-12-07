@@ -98,7 +98,7 @@ export function rememberTab(path, isAdmin) {
   if (t) lastIn.set(t[0], path + location.search);
 }
 
-export function tabBar({ path, isAdmin, pending, newDates = 0, go }) {
+export function tabBar({ path, isAdmin, pending, newDates = 0, go, allowed = () => true }) {
   const tab = (href, label, icon, active, badge) => h('a', { href, class: 'tab' + (active ? ' on' : ''), 'aria-current': active ? 'page' : null,
       onclick: e => { e.preventDefault(); const on = e.currentTarget.classList.contains('on');     // read now: the bar is kept between pages
         if (on && location.pathname === href) scrollTo({ top: 0, behavior: 'smooth' }); else { e.currentTarget.classList.add('nav-pending'); go(on ? href : (lastIn.get(href) || href)); } } },
@@ -109,7 +109,7 @@ export function tabBar({ path, isAdmin, pending, newDates = 0, go }) {
       tab('/availability', 'Availabilities', ICONS.availability, on('/availability')),
       tab('/reports', 'Reports', ICONS.sheet, on('/reports')),
       tab('/members', 'Members', ICONS.members, on('/members'), pending),
-      tab('/more', 'More', ICONS.more, on('/more'))]
+      tab('/more', 'More', ICONS.more, on('/more'))].filter(t => allowed(t.getAttribute('href')))     // only the pages this admin may use
     : [tab('/appointments', 'Appointments', ICONS.allocate, on('/appointments')),
       tab('/my', 'Availability', ICONS.availability, on('/my'), newDates),
       tab('/profile', 'Profile', ICONS.profile, on('/profile'))];
@@ -170,20 +170,20 @@ function pullToRefresh(onRefresh) {
 }
 
 // The officer's More tab: a native list of everything else, in groups, each row with an icon and a chevron.
-export function viewMore({ S, orgName, others, switchTo, signOut, install }) {
+export function viewMore({ S, orgName, others, switchTo, signOut, install, allowed = () => true }) {
   const row = (icon, label, opts = {}) => {
     const inner = [h('span', { class: `list-icon ${opts.tint || 'green'}` }, icon()), h('span', { class: 'list-label' }, label, opts.sub && h('span', { class: 'list-sub' }, opts.sub)),
       opts.badge > 0 && h('span', { class: 'list-badge' }, opts.badge), !opts.danger && h('span', { class: 'list-chev' }, ICONS.chevron())];
     return h('li', {}, opts.href ? h('a', { class: 'list-row', href: opts.href }, inner)
       : h('button', { type: 'button', class: 'list-row' + (opts.danger ? ' danger' : ''), onclick: opts.onclick }, inner));
   };
-  const group = (title, rows) => rows.filter(Boolean).length && h('section', { class: 'list-group' }, title && h('h2', { class: 'list-title' }, title), h('ul', { class: 'list' }, rows));
+  const group = (title, rows) => rows.filter(Boolean).length && h('section', { class: 'list-group' }, title && h('h2', { class: 'list-title' }, title), h('ul', { class: 'list' }, rows.filter(Boolean)));
   const name = (S.umpire && S.umpire.name) || S.user.email;
   return h('div', { class: 'more-page' },
     pageHead({ title: 'More' }),
     h('div', { class: 'more-who' }, h('img', { src: '/img/logo.svg', alt: '', width: 44, height: 44 }),
       h('div', {}, h('strong', {}, orgName), h('span', { class: 'list-sub' }, `${name} · Officer`))),
-    group('Association', [row(ICONS.history, 'Past Allocations', { href: '/past' }), row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),
+    group('Association', [allowed('/past') && row(ICONS.history, 'Past Allocations', { href: '/past' }), allowed('/settings') && row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),
     group('You', [row(ICONS.allocate, 'My Appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
     others.length > 0 && group('Switch Association', others.map(o => row(ICONS.swap, o.name, { tint: 'amber', onclick: () => switchTo(o.id) }))),
     group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign Out', { tint: 'red', danger: true, onclick: signOut })]),

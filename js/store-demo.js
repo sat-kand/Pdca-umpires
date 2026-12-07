@@ -125,8 +125,17 @@ export function createDemoStore() {
     },
     async saveOrg(patch) { Object.assign(o().org, clone(patch)); save(); },
     async listAdmins() { return [...o().admins]; },
-    async addAdmin(email) { if (!o().admins.includes(email)) o().admins.push(email); index(email, cur); save(); },
-    async removeAdmin(email) { o().admins = o().admins.filter(e => e !== email); save(); },
+    async listOfficers() { return o().admins.map(email => ({ email, perms: (o().perms || {})[email] || null })); },
+    async getMyPerms(email) { return (o().perms || {})[email] || null; },
+    async setAdminPerms(email, perms) {
+      const all = o().perms || (o().perms = {});
+      if (!perms && all[email] === undefined) return;
+      if (perms) all[email] = perms; else delete all[email];
+      if (!o().admins.some(e => !all[e])) { delete all[email]; throw new Error('An association needs at least one Full Admin'); }
+      save();
+    },
+    async addAdmin(email, perms = null) { if (!o().admins.includes(email)) o().admins.push(email); if (perms) (o().perms || (o().perms = {}))[email] = perms; index(email, cur); save(); },
+    async removeAdmin(email) { o().admins = o().admins.filter(e => e !== email); if (o().perms) delete o().perms[email]; save(); },
     async isAdmin(email) { return !!cur && o().admins.includes(email); },
 
     // A member's own view of one of their associations (any of them, not just the one open now):

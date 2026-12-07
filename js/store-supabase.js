@@ -273,7 +273,27 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       org = next;
     },
     async listAdmins() { return (await ok(sb.from('officers').select('email').eq('association_id', A()))).map(r => r.email); },
-    async addAdmin(email) { await ok(sb.from('officers').upsert({ association_id: A(), email: email.toLowerCase() }, { ignoreDuplicates: true })); },
+    // Admins with what each may do (perms null = Full Admin). Before migration 0013 there are no permissions: all Full.
+    async listOfficers() {
+      const r = await sb.from('officers').select('email, perms').eq('association_id', A());
+      if (r.error && /perms/.test(r.error.message || '')) { store.permsReady = false; return (await this.listAdmins()).map(email => ({ email, perms: null })); }
+      store.permsReady = true;
+      return (await ok(r)).map(x => ({ email: x.email, perms: x.perms || null }));
+    },
+    async getMyPerms(email) {
+      const r = await sb.from('officers').select('perms').eq('association_id', A()).eq('email', email).maybeSingle();
+      if (r.error) return null;                                     // no permissions yet (before 0013): a Full Admin
+      return r.data ? (r.data.perms || null) : null;
+    },
+    async setAdminPerms(email, perms) {
+      if (store.permsReady === false) throw new Error('Admin permissions need the database update (migration 0013) first.');
+      await ok(sb.from('officers').update({ perms }).eq('association_id', A()).eq('email', email));
+    },
+    async addAdmin(email, perms = null) {
+      const row = { association_id: A(), email: email.toLowerCase() };
+      if (perms) row.perms = perms;
+      await ok(sb.from('officers').upsert(row, { ignoreDuplicates: true }));
+    },
     async removeAdmin(email) { await ok(sb.from('officers').delete().eq('association_id', A()).eq('email', email)); },
     async isAdmin(email) { return !!org && !!(await one(sb.from('officers').select('email').eq('association_id', org.id).eq('email', email))); },
 
