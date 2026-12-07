@@ -917,7 +917,7 @@ async function appointmentsPage(ctx, host) {
   host.after = n => { empty.hidden = n > 0; };
   try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
   host.render();
-  // Games played that want a match report from them (and the ones sent in the last few days), above the games to come. Older ones are in Past Appointments on My Profile.
+  // Games played that want a match report from them (and the ones sent in the last few days), above the games to come. Older ones are on the Matches tab of Statistics.
   let reports = null;
   try { reports = await reportsDueSection(ctx); } catch (e) { console.warn('match reports', e); }
   if (reports) empty.hidden = true;

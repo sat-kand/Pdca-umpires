@@ -367,52 +367,14 @@ export async function viewPersonProfile(ctx) {
 
 async function membershipSection(org, view, u, today) {
   const season = await view.getSeason();
-  const [avail, rounds] = await Promise.all([season ? view.getAvailability(season.id, u.email) : null, view.listRounds()]);
-  // Published games they were given there.
-  const appts = [];
-  const gameById = new Map();
-  for (const r of rounds.filter(r => r.published)) {
-    for (const g of await view.listGames(r.id)) {
-      gameById.set(g.id, g);
-      if (g.removed) continue;
-      for (const d of g.days) {
-        const a = publishedAllocFor(r, g, d.date).find(x => x && x.p === u.pid);
-        if (a) appts.push({ r, g, d, pu: !!a.pu });
-      }
-    }
-  }
-  appts.sort((a, b) => b.d.date.localeCompare(a.d.date));
-  const past = appts.filter(a => gameEnd(a.g) < today);          // a two-day game only once day 2 is over
-  const gamesUmpired = new Set(past.map(a => a.g.id)).size;
-  const reports = await loadReportStates(view, org, u.email, u.pid);       // where each game's match report stands (null when reports are off)
-  const pulls = ((avail && avail.declined) || []).map(x => ({ ...x, g: gameById.get(x.gameId) })).sort((a, b) => b.date.localeCompare(a.date));
-  const rate = gameCount(appts) + gameCount(pulls) ? gameCount(appts) / (gameCount(appts) + gameCount(pulls)) : null;
+  const avail = season ? await view.getAvailability(season.id, u.email) : null;
   const status = [STATUS_LABEL[memberStatus(u, avail)], STATUS_CHIP[memberStatus(u, avail)]];
 
-
-  const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
   const kv = (label, ...v) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, ...v));
-  const gameText = a => `${gradeShort(a.g.grade)}: ${a.g.home.name} v ${a.g.away.name}${a.g.days.length > 1 ? ` · Day ${a.d.day}` : ''}`;
 
   return h('section', { class: 'card assoc-card' },
     h('div', { class: 'row-between' }, h('h2', {}, org.name || org.id), h('span', { class: 'chip ' + status[1] }, status[0])),
-    kv('Membership Type', u.membership || '\u2014'),
-    h('div', { class: 'stats' },
-      stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game Umpired' : 'Games Umpired'),
-      stat(String(gameCount(pulls)), gameCount(pulls) === 1 ? 'Pull-Out' : 'Pull-Outs'),
-      stat(rate === null ? '—' : pct(rate), 'Fulfilment Rate')),
-    h('details', {},
-      h('summary', {}, `Past Appointments (${gamesUmpired})`),
-      past.length ? h('ul', { class: 'plain appt-list' }, byGame(past).map(a => {
-        const badge = reportBadge(reports, a.r.id, a.g);
-        return h('li', { class: 'appt-past' },
-          h('div', { class: 'row-between' }, h('span', {}, h('strong', {}, a.dates.map(fmtDay).join(' & ')), ' ', gameText(a)), a.pu && h('span', { class: 'chip pu' }, 'Player Umpire')),
-          badge);
-      }))
-        : h('p', { class: 'muted' }, 'None yet.')),
-    pulls.length > 0 && h('details', {},
-      h('summary', {}, `Games I said I couldn't do (${gameCount(pulls)})`),
-      h('ul', { class: 'plain appt-list' }, byGame(pulls).map(p => h('li', {}, h('strong', {}, p.dates.map(fmtDay).join(' & ')), ' ', p.g ? `${gradeShort(p.g.grade)}: ${p.g.home.name} v ${p.g.away.name}` : '')))));
+    kv('Membership Type', u.membership || '\u2014'));
 }
 
 // The last day of a game (day 2 of a two-day game).

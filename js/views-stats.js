@@ -4,7 +4,7 @@
 
 import { h, setChildren, todayLocal, pageHead, popup } from './ui.js';
 import { gradeShort, publishedAllocFor, gameCount } from './logic.js';
-import { loadReportStates } from './views-reports.js';
+import { loadReportStates, reportBadge } from './views-reports.js';
 
 const gameEnd = g => (g.days || []).reduce((m, d) => (d.date > m ? d.date : m), '');
 // Cricket seasons run over summer: September 2026 to March 2027 is Summer 2026/27.
@@ -36,7 +36,8 @@ export async function loadMyGames(store, email, today) {
           const dates = mine.map(d => d.date).sort();
           out.push({ orgId: org.id, orgName: org.name || org.id, season: seasonOf(dates[0]), grade: (g.grade || '').trim() || gradeShort(g.grade) || 'Other',
             round: g.roundName || '', home: g.home && g.home.name, away: g.away && g.away.name, dates, twoDay: (g.days || []).length > 1,
-            report: reports ? reports.sent.has(g.id) : null });
+            report: reports ? reports.sent.has(g.id) : null,
+            reports, roundId: r.id, game: g });     // the report badge (Submit, Edit or View) is drawn from these
         }
       }
       // Pull-outs this season: games they were given and then said they couldn't do.
@@ -57,10 +58,11 @@ export async function viewStats(ctx) {
   const today = todayLocal();
   const { games, pulls, orgs } = await loadMyGames(store, S.user.email, today);
   const seasons = [...new Set([seasonOf(today), ...games.map(g => g.season)])].sort().reverse();
-  const st = { tab: 'season', season: seasons[0], org: '', grade: '' };
+  // season: the one the Season and Matches tabs show. careerSeason: '' means every season.
+  const st = { tab: 'season', season: seasons[0], careerSeason: '', org: '' };
   const root = h('div', { class: 'stats-page' });
 
-  const pick = (list, season) => list.filter(g => (!season || g.season === season) && (!st.org || g.orgId === st.org) && (!st.grade || g.grade === st.grade));
+  const pick = (list, season) => list.filter(g => (!season || g.season === season) && (!st.org || g.orgId === st.org));
   const row = (label, value) => h('li', { class: 'stat-row' }, h('span', {}, label), h('strong', {}, value));
   const bars = (title, pairs) => {
     const top = Math.max(1, ...pairs.map(p => p[1]));
@@ -68,65 +70,72 @@ export async function viewStats(ctx) {
       pairs.map(([k, n]) => h('div', { class: 'stat-bar' }, h('span', { class: 'stat-bar-k' }, k),
         h('span', { class: 'stat-bar-track' }, h('span', { class: 'stat-bar-fill', style: `width:${Math.round((n / top) * 100)}%` })), h('span', { class: 'stat-bar-n' }, n)))) : null;
   };
-  const reportsLine = list => { const asked = list.filter(g => g.report !== null); return asked.length ? `${asked.filter(g => g.report).length} of ${asked.length}` : '—'; };
+  const reportsLine = list => { const asked = list.filter(g => g.report !== null); return asked.length ? `${asked.filter(g => g.report).length} of ${asked.length}` : '\u2014'; };
+  // Fulfilment rate: the share of the games they were given that they kept (played, not pulled out of).
+  const fulfilment = (played, pulled) => (played + pulled ? `${Math.round((played / (played + pulled)) * 100)}%` : '\u2014');
   const empty = text => h('section', { class: 'card' }, h('p', { class: 'muted' }, text));
 
-  const filterCount = () => (st.org ? 1 : 0) + (st.grade ? 1 : 0);
+  const filterCount = () => (st.org ? 1 : 0) + (st.tab === 'career' && st.careerSeason ? 1 : 0);
   const openFilter = () => {
+    const career = st.tab === 'career', key = career ? 'careerSeason' : 'season';
     const draft = { ...st };
-    const chips = (label, opts, key) => {
+    const chips = (label, opts, k) => {
       const wrap = h('div', { class: 'filter-chips' });
-      const paint = () => setChildren(wrap, opts.map(([v, text]) => h('button', { type: 'button', class: 'filter-chip' + (draft[key] === v ? ' on' : ''), 'aria-pressed': String(draft[key] === v),
-        onclick: () => { draft[key] = v; paint(); } }, text)));
+      const paint = () => setChildren(wrap, opts.map(([v, text]) => h('button', { type: 'button', class: 'filter-chip' + (draft[k] === v ? ' on' : ''), 'aria-pressed': String(draft[k] === v),
+        onclick: () => { draft[k] = v; paint(); } }, text)));
       paint();
       return h('div', { class: 'filter-group' }, h('h3', {}, label), wrap);
     };
-    const grades = count(games, g => g.grade).map(([k]) => k).sort();
     const p = popup('stats-filter', 'Filter statistics',
-      st.tab !== 'career' && chips('Season', seasons.map(s => [s, s.replace('Summer ', '')]), 'season'),
+      chips('Season', [...(career ? [['', 'All']] : []), ...seasons.map(s => [s, s.replace('Summer ', '')])], key),
       orgs.length > 1 && chips('Association', [['', 'All'], ...orgs.map(([id, name]) => [id, name])], 'org'),
-      chips('Grade', [['', 'All'], ...grades.map(g => [g, g])], 'grade'),
       h('div', { class: 'filter-foot' },
-        h('button', { type: 'button', class: 'btn', onclick: () => { Object.assign(st, { org: '', grade: '', season: seasons[0] }); p.close(); draw(); } }, 'Clear'),
+        h('button', { type: 'button', class: 'btn', onclick: () => { Object.assign(st, { org: '', careerSeason: '', season: seasons[0] }); p.close(); draw(); } }, 'Clear'),
         h('button', { type: 'button', class: 'btn primary', onclick: () => { Object.assign(st, draft); p.close(); draw(); } }, 'Show results')));
   };
 
   const draw = () => {
     const career = st.tab === 'career';
-    const list = pick(games, career ? '' : st.season);
-    const myPulls = pick(pulls, career ? '' : st.season);
-    const nGames = list.length;
+    const season = career ? st.careerSeason : st.season;
+    const list = pick(games, season);
+    const myPulls = pick(pulls, season);
     const tab = (key, label) => h('button', { type: 'button', role: 'tab', class: 'stats-tab' + (st.tab === key ? ' on' : ''), 'aria-selected': String(st.tab === key), onclick: () => { st.tab = key; draw(); } }, label);
-    const sub = [career ? `${new Set(list.map(g => g.season)).size || 0} Season${new Set(list.map(g => g.season)).size === 1 ? '' : 's'}` : null,
-      `${nGames} Game${nGames === 1 ? '' : 's'}`, st.org ? (orgs.find(o => o[0] === st.org) || [])[1] : null, st.grade || null].filter(Boolean).join(' · ');
+    const orgName = st.org ? (orgs.find(o => o[0] === st.org) || [])[1] : (orgs.length > 1 ? 'All Associations' : '');
+    const nSeasons = new Set(list.map(g => g.season)).size;
+    const sub = [career && !season ? `${nSeasons} Season${nSeasons === 1 ? '' : 's'}` : null, orgName].filter(Boolean).join(' \u00b7 ');
     const n = filterCount();
     const bar = h('div', { class: 'stats-bar' },
-      h('div', {}, h('strong', {}, career ? 'Career' : st.season), h('span', { class: 'muted small' }, sub)),
-      h('button', { type: 'button', class: 'btn small stats-filter-btn', onclick: openFilter }, n ? `Filter · ${n}` : 'Filter'));
+      h('div', {}, h('strong', {}, career ? (season || 'Career') : st.season), sub ? h('span', { class: 'muted small' }, sub) : null),
+      h('button', { type: 'button', class: 'btn small stats-filter-btn', onclick: openFilter }, n ? `Filter \u00b7 ${n}` : 'Filter'));
 
     let body;
     if (!games.length) body = empty('No games umpired yet. Games you are appointed to show here once they are played.');
     else if (st.tab === 'matches') {
-      body = list.length ? h('ul', { class: 'card plain stats-matches' }, list.map(g => h('li', {},
-        h('div', { class: 'row-between' }, h('strong', {}, [g.grade, g.round].filter(Boolean).join(' · ') + (g.twoDay ? ' · Two-Day' : '')),
-          g.report === null ? null : h('span', { class: 'chip ' + (g.report ? 'ok' : 'warn') }, g.report ? 'Report Sent' : 'No Report')),
-        h('div', {}, `${g.home || ''} v ${g.away || ''}`),
-        h('div', { class: 'muted small' }, g.dates.map(fmtDate).join(' & ') + (orgs.length > 1 ? ` · ${g.orgName}` : ''))))) : empty('No games match this filter.');
+      // Each game, with where its match report stands and a way to submit, edit or read it.
+      body = list.length ? h('ul', { class: 'card plain stats-matches' }, list.map(g => {
+        const badge = g.reports ? reportBadge(g.reports, g.roundId, g.game) : null;
+        return h('li', {},
+          h('strong', {}, [g.grade, g.round].filter(Boolean).join(' \u00b7 ') + (g.twoDay ? ' \u00b7 Two-Day' : '')),
+          h('div', {}, `${g.home || ''} v ${g.away || ''}`),
+          h('div', { class: 'muted small' }, g.dates.map(fmtDate).join(' & ') + (orgs.length > 1 ? ` \u00b7 ${g.orgName}` : '')),
+          badge);
+      })) : empty('No games match this filter.');
     } else if (!career) {
       body = [h('ul', { class: 'card plain stat-list' },
-        row('Games Umpired', nGames), row('Two-Day Games', list.filter(g => g.twoDay).length),
-        row('Grades Umpired', new Set(list.map(g => g.grade)).size), row('Match Reports Sent', reportsLine(list)),
-        row('Pull-Outs', gameCount(myPulls))),
+        row('Games Umpired', list.length), row('Grades Umpired', new Set(list.map(g => g.grade)).size),
+        row('Fulfilment Rate', fulfilment(list.length, gameCount(myPulls))),
+        row('Match Reports Sent', reportsLine(list)), row('Pull-Outs', gameCount(myPulls))),
         bars('Games by Grade', count(list, g => g.grade))];
     } else {
       const top = count(list, g => g.grade)[0];
       const first = list.length ? list[list.length - 1].dates[0] : null;
       body = [h('ul', { class: 'card plain stat-list' },
-        row('Games Umpired', nGames), row('Two-Day Games', list.filter(g => g.twoDay).length),
-        row('Grades Umpired', new Set(list.map(g => g.grade)).size), row('Most Umpired Grade', top ? `${top[0]} (${top[1]})` : '—'),
+        row('Games Umpired', list.length), row('Grades Umpired', new Set(list.map(g => g.grade)).size),
+        row('Most Umpired Grade', top ? `${top[0]} (${top[1]})` : '\u2014'),
         orgs.length > 1 && !st.org && row('Associations', new Set(list.map(g => g.orgId)).size),
-        row('Match Reports Sent', reportsLine(list)), row('First Game', first ? new Date(first + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '—')),
-        bars('Games by Season', count(list, g => g.season).sort((a, b) => b[0].localeCompare(a[0]))),
+        row('Match Reports Sent', reportsLine(list)), row('First Game', first ? new Date(first + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '\u2014')),
+        bars('Games by Grade', count(list, g => g.grade)),
+        !season && bars('Games by Season', count(list, g => g.season).sort((a, b) => b[0].localeCompare(a[0]))),
         h('p', { class: 'muted small' }, 'Counts games from when your association started using Third Umpire.')];
     }
     setChildren(root, pageHead({ title: 'Statistics' }),

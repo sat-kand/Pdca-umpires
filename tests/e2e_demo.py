@@ -646,8 +646,8 @@ with sync_playwright() as p:
     n_appts = page.locator("li.appt-game").count()
     check(re.search(r"Round \d", page.locator("li.appt-game").first.locator(".chip.grade").first.locator("xpath=..").inner_text()) is not None, "each appointment shows its round next to the grade")
     drawer(page)
-    check([x.strip() for x in page.locator("dialog.nav-drawer .drawer-item").all_inner_texts()] == ["My Appointments", "My Availability"],
-          "their header has two pages: My Appointments and My Availability")
+    check([x.strip() for x in page.locator("dialog.nav-drawer .drawer-item").all_inner_texts()] == ["My Appointments", "My Availability", "My Statistics"],
+          "their header has three pages: My Appointments, My Availability and My Statistics")
     page.locator("dialog.nav-drawer .drawer-item", has_text="My Availability").click()
     page.wait_for_selector(".comp-section")
     check(page.locator("li.appt-game").count() == 0, "My Availability is availability only")
@@ -2143,8 +2143,8 @@ with sync_playwright() as p:
           and page.locator(".member-profile .assoc-card").count() >= 1 and "Parramatta" in page.inner_text(".assoc-card h2"),
           "clicking their name opens their own profile: their details once, then each association they belong to")
     card = page.locator(".member-profile .assoc-card").first
-    check(all(t in card.inner_text() for t in ["Membership Type", "Umpired", "Pull-Out", "Fulfilment Rate", "Past Appointments"]) and "Member since" not in card.inner_text(),
-          "membership type, status, games, pull-outs, fulfilment and past appointments are per association (no member since)")
+    check("Membership Type" in card.inner_text() and "Member since" not in card.inner_text() and not any(t in card.inner_text() for t in ["Umpired", "Pull-Out", "Fulfilment Rate", "Past Appointments"]),
+          "each association shows its membership type and status; the games and pull-outs are on the Statistics tab (no member since)")
     check(page.locator(".member-profile h2:has-text('Availability'), .member-profile h2:has-text('Upcoming')").count() == 0,
           "availability and upcoming games are left to their home page")
     page.click("a:has-text('Edit my details')")

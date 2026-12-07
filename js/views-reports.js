@@ -387,7 +387,7 @@ async function gamesOf(sv) {
 }
 
 // My Appointments: the reports that want attention (not sent yet and still open, opened again by an admin, or sent in the last
-// few days) as cards at the top. Every other game is in Past Appointments on My Profile, with its report status.
+// few days) as cards at the top. Every other game is on the Matches tab of Statistics, with its report status.
 export async function reportsDueSection(ctx) {
   const { S } = ctx;
   const cards = [];
@@ -423,7 +423,7 @@ export async function reportsDueSection(ctx) {
   return h('section', { class: 'rep-due-sec' }, sectionHead('Match Reports'), h('ul', { class: 'plain rep-due-list' }, cards));
 }
 
-// Past Appointments on My Profile: where the match report for each game stands, with a way to fill it in, change it or read it.
+// The Matches tab of Statistics: where the match report for each game stands, with a way to fill it in, change it or read it.
 // Load once for an association (the person's own reports and any reopenings), then ask for each game.
 export async function loadReportStates(sv, org, email, pid) {
   const form = reportForm(org);
