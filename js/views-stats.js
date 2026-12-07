@@ -24,11 +24,15 @@ export async function loadMyGames(store, email, today) {
     try {
       const u = await view.getUmpire(email);
       if (!u) return;                                              // an officer there, not a member
-      const rounds = (await view.listRounds()).filter(r => r.published);
-      const reports = await loadReportStates(view, org, email, u.pid).catch(() => null);
+      const season = await view.getSeason();
+      // Rounds, reports and availability are fetched together, and every round's games at once, not one round after another.
+      const [allRounds, reports, avail] = await Promise.all([view.listRounds(), loadReportStates(view, org, email, u.pid).catch(() => null),
+        season ? view.getAvailability(season.id, email) : null]);
+      const rounds = allRounds.filter(r => r.published);
+      const gamesOf = await Promise.all(rounds.map(r => view.listGames(r.id)));
       const byId = new Map();
-      for (const r of rounds) {
-        for (const g of await view.listGames(r.id)) {
+      rounds.forEach((r, i) => {
+        for (const g of gamesOf[i]) {
           byId.set(g.id, g);
           if (g.removed || gameEnd(g) >= today) continue;            // a two-day game counts once day 2 is over
           const mine = (g.days || []).filter(d => publishedAllocFor(r, g, d.date).some(x => x && x.p === u.pid));
@@ -39,10 +43,8 @@ export async function loadMyGames(store, email, today) {
             report: reports ? reports.sent.has(g.id) : null,
             reports, roundId: r.id, game: g });     // the report badge (Submit, Edit or View) is drawn from these
         }
-      }
+      });
       // Pull-outs this season: games they were given and then said they couldn't do.
-      const season = await view.getSeason();
-      const avail = season ? await view.getAvailability(season.id, email) : null;
       for (const p of (avail && avail.declined) || []) if (p.date && p.date < today) pulls.push({ orgId: org.id, season: seasonOf(p.date), gameId: p.gameId, dates: [p.date], grade: byId.get(p.gameId) ? (byId.get(p.gameId).grade || '').trim() : '' });
     } catch (e) { console.warn('statistics', org.id, e); }
   }));
@@ -53,11 +55,16 @@ export async function loadMyGames(store, email, today) {
 const fmtDate = d => new Date(d + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
 const count = (list, key) => [...list.reduce((m, x) => m.set(key(x), (m.get(key(x)) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
 
+const lastLoad = new Map();       // email -> the last result, drawn at once while a fresh one loads
+
 export async function viewStats(ctx) {
   const { store, S } = ctx;
   const today = todayLocal();
-  const { games, pulls, orgs } = await loadMyGames(store, S.user.email, today);
-  const seasons = [...new Set([seasonOf(today), ...games.map(g => g.season)])].sort().reverse();
+  const email = S.user.email;
+  const cached = lastLoad.get(email);
+  let { games, pulls, orgs } = cached || await loadMyGames(store, email, today);
+  if (!cached) lastLoad.set(email, { games, pulls, orgs });
+  let seasons = [...new Set([seasonOf(today), ...games.map(g => g.season)])].sort().reverse();
   // season: the one the Season and Matches tabs show. careerSeason: '' means every season.
   const st = { tab: 'season', season: seasons[0], careerSeason: '', org: '' };
   const root = h('div', { class: 'stats-page' });
@@ -127,13 +134,11 @@ export async function viewStats(ctx) {
         row('Match Reports Sent', reportsLine(list)), row('Pull-Outs', gameCount(myPulls))),
         bars('Games by Grade', count(list, g => g.grade))];
     } else {
-      const top = count(list, g => g.grade)[0];
       const first = list.length ? list[list.length - 1].dates[0] : null;
       body = [h('ul', { class: 'card plain stat-list' },
-        row('Games Umpired', list.length), row('Grades Umpired', new Set(list.map(g => g.grade)).size),
-        row('Most Umpired Grade', top ? `${top[0]} (${top[1]})` : '\u2014'),
+        row('Games Umpired', list.length),
         orgs.length > 1 && !st.org && row('Associations', new Set(list.map(g => g.orgId)).size),
-        row('Match Reports Sent', reportsLine(list)), row('First Game', first ? new Date(first + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '\u2014')),
+        row('First Game', first ? new Date(first + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '\u2014')),
         bars('Games by Grade', count(list, g => g.grade)),
         !season && bars('Games by Season', count(list, g => g.season).sort((a, b) => b[0].localeCompare(a[0]))),
         h('p', { class: 'muted small' }, 'Counts games from when your association started using Third Umpire.')];
@@ -143,5 +148,11 @@ export async function viewStats(ctx) {
       games.length ? bar : null, body);
   };
   draw();
+  if (cached) loadMyGames(store, email, today).then(fresh => {       // the page was drawn from the last visit: bring it up to date
+    lastLoad.set(email, fresh); ({ games, pulls, orgs } = fresh);
+    seasons = [...new Set([seasonOf(today), ...games.map(g => g.season)])].sort().reverse();
+    if (!seasons.includes(st.season)) st.season = seasons[0];
+    if (root.isConnected) draw();
+  }).catch(() => {});
   return root;
 }
