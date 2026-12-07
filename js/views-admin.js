@@ -8,8 +8,7 @@ import {
   availStatus, availKey, addedConflicts, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
 } from './logic.js';
 import { saveReportPdf } from './report-pdf.js';
-import { LEGAL_VERSION } from './legal.js';
-import { can, isFullAdmin } from './perms.js';
+import { can } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
 import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-umpire.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
@@ -204,25 +203,6 @@ export async function viewAdminHome(ctx) {
     if (!iso || !Number.isFinite(m)) return '';
     return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 60 * 24 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
   };
-  // The association agrees to the Terms once (and again when they change): an officer ticks and accepts for it.
-  // Saved with the association: { version, at, by }.
-  function termsNotice() {
-    const t = store.org && store.org.termsAccepted;
-    if ((t && t.version === LEGAL_VERSION) || !isFullAdmin(S)) return null;
-    const tick = h('input', { type: 'checkbox', class: 'terms-tick' });
-    const btn = h('button', { class: 'btn primary small', type: 'button' }, 'Accept');
-    btn.onclick = busy(btn, async () => {
-      if (!tick.checked) { toast('Tick the box first', 'err'); return; }
-      await store.saveOrg({ termsAccepted: { version: LEGAL_VERSION, at: new Date().toISOString(), by: (S.user && S.user.email) || '' } });
-      toast('Terms accepted', 'ok'); draw();
-    });
-    return h('div', { class: 'notice terms-notice' },
-      h('strong', {}, t ? 'The Terms of Use have changed' : 'Accept the Terms of Use'),
-      h('label', { class: 'terms-check' }, tick, h('span', {}, `I accept the `, h('a', { href: '/terms' }, 'Terms of Use'), ' and ', h('a', { href: '/privacy' }, 'Privacy Policy'),
-        ` for ${(store.org && store.org.name) || 'this association'}, and I'm authorised to do so.`)),
-      btn);
-  }
-
   function draw() {
     // Groups whose grades are all set to None need no umpires: no tile.
     const shown = visibleRounds(state.rounds.filter(r => groupNeedsUmpires(r.comp)), today, state.more, startDay);
@@ -231,7 +211,6 @@ export async function viewAdminHome(ctx) {
           h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Updated ${ago(state.season.updatedAt)}` : ''),
           store.playhq && h('button', { class: 'btn', type: 'button', disabled: state.syncing, onclick: () => sync(true) }, 'Update fixtures')) }),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync(true) }, 'Try again')),
-      termsNotice(),
       // A new PlayHQ competition on the dates of more than one of the officer's own groups: which one it joins.
       ((store.org && store.org.groupChoices) || []).map(ch => h('div', { class: 'notice warn added-conflicts' },
         h('span', {}, `PlayHQ has a new competition, ${ch.comp}. Choose its group.`), ' ',

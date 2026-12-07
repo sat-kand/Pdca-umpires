@@ -1,6 +1,6 @@
 // Terms of Use and Privacy Policy: the pages, and the line that links them wherever people agree.
 // SAMPLE TEXT: a draft to review with a lawyer. To publish the final version, replace TERMS and PRIVACY below,
-// set DRAFT to false and change LEGAL_VERSION (associations are asked to agree again when it changes).
+// set DRAFT to false and change LEGAL_VERSION and LEGAL_DATE.
 import { h, pageHead } from './ui.js';
 
 export const LEGAL_VERSION = '2026-12-07';
