@@ -10,7 +10,7 @@ import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { membershipOf } from './logic.js';
-import { newDatesFor, totalOf, noticeToShow, markSeen, newDatesPopup } from './notify.js';
+import { newDatesAcross, totalOf, popupDue, markSeen, newDatesPopup } from './notify.js';
 import { viewReports, viewReportPreview, viewUmpireReport } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
 
@@ -65,25 +65,43 @@ async function refreshPending(quiet) {
 // New dates a member has not answered (see notify.js): the count on their availability tab and menu item, and, the first
 // time they open My Appointments or My Availability after the officer added dates, a pop-up.
 let newDatesPop = false, newDatesDlg = null;
-async function checkNewDates(quiet) {
-  const member = S.user && S.org && S.umpire && membershipOf(S.umpire) === 'member';
+// Every association this person is a member of, read as a member: the open one first.
+async function memberPlaces() {
+  const email = S.user && S.user.email, out = [];
+  if (!email) return out;
+  if (S.umpire && S.org && membershipOf(S.umpire) === 'member') out.push({ orgId: S.org.id, orgName: S.org.name, org: null, view: S.store });
   try {
-    let list = [], season = null;
-    if (member) {
-      season = await S.store.getSeason();
-      const avail = season ? await S.store.getAvailability(season.id, S.user.email) : null;
-      list = newDatesFor({ season, avail, today: todayLocal() });
+    for (const st of (S.store.listStandings ? await S.store.listStandings(email) : [])) {
+      if (!st.u || membershipOf(st.u) !== 'member' || (S.org && st.orgId === S.org.id) || !S.store.memberView) continue;
+      const view = S.store.memberView(st.orgId);
+      const org = view.getOrg ? await view.getOrg() : null;
+      if (org) out.push({ orgId: st.orgId, orgName: org.name || st.orgId, org, view });
     }
+  } catch (e) { console.warn('associations', e); }
+  return out;
+}
+// Dates that need this member's answer, in every association: the count on the tab, the notice and the pop-up.
+async function newDatesAll() {
+  S.newDatesList = S.user ? await newDatesAcross(await memberPlaces(), S.user.email, todayLocal()) : [];
+  return S.newDatesList;
+}
+// "Answer now" (or one group tapped): My availability, with those groups open and the first one in view.
+function answerNow(pick) {
+  S.openNew = new Set((pick || []).map(x => `${x.orgId}:${x.comp}`));
+  if (routePath() !== '/my') go('/my'); else render();
+}
+async function checkNewDates(quiet) {
+  try {
+    const list = await newDatesAll();
     const n = totalOf(list);
     if (n !== (S.newDates || 0)) { S.newDates = n; drawHeader(); }
     // Dates taken off since the pop-up was drawn (it may have come from the copy kept on the phone): it goes too.
     if (!n && newDatesDlg) { try { newDatesDlg.close(); } catch { /* already closed */ } newDatesDlg = null; newDatesPop = false; }
     if (quiet || !n || newDatesPop || !/^\/(appointments|my)$/.test(routePath())) return;
-    const note = noticeToShow(season, S.org.id, S.user.email);
-    if (!note) return;
+    if (!popupDue(list, S.user.email)) return;
     newDatesPop = true;
-    newDatesDlg = newDatesPopup({ list, orgName: S.org.name, onAnswer: () => { S.openNew = true; if (routePath() !== '/my') go('/my'); else render(); },
-      onLater: () => { newDatesPop = false; markSeen(S.org.id, S.user.email, note.id); } });
+    newDatesDlg = newDatesPopup({ list, onAnswer: answerNow,
+      onLater: () => { newDatesPop = false; markSeen(list, S.user.email); } });
   } catch (e) { console.warn('new dates', e); }
 }
 // Switching association keeps the page they are on, showing that association's content instead.
@@ -142,7 +160,7 @@ if ('serviceWorker' in navigator) {
 }
 for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, warm, { passive: true });
 const ctx = { get store() { return S.store; }, S, go, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader(),
-  newDatesChanged: () => checkNewDates(true) };
+  newDatesChanged: () => checkNewDates(true), newDatesAll, answerNow };
 
 // Worked out once per sign-in (and again after they save availability for the first time).
 async function landsOnAppointments() {
@@ -354,7 +372,7 @@ async function busyWhile(fn) {
 }
 function render(quiet) { return (quiet === 'bg' || quiet === 'launch' || quiet === 'auto') ? renderPage(quiet) : busyWhile(() => renderPage(quiet)); }
 async function renderPage(quiet) {
-  if (routePath() !== '/my') S.openNew = false;      // 'Answer now' opens the groups only on My availability
+  if (routePath() !== '/my') S.openNew = null;       // 'Answer now' opens the groups only on My availability
   if (!S.store || restarting) return;                  // the app is starting afresh: nothing more to draw here
   const bg = quiet === 'bg' || quiet === 'launch' || quiet === 'auto';   // built behind the scenes: nothing on screen is touched until it is ready
   if (!bg) typed = false;

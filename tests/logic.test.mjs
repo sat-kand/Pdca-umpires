@@ -508,7 +508,7 @@ test('added dates: merged beside PlayHQ dates; only an added date PlayHQ skipped
 
 test('new dates for a member: added to a group they answered, or a whole group announced as new; gone once answered', async () => {
   const { setGroups } = await import('../js/logic.js');
-  const { newDatesFor, totalOf, noticeToShow } = await import('../js/notify.js');
+  const { newDatesFor, totalOf, popupDue, markSeen } = await import('../js/notify.js');
   setGroups({ groups: [{ key: 'senior', name: 'Senior' }, { key: 'friday', name: 'Friday Night', own: true }] });
   const season = { calendar: [{ comp: 'senior', dates: ['2027-02-06', '2027-02-13'] }, { comp: 'friday', dates: ['2027-01-15', '2027-01-22'], added: true }],
     notices: [{ id: 'n1', at: '2026-12-04T00:00:00Z', groups: ['friday'], newGroups: ['friday'] }],
@@ -521,9 +521,12 @@ test('new dates for a member: added to a group they answered, or a whole group a
   assert.equal(totalOf(newDatesFor({ season, avail: null, today: '2027-01-01' })), 2);
   const done = { updatedAt: '2026-12-05T00:00:00Z', days: { 'senior:2027-02-06': 'yes', 'senior:2027-02-13': 'no', 'friday:2027-01-15': 'no', 'friday:2027-01-22': 'yes' } };
   assert.equal(totalOf(newDatesFor({ season, avail: done, today: '2027-01-01' })), 0);
-  assert.equal(noticeToShow(season, 'o', 'e').id, 'n1');
-  // A date left unanswered from before their last save is not new (it is just not answered).
-  assert.equal(totalOf(newDatesFor({ season: { ...season, firstSeen: { 'senior:2027-02-13': '1970-01-01T00:00:00.000Z' } }, avail, today: '2027-01-01' }).filter(x => x.comp === 'senior')), 0);
+  // Any date not answered in a group they sent needs their answer, however it got there.
+  assert.equal(totalOf(newDatesFor({ season: { ...season, firstSeen: { 'senior:2027-02-13': '1970-01-01T00:00:00.000Z' } }, avail, today: '2027-01-01' }).filter(x => x.comp === 'senior')), 1);
+  // Another association's groups come from its own record.
+  const other = { groups: [{ key: 'girls', name: "Girl's League" }] };
+  const s2 = { calendar: [{ comp: 'girls', dates: ['2027-02-06', '2027-02-13'] }] };
+  assert.deepEqual(newDatesFor({ season: s2, avail: { days: { 'girls:2027-02-06': 'yes' } }, today: '2027-01-01', org: other }).map(x => [x.label, x.n]), [["Girl's League", 1]]);
   setGroups(null);
 });
 

@@ -6,82 +6,106 @@
 import { h, popup } from './ui.js';
 import { COMPS, upcomingDates, groupNeedsUmpires, groupOpen, isNewSince } from './logic.js';
 
+// An association's groups as this code needs them: from its record (another association) or the one open now.
+function groupsOf(org) {
+  if (!org) return { list: COMPS.map(c => ({ key: c.key, label: c.label, closed: c.closed, addedAt: c.addedAt })), open: groupOpen, needs: k => groupNeedsUmpires(k) };
+  const gs = (org.groups && org.groups.length) ? org.groups : [{ key: 'all', name: 'All grades' }];
+  return { list: gs.map(g => ({ key: g.key, label: g.name, closed: g.closed, addedAt: g.addedAt })),
+    open: k => !(gs.find(g => g.key === k) || {}).closed, needs: k => groupNeedsUmpires(k, org.gradeGroups || {}, org.gradeUmpires || {}) };
+}
+
 // Groups announced as new (season.notices[].newGroups), and any group added after this member last saved.
-function newGroupKeys(season, avail) {
+function newGroupKeys(season, avail, groups) {
   const keys = new Set();
   for (const n of (season && season.notices) || []) for (const k of n.newGroups || []) keys.add(k);   // until they answer it
-  for (const c of COMPS) if (c.addedAt && avail && avail.updatedAt && avail.updatedAt < c.addedAt) keys.add(c.key);
+  for (const c of groups) if (c.addedAt && avail && avail.updatedAt && avail.updatedAt < c.addedAt) keys.add(c.key);
   return keys;
 }
 
-// [{ comp, label, n, newGroup }]: per group, the upcoming dates this member still has to answer that are new to them:
-// dates that appeared (added by the officer or PlayHQ) after they last saved, in a group they answered; or every date of a
-// group announced as new that they have not answered.
-export function newDatesFor({ season, avail, today }) {
+// [{ comp, label, n, newGroup, keys }]: per group, the upcoming dates this member still has to answer:
+// - a group they have answered: every date in it they have not (saving a group needs every date, so these came later);
+// - a group they have never answered: all its dates, when it was announced as new or added after they last saved.
+// The same list drives the pop-up, the notice, the count and the group's own status, so they always agree.
+export function newDatesFor({ season, avail, today, org = null }) {
   if (!season) return [];
+  const { list, open: isOpen, needs } = groupsOf(org);
   const days = (avail && avail.days) || {};
-  const fresh = newGroupKeys(season, avail);
+  const fresh = newGroupKeys(season, avail, list);
   const out = [];
-  for (const c of upcomingDates(season.calendar, today, COMPS, { byDate: true })) {
-    if (!groupNeedsUmpires(c.comp) || !groupOpen(c.comp)) continue;
+  for (const c of upcomingDates(season.calendar, today, list, { byDate: true })) {
+    if (!needs(c.comp) || !isOpen(c.comp)) continue;
     const keys = c.dates.map(d => `${c.comp}:${d}`);
     const sent = Object.keys(days).some(k => k.startsWith(c.comp + ':'));
     const open = keys.filter(k => !days[k]);
-    const added = open.filter(k => isNewSince(season, avail, k));        // appeared after they last saved
-    if (fresh.has(c.comp) && open.length) out.push({ comp: c.comp, label: c.label, n: open.length, newGroup: true });   // a new group, or one just opened
-    else if (sent && added.length) out.push({ comp: c.comp, label: c.label, n: added.length, newGroup: false });
+    if (!open.length) continue;
+    if (sent) out.push({ comp: c.comp, label: c.label, n: open.length, newGroup: false, keys: open });
+    else if (fresh.has(c.comp)) out.push({ comp: c.comp, label: c.label, n: open.length, newGroup: true, keys: open });
+  }
+  return out;
+}
+
+// Across every association the member belongs to: [{ orgId, orgName, comp, label, n, newGroup, keys }].
+// places: [{ orgId, orgName, org, view }] (org: null for the association open now, which uses the loaded groups).
+export async function newDatesAcross(places, email, today) {
+  const out = [];
+  for (const p of places) {
+    try {
+      const season = await p.view.getSeason();
+      if (!season) continue;
+      const avail = await p.view.getAvailability(season.id, email);
+      for (const x of newDatesFor({ season, avail, today, org: p.org })) out.push({ ...x, orgId: p.orgId, orgName: p.orgName });
+    } catch (e) { console.warn('new dates', p.orgId, e); }
   }
   return out;
 }
 
 export const totalOf = list => list.reduce((n, x) => n + x.n, 0);
 
-const lines = list => list.map(x => h('li', { class: 'row-between' },
-  h('span', {}, h('strong', {}, x.label), x.newGroup && h('span', { class: 'chip new date-new' }, 'New Group')),
-  h('span', { class: 'muted' }, `${x.n} date${x.n === 1 ? '' : 's'}`)));
-
-// What changed, in a line: "Friday Night was added (7 dates) and 5 Senior dates were added."
-function describe(list) {
-  const parts = list.map(x => (x.newGroup ? `${x.label} was added (${x.n} date${x.n === 1 ? '' : 's'})` : `${x.n} new ${x.label} date${x.n === 1 ? '' : 's'}`));
-  return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0] || '';
+// One line per group, under its association's name when they belong to more than one.
+function lines(list, onPick) {
+  const orgs = [...new Set(list.map(x => x.orgId))];
+  return orgs.map(id => {
+    const mine = list.filter(x => x.orgId === id);
+    return h('li', { class: 'new-dates-org' },
+      h('div', { class: 'new-dates-orgname' }, mine[0].orgName || 'Your association'),
+      h('ul', { class: 'plain' }, mine.map(x => h('li', {},
+        h('a', { class: 'row-between new-dates-row', href: '/my', onclick: e => { e.preventDefault(); onPick([x]); } },
+          h('span', {}, h('strong', {}, x.label), x.newGroup ? h('span', { class: 'chip new date-new' }, 'New Group') : null),
+          h('span', { class: 'chip new' }, `${x.n} date${x.n === 1 ? '' : 's'} to answer`))))));
+  });
 }
 
-// The notice at the top of My Appointments; stays until every new date is answered.
-const dismissKey = (orgId, email) => `tu-new-dates-dismissed:${orgId}:${email}`;
-const sigOf = list => list.map(x => `${x.comp}:${x.n}`).join('|');
-export function newDatesBanner(list, onAnswer, { orgId, email } = {}) {
+// The notice at the top of My Appointments; stays until every new date is answered (or it is closed).
+const dismissKey = email => `tu-new-dates-dismissed:${email}`;
+export const sigOf = list => list.map(x => `${x.orgId}:${x.comp}:${x.n}`).join('|');
+export function newDatesBanner(list, onAnswer, { email } = {}) {
   const n = totalOf(list);
   if (!n) return null;
   // Closed with the cross: gone until something new is added (the list changes).
-  try { if (orgId && localStorage.getItem(dismissKey(orgId, email)) === sigOf(list)) return null; } catch { /* private mode */ }
+  try { if (localStorage.getItem(dismissKey(email)) === sigOf(list)) return null; } catch { /* private mode */ }
   const el = h('section', { class: 'new-dates-note', role: 'status' },
-    h('strong', {}, `${n} new date${n === 1 ? '' : 's'} to answer`),
-    h('span', {}, describe(list) + '.'),
-    h('a', { class: 'btn primary', href: '/my', onclick: onAnswer }, 'Answer now'),
+    h('strong', {}, `${n} date${n === 1 ? '' : 's'} need your answer`),
+    h('ul', { class: 'plain new-dates-list' }, lines(list, onAnswer)),
+    h('button', { type: 'button', class: 'btn primary', onclick: () => onAnswer(list) }, 'Answer now'),
     h('button', { type: 'button', class: 'new-dates-x', 'aria-label': 'Dismiss this notice', onclick: () => {
-      try { localStorage.setItem(dismissKey(orgId, email), sigOf(list)); } catch { /* private mode */ }
+      try { localStorage.setItem(dismissKey(email), sigOf(list)); } catch { /* private mode */ }
       el.remove();
     } }, '×'));
   return el;
 }
 
-// The pop-up, once per announcement per member on this device.
-const seenKey = (orgId, email) => `tu-new-dates-seen:${orgId}:${email}`;
-export function noticeToShow(season, orgId, email) {
-  const list = (season && season.notices) || [];
-  const last = list[list.length - 1];
-  if (!last) return null;
-  try { if (localStorage.getItem(seenKey(orgId, email)) === last.id) return null; } catch { /* private mode: show it */ }
-  return last;
-}
-export function markSeen(orgId, email, id) { try { localStorage.setItem(seenKey(orgId, email), id); } catch { /* private mode */ } }
+// The pop-up: once for each change to what needs answering, per member on this device.
+const seenKey = email => `tu-new-dates-seen:${email}`;
+export const popupDue = (list, email) => { try { return !!list.length && localStorage.getItem(seenKey(email)) !== sigOf(list); } catch { return !!list.length; } };
+export function markSeen(list, email) { try { localStorage.setItem(seenKey(email), sigOf(list)); } catch { /* private mode */ } }
 
-export function newDatesPopup({ list, orgName, onAnswer, onLater }) {
+export function newDatesPopup({ list, onAnswer, onLater }) {
+  const many = new Set(list.map(x => x.orgId)).size > 1;
   const p = popup('new-dates-pop', 'New dates to answer',
-    h('p', { class: 'muted' }, `${orgName || 'Your association'} has added dates since you last gave your availability.`),
-    h('ul', { class: 'plain new-dates-list' }, lines(list)),
+    h('p', { class: 'muted' }, many ? 'Your associations have added dates. Tap a group to answer it.' : `${list[0].orgName || 'Your association'} has added dates. Tap a group to answer it.`),
+    h('ul', { class: 'plain new-dates-list' }, lines(list, pick => { p.close(); onAnswer(pick); })),
     h('div', { class: 'new-dates-btns' },
-      h('button', { type: 'button', class: 'btn primary', onclick: () => { p.close(); onAnswer(); } }, 'Answer now'),
+      h('button', { type: 'button', class: 'btn primary', onclick: () => { p.close(); onAnswer(list); } }, 'Answer now'),
       h('button', { type: 'button', class: 'btn', onclick: () => { p.close(); } }, 'Later')));
   p.dlg.addEventListener('close', () => onLater && onLater());
   return p;

@@ -7,7 +7,7 @@ import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChil
 import { recordWithdrawal } from './withdrawals.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
-import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, allocFor, publishedAllocFor, newPid, emailKey, upcomingDates, byMonth, availKey, isNewSince, compKeyOf, compLabel, nameParts, fullName, COMPS, groupNeedsUmpires, needsUmpires, membershipOf, joinSettings } from './logic.js';
+import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, allocFor, publishedAllocFor, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, groupNeedsUmpires, needsUmpires, membershipOf, joinSettings } from './logic.js';
 import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn } from './views-join.js';
 
 export function viewLogin(ctx) {
@@ -453,7 +453,7 @@ export async function viewMy(ctx, mode = 'availability') {
   if (mode === 'appointments') {
     const page = await appointmentsPage(ctx, host);
     // New dates they have not answered: a notice at the top until they do.
-    const note = newDatesBanner(newDatesFor({ season, avail: existing, today }), () => { S.openNew = true; }, { orgId: S.org && S.org.id, email: S.user && S.user.email });
+    const note = newDatesBanner(ctx.newDatesAll ? await ctx.newDatesAll() : [], ctx.answerNow || (() => {}), { email: S.user && S.user.email });
     const top = page && page.querySelector && page.querySelector(':scope > .page-head');
     if (note && top) top.after(note);
     return page;
@@ -473,10 +473,7 @@ export async function viewMy(ctx, mode = 'availability') {
     return root;
   }
   // newDates: dates added since this group was answered, not answered yet.
-  const paintChip = (c, changed, has, fresh = false, newDates = 0) => {
-    c.className = 'chip ' + (changed ? 'warn' : has && newDates ? 'new' : has ? 'ok' : fresh ? 'new' : 'muted-chip');
-    c.textContent = changed ? 'Unsaved Changes' : has && newDates ? `${newDates} New Date${newDates === 1 ? '' : 's'}` : has ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted';
-  };
+  const paintChip = (c, changed, has, fresh = false, newDates = 0) => { paintStatus(c, changed, has, fresh, newDates); };
   const newTags = {};
   const buttons = {};
   const rowEl = {};
@@ -498,8 +495,10 @@ export async function viewMy(ctx, mode = 'availability') {
   // Answered groups fold into a short summary with Edit; a group not answered yet is open.
   const editing = {};
   // Arriving from Answer now (the pop-up or the notice): the groups with dates new to them open by themselves.
-  const freshGroups = new Set(newDatesFor({ season, avail: existing, today }).map(x => x.comp));
-  const openNew = !!S.openNew;   // kept until they leave My availability, so a second drawing of the page still opens them
+  // Groups never answered that were announced as new: all their dates count as new until they answer them.
+  const newGroups = new Set(newDatesFor({ season, avail: existing, today }).filter(x => x.newGroup).map(x => x.comp));
+  const here = (store.org && store.org.id) || '';
+  const openNew = S.openNew instanceof Set ? S.openNew : null;   // kept until they leave My availability
   const groupCards = comps.map(c => {
     const k = c.comp, keys = keysOf(c);
     const markAll = h('button', { class: 'link', type: 'button', onclick: () => { keys.forEach(x => { days[x] = 'yes'; paint(x); }); drawStatus(); } }, 'Mark all available');
@@ -528,14 +527,18 @@ export async function viewMy(ctx, mode = 'availability') {
     const el = h('li', { class: 'comp-section', 'data-comp': k }, head, body, foot);
     // Compact: a line each; opened by a tap (or arriving from another association's card). A group they answered before
     // that has new dates opens by itself, so the new dates are in front of them.
-    editing[k] = S.openGroup === k || (openNew && freshGroups.has(k));
+    editing[k] = S.openGroup === k || !!(openNew && openNew.has(`${here}:${k}`));
+    if (editing[k] && openNew) el.classList.add('from-answer');
     const update = () => {
       const on = !!editing[k], dirty = dirtyOf(k), sent = sentOf(k);
       const yes = keys.filter(x => savedDays[x] === 'yes').length, no = keys.filter(x => savedDays[x] === 'no').length;
       // A date this member has not answered, in a group they already sent: new to them (added since).
-      const fresh = sent ? keys.filter(x => !savedDays[x] && isNewSince(season, lastSaved, x)) : [];
-      for (const x of keys) if (newTags[x]) newTags[x].hidden = !fresh.includes(x);
-      paintChip(chip, dirty, sent, isNewGroup(k) && !sent, fresh.length);
+      // Dates still to answer: any unanswered date of a group they sent (saving needs every date, so it came later),
+      // or every date of a new group. The same count as the pop-up, the notice and the tab.
+      const todo = keys.filter(x => !savedDays[x]);
+      const nNew = sent || newGroups.has(k) ? todo.length : 0;
+      for (const x of keys) if (newTags[x]) newTags[x].hidden = !(sent && !savedDays[x]);
+      paintChip(chip, dirty, sent, isNewGroup(k) && !sent, nNew);
       summary.textContent = sent ? `${yes} available · ${no} not available` : '';
       summary.hidden = on; body.hidden = !on; foot.hidden = !on;
       head.classList.toggle('tap', !on); head.setAttribute('aria-expanded', String(on));
@@ -654,7 +657,16 @@ export async function viewMy(ctx, mode = 'availability') {
     groupCards.length ? h('ul', { class: 'plain group-list' }, groupCards.map(g => g.el), playerCard) : h('p', { class: 'muted' }, COMPS.some(c => c.closed) ? 'No availabilities are open yet. Your association will open them when the dates are ready.' : 'No dates to answer yet.'));
   root.append(availTitle(), mineCard);
   await placeOtherOrgs(ctx, root, mineCard, u.email, undefined, null);
+  if (openNew) setTimeout(() => { const g = root.querySelector('.comp-section.from-answer'); if (!g || !g.scrollIntoView) return;
+    const tag = [...g.querySelectorAll('.date-new')].find(t => !t.hidden);      // the first date waiting for an answer
+    (tag ? tag.closest('.drow') : g).scrollIntoView({ behavior: 'smooth', block: tag ? 'center' : 'start' }); }, 250);
   return root;
+}
+
+// A group's status: Unsaved Changes, N New Dates (dates waiting for their answer), Submitted, Newly Added or Not Submitted.
+function paintStatus(c, changed, has, fresh, newDates) {
+  c.className = 'chip ' + (changed ? 'warn' : newDates ? 'new attn' : has ? 'ok' : fresh ? 'new' : 'muted-chip');
+  c.textContent = changed ? 'Unsaved Changes' : newDates ? `${newDates} New Date${newDates === 1 ? '' : 's'}` : has ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted';
 }
 
 // A group the association added after the member last saved, and that they have not answered.
@@ -715,6 +727,8 @@ async function otherOrgCards(ctx, email, today, host) {
       const days = { ...saved };
       let last = avail;
       const paints = [];                                              // each group's repaint, after "I can't do this" below
+      const newGroups = season ? new Set(newDatesFor({ season, avail, today, org }).filter(x => x.newGroup).map(x => x.comp)) : new Set();
+      const openNew = ctx.S && ctx.S.openNew instanceof Set ? ctx.S.openNew : null;
       const put = d => sv.saveAvailability({ ...(last || {}), seasonId: season.id, email, name: umpire.name, days: d,
         modes: { regular: true, player: ((last && last.picks) || []).length > 0, comps: groups.map(g => g.key).filter(k => Object.keys(d).some(x => x.startsWith(k + ':'))) },
         picks: (last && last.picks) || [], updatedAt: new Date().toISOString() });
@@ -749,14 +763,14 @@ async function otherOrgCards(ctx, email, today, host) {
         const head = h('div', { class: 'row-between comp-head', role: 'button', tabindex: '0' },
           h('div', { class: 'comp-headline' }, h('span', { class: 'chev', 'aria-hidden': 'true' }), h('h2', { class: 'comp-title' }, g.name), summary), chip);
         const el = h('li', { class: 'comp-section', 'data-comp': g.key }, head, body, foot);
-        let open = false;
+        let open = !!(openNew && openNew.has(`${m.orgId}:${g.key}`));          // arriving from Answer now
+        if (open) el.classList.add('from-answer');
         const dirty = () => keys.some(x => days[x] !== savedDays[x]);
         const paint = () => {
           const sent = Object.keys(savedDays).some(x => x.startsWith(g.key + ':')), d = dirty(), fresh = !sent && isNewFor(g, last);
           const yes = keys.filter(x => savedDays[x] === 'yes').length, no = keys.filter(x => savedDays[x] === 'no').length;
-          const nNew = sent ? keys.filter(x => !savedDays[x] && isNewSince(season, last, x)).length : 0;     // dates added since they answered this group
-          chip.className = 'chip ' + (d ? 'warn' : sent && nNew ? 'new' : sent ? 'ok' : fresh ? 'new' : 'muted-chip');
-          chip.textContent = d ? 'Unsaved Changes' : sent && nNew ? `${nNew} New Date${nNew === 1 ? '' : 's'}` : sent ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted';
+          const nNew = sent || newGroups.has(g.key) ? keys.filter(x => !savedDays[x]).length : 0;     // dates waiting for their answer
+          paintStatus(chip, d, sent, fresh, nNew);
           summary.textContent = sent ? `${yes} available · ${no} not available` : '';
           summary.hidden = open; body.hidden = !open; foot.hidden = !open;
           head.classList.toggle('tap', !open); head.setAttribute('aria-expanded', String(open));
@@ -765,7 +779,7 @@ async function otherOrgCards(ctx, email, today, host) {
             r.yes.classList.toggle('on', days[x] === 'yes'); r.no.classList.toggle('on', days[x] === 'no');
             r.yes.setAttribute('aria-pressed', String(days[x] === 'yes')); r.no.setAttribute('aria-pressed', String(days[x] === 'no'));
             if (days[x]) r.el.classList.remove('missing');
-            r.tag.hidden = !(sent && !savedDays[x] && isNewSince(season, last, x));
+            r.tag.hidden = !(sent && !savedDays[x]);
           }
           const left = keys.filter(x => !days[x]).length;
           hint.textContent = left ? `${left} date${left > 1 ? 's' : ''} not answered yet` : 'All dates answered';
@@ -795,6 +809,7 @@ async function otherOrgCards(ctx, email, today, host) {
           const w = await recordWithdrawal(sv, { umpire, before, after: next });
           if (w) toast(`Saved ${g.name}. You were down for games on those dates, and ${org.name} has been told.`, 'warn');
           else toast(`${g.name} availability saved`);
+          if (ctx.newDatesChanged) ctx.newDatesChanged();
         });
         paint();
         paints.push(paint);
