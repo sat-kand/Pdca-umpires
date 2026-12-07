@@ -52,7 +52,7 @@ export async function newDatesAcross(places, email, today) {
     try {
       const season = await p.view.getSeason();
       if (!season) continue;
-      const avail = await p.view.getAvailability(season.id, email);
+      const avail = await p.view.getAvailability(season.id, p.email || email);   // the email on their member record, as My availability reads it
       for (const x of newDatesFor({ season, avail, today, org: p.org })) out.push({ ...x, orgId: p.orgId, orgName: p.orgName });
     } catch (e) { console.warn('new dates', p.orgId, e); }
   }

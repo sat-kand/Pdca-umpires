@@ -716,7 +716,7 @@ async function otherOrgCards(ctx, email, today, host) {
           h('p', {}, cancelButton(ctx, org))) });
         continue;
       }
-      const avail = season ? await view.getAvailability(season.id, email) : null;
+      const avail = season ? await view.getAvailability(season.id, m.u.email || email) : null;
       const groups = (org.groups && org.groups.length) ? org.groups : [{ key: 'all', name: 'All grades' }];
       const comps = season ? upcomingDates(season.calendar, today, groups.map(g => ({ key: g.key, label: g.name })), { byDate: true }) : [];   // that association's groups, not the open one's
       const saved = (avail && avail.days) || {};

@@ -62,8 +62,9 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     }
   }
   appts.sort((a, b) => a.d.date.localeCompare(b.d.date));
-  const upcoming = appts.filter(a => a.d.date >= today);
-  const past = appts.filter(a => a.d.date < today && a.published);
+  // A game goes to Past Appointments once its last day is over: a two-day game stays upcoming until day 2 is played.
+  const upcoming = appts.filter(a => gameEnd(a.g) >= today);
+  const past = appts.filter(a => gameEnd(a.g) < today && a.published);
   const gamesUmpired = new Set(past.map(a => a.g.id)).size;            // a two-day game counts once
 
   // ---- pull-outs and how reliably they keep published games
@@ -377,7 +378,7 @@ async function membershipSection(org, view, u, today) {
     }
   }
   appts.sort((a, b) => b.d.date.localeCompare(a.d.date));
-  const past = appts.filter(a => a.d.date < today);
+  const past = appts.filter(a => gameEnd(a.g) < today);          // a two-day game only once day 2 is over
   const gamesUmpired = new Set(past.map(a => a.g.id)).size;
   const reports = await loadReportStates(view, org, u.email, u.pid);       // where each game's match report stands (null when reports are off)
   const pulls = ((avail && avail.declined) || []).map(x => ({ ...x, g: gameById.get(x.gameId) })).sort((a, b) => b.date.localeCompare(a.date));
@@ -409,3 +410,6 @@ async function membershipSection(org, view, u, today) {
       h('summary', {}, `Games I said I couldn't do (${gameCount(pulls)})`),
       h('ul', { class: 'plain appt-list' }, byGame(pulls).map(p => h('li', {}, h('strong', {}, p.dates.map(fmtDay).join(' & ')), ' ', p.g ? `${gradeShort(p.g.grade)}: ${p.g.home.name} v ${p.g.away.name}` : '')))));
 }
+
+// The last day of a game (day 2 of a two-day game).
+function gameEnd(g) { return (g.days || []).reduce((m, d) => (d.date > m ? d.date : m), ''); }

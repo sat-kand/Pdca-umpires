@@ -69,13 +69,13 @@ let newDatesPop = false, newDatesDlg = null;
 async function memberPlaces() {
   const email = S.user && S.user.email, out = [];
   if (!email) return out;
-  if (S.umpire && S.org && membershipOf(S.umpire) === 'member') out.push({ orgId: S.org.id, orgName: S.org.name, org: null, view: S.store });
+  if (S.umpire && S.org && membershipOf(S.umpire) === 'member') out.push({ orgId: S.org.id, orgName: S.org.name, org: null, view: S.store, email: S.umpire.email || email });
   try {
     for (const st of (S.store.listStandings ? await S.store.listStandings(email) : [])) {
       if (!st.u || membershipOf(st.u) !== 'member' || (S.org && st.orgId === S.org.id) || !S.store.memberView) continue;
       const view = S.store.memberView(st.orgId);
       const org = view.getOrg ? await view.getOrg() : null;
-      if (org) out.push({ orgId: st.orgId, orgName: org.name || st.orgId, org, view });
+      if (org) out.push({ orgId: st.orgId, orgName: org.name || st.orgId, org, view, email: st.u.email || email });
     }
   } catch (e) { console.warn('associations', e); }
   return out;
@@ -401,7 +401,7 @@ async function renderPage(quiet) {
   // to it (another tab and back, say), then brought up to date behind the scenes. Nothing is kept once anything is saved.
   const keepKey = isAppMode() && S.user && S.org && typeof S.store.dataVersion === 'number' && PAGE_KEEP.test(path) ? `${S.user.email}|${S.org.id}|${path}` : null;
   const startVer = S.store.dataVersion;
-  const kept = keepKey && pages.get(keepKey);
+  const kept = keepKey && !(S.openNew && path === '/my') && pages.get(keepKey);     // Answer now: drawn fresh, with those groups open
   let background = bg, ownChange = false;
   if (kept && !bg && quiet !== true) {
     // Shown at once, however old. Then: something saved since (here) → rebuilt and swapped in quietly;
