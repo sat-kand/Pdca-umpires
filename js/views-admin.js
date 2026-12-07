@@ -8,7 +8,7 @@ import {
   availStatus, availKey, addedConflicts, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
 } from './logic.js';
 import { saveReportPdf } from './report-pdf.js';
-import { can } from './perms.js';
+import { can, isFullAdmin } from './perms.js';
 import { applyWithdrawals, dismissWithdrawals } from './withdrawals.js';
 import { applyPlayerUmpires, claimsFrom, playerUmpireAllowed } from './player-umpire.js';
 const puEnabled = store => playerUmpireAllowed(store.org) && !!(store.org.playerUmpire && store.org.playerUmpire.enabled);
@@ -30,8 +30,8 @@ const homeMembers = { umpiring: [], mship: [], mtype: [], openFilter: '', panel:
 const roundHeading = r => `${r.comp ? compLabel(r.comp) + ' · ' : ''}${r.title}`;
 
 // Every round, finished or not, stays open: an admin can change its umpires and save or publish it again at any time.
-function tabs(rid, active) {
-  const t = [['', 'Assign'], ['/availability', 'Availability'], ['/report', 'Report & email']];
+function tabs(rid, active, email = true) {
+  const t = [['', 'Assign'], ['/availability', 'Availability'], ['/report', email ? 'Report & email' : 'Report']];
   return h('nav', { class: 'tabs noprint' }, t.map(([p, label]) =>
     h('a', { class: 'tab' + (active === p ? ' active' : ''), href: `/round/${rid}${p}` }, label)));
 }
@@ -680,7 +680,7 @@ export async function viewBoard(ctx, rid) {
     const openOf = s => s.games.reduce((n, g) => n + (g.removed ? 0 : g.days.reduce((m, d) => m + allocFor(g, d.date).filter(a => !a).length, 0)), 0);
     return [
       pageHead({ back: { href: '/allocate', label: 'Allocate' }, title: roundHeading(B.round), sub: fmtRange(B.round.dates), cls: 'board-head' }),
-      tabs(rid, ''),
+      tabs(rid, '', isFullAdmin(ctx.S)),
       h('div', { class: 'board-tools' },
         h('div', { class: 'actions' }, gradesBtn, clearBtn),
         // Two steps, one button at a time: with changes only on this device it is Save (other admins can then see them);
@@ -792,7 +792,7 @@ export async function viewAvailabilityOverview(ctx, rid) {
   drawTable();
   return h('div', {},
     pageHead({ back: { href: '/allocate', label: 'Allocate' }, title: roundHeading(round), sub: fmtRange(round.dates) }),
-    tabs(rid, '/availability'),
+    tabs(rid, '/availability', isFullAdmin(ctx.S)),
     card);
 }
 
@@ -801,6 +801,7 @@ export async function viewAvailabilityOverview(ctx, rid) {
 // ---------------------------------------------------------------------------
 
 export async function viewSeasonAvailability(ctx) {
+  const mayEmail = isFullAdmin(ctx.S);                // emailing members is for Full Admins only
   const { store } = ctx;
   const today = todayLocal();
   const season = await store.getSeason();
@@ -942,7 +943,7 @@ export async function viewSeasonAvailability(ctx) {
     const emailLabel = `Email ${emails.length} not answered`;
     const moreBtn = h('button', { type: 'button', class: 'btn tools-more', 'aria-label': 'More actions', onclick: () => {
       const p = popup('tools-menu', 'More', h('div', { class: 'menu-list' },
-        emails.length > 0 && h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); emailRest(); } }, emailLabel),
+        mayEmail && emails.length > 0 && h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); emailRest(); } }, emailLabel),
         h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); addDates(); } }, 'Add dates'),
         h('button', { type: 'button', class: 'menu-item', onclick: () => { p.close(); openImport(); } }, 'Bulk upload')));
     } }, '\u22ef');
@@ -955,7 +956,7 @@ export async function viewSeasonAvailability(ctx) {
         h('span', { class: 'tools-gap' }),
         h('button', { type: 'button', class: 'btn tools-wide', onclick: addDates }, 'Add dates'),
         h('button', { type: 'button', class: 'btn tools-wide', onclick: openImport }, 'Bulk upload'),
-        emails.length > 0 && h('button', { type: 'button', class: 'btn tools-wide', onclick: emailRest }, emailLabel),
+        mayEmail && emails.length > 0 && h('button', { type: 'button', class: 'btn tools-wide', onclick: emailRest }, emailLabel),
         moreBtn),
       h('div', { class: 'card season-card' },
         !dates.length ? h('p', { class: 'muted' }, 'No upcoming dates in this competition.')
@@ -1014,11 +1015,11 @@ export async function viewReport(ctx, rid) {
 
   return h('div', {},
     pageHead({ back: { href: '/allocate', label: 'Allocate' }, title: roundHeading(round), sub: fmtRange(round.dates), cls: 'noprint' }),
-    tabs(rid, '/report'),
+    tabs(rid, '/report', isFullAdmin(ctx.S)),
     h('div', { class: 'card noprint' },
       !round.published && h('p', { class: 'notice' }, 'This round is not published yet, so umpires cannot see it in the app. Publish it from the Assign tab.'),
-      [h('p', {}, save, ' ', copyEmails, ' ', draft),
-        h('p', { class: 'muted' }, 'Download the PDF, then attach it to the email draft.')]),
+      isFullAdmin(ctx.S) ? [h('p', {}, save, ' ', copyEmails, ' ', draft),
+        h('p', { class: 'muted' }, 'Download the PDF, then attach it to the email draft.')] : h('p', {}, save)),
     h('div', { class: 'report' }, sections.map(s => h('section', { class: 'report-section' },
       h('h2', {}, `${s.label} – ${fmtRange(s.dates)}`),
       h('div', { class: 'table-wrap' }, h('table', { class: 'report-table' },
@@ -1652,7 +1653,7 @@ export async function viewUmpires(ctx) {
       h('strong', {}, `${requests.length} Join Request${requests.length === 1 ? '' : 's'}`),
       h('span', { class: 'join-bar-names' }, requests.map(u => nameParts(u).firstName || u.name).join(', ')), h('span', { 'aria-hidden': 'true' }, '\u203a'));
     const mailIcon = () => { const t = document.createElement('template'); t.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>'; return t.content.firstChild; };
-    const emailB = emailBtn('Email these', shown);
+    const emailB = isFullAdmin(ctx.S) && emailBtn('Email these', shown);       // emailing members: Full Admins only
     if (emailB) emailB.classList.add('tools-wide');
     setChildren(wrap,
       pageHead({ title: 'Members', actions: h('button', { class: 'btn primary add-member-btn', type: 'button', onclick: addMemberModal }, '+ Add a member') }),
