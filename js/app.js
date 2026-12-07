@@ -1,3 +1,5 @@
+import { viewLegal } from './legal.js';
+const LEGAL_PATH = /^\/(terms|privacy)$/;
 import { registerServiceWorker, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
 import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled } from './app-shell.js';
@@ -393,7 +395,7 @@ async function renderPage(quiet) {
   const joinId = join && decodeURIComponent(join[1]);
   if (joinId && !S.user) { localStorage.setItem(NEXT_KEY, joinId); go('/'); return; }          // sign in first, then come back to it
   const next = S.user && localStorage.getItem(NEXT_KEY);
-  if (next && !join) { localStorage.removeItem(NEXT_KEY); go('/join/' + encodeURIComponent(next)); return; }
+  if (next && !join && !LEGAL_PATH.test(path)) { localStorage.removeItem(NEXT_KEY); go('/join/' + encodeURIComponent(next)); return; }
   if (joinId && (S.myOrgs || []).some(o => o.id === joinId)) {   // already in it (or waiting): just open it
     const sts = S.store.listStandings ? await S.store.listStandings(S.user.email).catch(() => []) : [];
     const own = sts.find(x => x.orgId === joinId);
@@ -431,7 +433,8 @@ async function renderPage(quiet) {
   // A check for changes (behind the scenes, or a live page redrawn) must see the database, not the copy in memory.
   const viaNet = (bg || quiet === true) && !ownChange && S.store.fromNetwork ? S.store.fromNetwork : f => f();
   try { await viaNet(async () => {
-    if (!S.user) view = viewLogin(ctx);
+    if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of Use and Privacy Policy: open to everyone
+    else if (!S.user) view = viewLogin(ctx);
     else if (joinId) view = await viewJoin(ctx, joinId);                 // the details that association asks for
     else if (!S.umpire && /^\/profile(\/edit)?$/.test(path)) view = await viewPersonProfile(ctx);     // not in an association yet: still their own details
     else if (path === '/associations' && S.org) { go('/'); return; }                  // no page of its own once they are in one: profile has theirs, My availability what they can join

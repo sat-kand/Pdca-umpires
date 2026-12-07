@@ -3,6 +3,7 @@
 import { reportsDueSection } from './views-reports.js';
 import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
+import { agreeLine } from './legal.js';
 import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, sectionHead } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed } from './player-umpire.js';
@@ -103,7 +104,7 @@ export function viewLogin(ctx) {
     problem,
     !live && h('p', { class: 'muted' }, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.'),
     google ? googleBlock : live && h('p', { class: 'muted' }, 'Enter your email address and we will email you a code to sign in.'),
-    step1, msg);
+    step1, msg, agreeLine());
   if (pending && live) showCode();
   const formOut = card;
   if (!(CONFIG.passwordLogin && store.signInPassword)) return formOut;

@@ -186,7 +186,8 @@ export function viewMore({ S, orgName, others, switchTo, signOut, install }) {
     group('Association', [row(ICONS.history, 'Past Allocations', { href: '/past' }), row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),
     group('You', [row(ICONS.allocate, 'My Appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
     others.length > 0 && group('Switch Association', others.map(o => row(ICONS.swap, o.name, { tint: 'amber', onclick: () => switchTo(o.id) }))),
-    group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign Out', { tint: 'red', danger: true, onclick: signOut })]));
+    group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign Out', { tint: 'red', danger: true, onclick: signOut })]),
+    group('About', [row(ICONS.history, 'Terms of Use', { href: '/terms', tint: 'grey' }), row(ICONS.profile, 'Privacy Policy', { href: '/privacy', tint: 'grey' })]));
 }
 
 // Umpires in the app: their account (sign out) sits at the foot of the Profile tab, as in most apps, so there is
@@ -195,7 +196,8 @@ export function accountList({ email, signOut }) {
   return h('section', { class: 'list-group app-account' }, h('h2', { class: 'list-title' }, 'Account'),
     h('ul', { class: 'list' },
       h('li', {}, h('div', { class: 'list-row static' }, h('span', { class: 'list-icon blue' }, ICONS.profile()), h('span', { class: 'list-label' }, 'Signed in as', h('span', { class: 'list-sub' }, email)))),
-      h('li', {}, h('button', { type: 'button', class: 'list-row danger', onclick: signOut }, h('span', { class: 'list-icon red' }, ICONS.signout()), h('span', { class: 'list-label' }, 'Sign Out')))));
+      h('li', {}, h('button', { type: 'button', class: 'list-row danger', onclick: signOut }, h('span', { class: 'list-icon red' }, ICONS.signout()), h('span', { class: 'list-label' }, 'Sign Out')))),
+    h('p', { class: 'app-legal' }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')));
 }
 
 // In a browser (not the installed app), the page links live in a drawer that slides in from the left, opened by the
@@ -216,7 +218,8 @@ export function navDrawer({ path, groups, go }) {
   const dlg = h('dialog', { class: 'nav-drawer', 'aria-label': 'Menu' },
     h('div', { class: 'drawer-top' }, h('button', { type: 'button', class: 'drawer-close', 'aria-label': 'Close menu', onclick: close }, ICONS.close())),
     h('nav', { class: 'drawer-body', 'aria-label': 'Main' }, groups.filter(g => g && g.items.length).map((g, i) => h('div', { class: 'drawer-group' },
-      i > 0 && h('hr', { class: 'drawer-rule' }), g.head && h('div', { class: 'drawer-head' + (g.top ? ' drawer-org' : '') }, g.head), g.items.map(row)))));
+      i > 0 && h('hr', { class: 'drawer-rule' }), g.head && h('div', { class: 'drawer-head' + (g.top ? ' drawer-org' : '') }, g.head), g.items.map(row)))),
+    h('p', { class: 'drawer-legal', onclick: e => { if (e.target.closest('a')) close(); } }, h('a', { href: '/terms' }, 'Terms of Use'), ' · ', h('a', { href: '/privacy' }, 'Privacy Policy')));
   dlg.addEventListener('click', e => { if (e.target === dlg) close(); });            // a tap on the dimmed page closes it
   dlg.addEventListener('cancel', e => { e.preventDefault(); close(); });              // Escape
   const btn = h('button', { type: 'button', class: 'hamburger', 'aria-label': 'Open menu', 'aria-haspopup': 'dialog',

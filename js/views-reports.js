@@ -599,6 +599,7 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
     ctx.go('/appointments');
   });
   return h('div', { class: 'narrow-page rep-fill' }, head, list, err,
+    preview ? null : h('p', { class: 'muted small rep-privacy' }, 'Only include what the report needs about players, especially juniors.'),
     h('div', { class: 'savebar rep-send' }, send, clear, preview ? h('p', { class: 'muted small' }, 'Preview: nothing is saved or sent.') : null));
 }
 

@@ -5,6 +5,7 @@
 // already on their profile is filled in), and the request waits for its officers to approve it. An association
 // can instead say membership is not needed to umpire: then they can give availability as soon as they ask.
 
+import { agreeLine } from './legal.js';
 import { h, NAME_RULE, providerInput, toast, busy, routePath, ask , pageHead, sectionHead } from './ui.js';
 import { membershipOf, joinSettings, joinFieldsFor, missingJoinDetails, nameParts, fullName, JOIN_STATUS_LABEL, JOIN_STATUS_CHIP } from './logic.js';
 
@@ -119,7 +120,8 @@ export async function viewJoin(ctx, orgId) {
   h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
   inputs.map(({ f, el }) => h('label', {}, f.label + (f.level === 'optional' ? ' (optional)' : ''), el)),
   fields.some(f => ['dob', 'address', 'phone'].includes(f.key)) && h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to the association.'),
-  h('p', {}, btn, ' ', h('a', { class: 'btn', href: '/associations' }, 'Back')));
+  h('p', {}, btn, ' ', h('a', { class: 'btn', href: '/associations' }, 'Back')),
+  agreeLine(`${org.name} will see your details and availability. By joining you agree to the`));
   return form;
 }
 
