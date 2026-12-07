@@ -61,37 +61,40 @@ export async function newDatesAcross(places, email, today) {
 
 export const totalOf = list => list.reduce((n, x) => n + x.n, 0);
 
-// One line per group, under its association's name when they belong to more than one.
-function lines(list, onPick) {
-  const orgs = [...new Set(list.map(x => x.orgId))];
-  return orgs.map(id => {
-    const mine = list.filter(x => x.orgId === id);
-    return h('li', { class: 'new-dates-org' },
-      h('div', { class: 'new-dates-orgname' }, mine[0].orgName || 'Your association'),
-      h('ul', { class: 'plain' }, mine.map(x => h('li', {},
-        h('a', { class: 'row-between new-dates-row', href: '/my', onclick: e => { e.preventDefault(); onPick([x]); } },
-          h('span', {}, h('strong', {}, x.label), x.newGroup ? h('span', { class: 'chip new date-new' }, 'New Group') : null),
-          h('span', { class: 'chip new' }, `${x.n} date${x.n === 1 ? '' : 's'} to answer`))))));
-  });
+// What one association added, in words: "11 new dates added" with "Senior 4 · Friday Night 7 (new group)" under it,
+// or "2 new Junior dates added" when it is one group.
+function orgSummary(mine) {
+  const n = totalOf(mine), one = mine.length === 1 ? mine[0] : null;
+  const title = one ? `${n} new ${one.label} date${n === 1 ? '' : 's'} added${one.newGroup ? ' (new group)' : ''}` : `${n} new dates added`;
+  const groups = one ? '' : mine.map(x => `${x.label} ${x.n}${x.newGroup ? ' (new group)' : ''}`).join(' · ');
+  return { title, groups };
 }
+const calIcon = () => { const t = document.createElement('template'); t.innerHTML = '<svg class="new-dates-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg>'; return t.content.firstChild; };
+const byOrg = list => [...new Set(list.map(x => x.orgId))].map(id => list.filter(x => x.orgId === id));
 
-// The notice at the top of My Appointments; stays until every new date is answered (or it is closed).
-const dismissKey = email => `tu-new-dates-dismissed:${email}`;
+// The notice at the top of My Appointments: a card for each association, until its new dates are answered or it is closed.
+const dismissKey = (email, orgId) => `tu-new-dates-dismissed:${email}:${orgId}`;
 export const sigOf = list => list.map(x => `${x.orgId}:${x.comp}:${x.n}`).join('|');
 export function newDatesBanner(list, onAnswer, { email } = {}) {
-  const n = totalOf(list);
-  if (!n) return null;
-  // Closed with the cross: gone until something new is added (the list changes).
-  try { if (localStorage.getItem(dismissKey(email)) === sigOf(list)) return null; } catch { /* private mode */ }
-  const el = h('section', { class: 'new-dates-note', role: 'status' },
-    h('strong', {}, `${n} date${n === 1 ? '' : 's'} need your answer`),
-    h('ul', { class: 'plain new-dates-list' }, lines(list, onAnswer)),
-    h('button', { type: 'button', class: 'btn primary', onclick: () => onAnswer(list) }, 'Answer now'),
-    h('button', { type: 'button', class: 'new-dates-x', 'aria-label': 'Dismiss this notice', onclick: () => {
-      try { localStorage.setItem(dismissKey(email), sigOf(list)); } catch { /* private mode */ }
-      el.remove();
-    } }, '×'));
-  return el;
+  if (!totalOf(list)) return null;
+  const cards = [];
+  for (const mine of byOrg(list)) {
+    const orgId = mine[0].orgId;
+    // Closed with the cross: gone until this association adds something new (its list changes).
+    try { if (localStorage.getItem(dismissKey(email, orgId)) === sigOf(mine)) continue; } catch { /* private mode */ }
+    const { title, groups } = orgSummary(mine);
+    const el = h('section', { class: 'new-dates-note', role: 'status' }, calIcon(),
+      h('div', { class: 'new-dates-text' }, h('strong', {}, title),
+        groups ? h('span', { class: 'new-dates-groups' }, groups) : null,
+        h('span', { class: 'new-dates-org' }, mine[0].orgName || '')),
+      h('button', { type: 'button', class: 'btn primary small', onclick: () => onAnswer(mine) }, 'Answer'),
+      h('button', { type: 'button', class: 'new-dates-x', 'aria-label': `Dismiss the notice from ${mine[0].orgName || 'this association'}`, onclick: () => {
+        try { localStorage.setItem(dismissKey(email, orgId), sigOf(mine)); } catch { /* private mode */ }
+        el.remove();
+      } }, '×'));
+    cards.push(el);
+  }
+  return cards.length ? h('div', { class: 'new-dates-notes' }, cards) : null;
 }
 
 // The pop-up: once for each change to what needs answering, per member on this device.
@@ -100,10 +103,13 @@ export const popupDue = (list, email) => { try { return !!list.length && localSt
 export function markSeen(list, email) { try { localStorage.setItem(seenKey(email), sigOf(list)); } catch { /* private mode */ } }
 
 export function newDatesPopup({ list, onAnswer, onLater }) {
-  const many = new Set(list.map(x => x.orgId)).size > 1;
-  const p = popup('new-dates-pop', 'New dates to answer',
-    h('p', { class: 'muted' }, many ? 'Your associations have added dates. Tap a group to answer it.' : `${list[0].orgName || 'Your association'} has added dates. Tap a group to answer it.`),
-    h('ul', { class: 'plain new-dates-list' }, lines(list, pick => { p.close(); onAnswer(pick); })),
+  const p = popup('new-dates-pop', 'New dates added',
+    h('ul', { class: 'plain new-dates-list' }, byOrg(list).map(mine => {
+      const { title, groups } = orgSummary(mine);
+      return h('li', {}, h('a', { class: 'row-between new-dates-row', href: '/my', onclick: e => { e.preventDefault(); p.close(); onAnswer(mine); } },
+        h('span', { class: 'new-dates-text' }, h('strong', {}, title), groups ? h('span', { class: 'new-dates-groups' }, groups) : null, h('span', { class: 'new-dates-org' }, mine[0].orgName || '')),
+        h('span', { class: 'chev-r', 'aria-hidden': 'true' }, '›')));
+    })),
     h('div', { class: 'new-dates-btns' },
       h('button', { type: 'button', class: 'btn primary', onclick: () => { p.close(); onAnswer(list); } }, 'Answer now'),
       h('button', { type: 'button', class: 'btn', onclick: () => { p.close(); } }, 'Later')));

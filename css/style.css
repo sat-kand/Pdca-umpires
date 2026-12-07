@@ -1583,3 +1583,17 @@ dialog.new-dates-pop { width: min(26rem, calc(100vw - 2rem)); }
 .chip.attn { font-weight: 600; }
 .comp-section.from-answer { scroll-margin-top: 80px; }
 .new-dates-note .new-dates-list { align-self: stretch; width: auto; }
+
+/* New dates notice: a card for each association, as on the mockup */
+.new-dates-notes { display: grid; gap: .6rem; margin: 0 0 1rem; }
+.new-dates-notes .new-dates-note { flex-direction: row; align-items: center; gap: .7rem; margin: 0; padding: .7rem .6rem .7rem .9rem; }
+.new-dates-note .new-dates-icon { flex: none; color: #854F0B; }
+.new-dates-text { flex: 1; min-width: 0; display: flex; flex-direction: column; line-height: 1.35; }
+.new-dates-text strong { font-size: 1rem; }
+.new-dates-groups { font-size: .88rem; color: #854F0B; }
+.new-dates-org { font-size: .8rem; color: #854F0B; }
+.new-dates-notes .new-dates-x { position: static; flex: none; width: 2.25rem; height: 2.25rem; }
+.new-dates-notes .btn.small { flex: none; }
+.new-dates-pop .new-dates-row .new-dates-org { color: var(--muted); }
+.new-dates-pop .new-dates-row .new-dates-groups { color: var(--muted); }
+.new-dates-pop .chev-r { font-size: 1.4rem; color: var(--muted); }
