@@ -10,7 +10,7 @@ import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { membershipOf } from './logic.js';
-import { newDatesAcross, totalOf, popupDue, markSeen, newDatesPopup } from './notify.js';
+import { newDatesAcross, totalOf, popupDue, markSeen, newDatesPopup, unviewed, markViewed } from './notify.js';
 import { viewReports, viewReportPreview, viewUmpireReport } from './views-reports.js';
 import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview, viewSeasonAvailability, viewReport, viewUmpires } from './views-admin.js';
 
@@ -82,8 +82,16 @@ async function memberPlaces() {
 }
 // Dates that need this member's answer, in every association: the count on the tab, the notice and the pop-up.
 async function newDatesAll() {
-  S.newDatesList = S.user ? await newDatesAcross(await memberPlaces(), S.user.email, todayLocal()) : [];
+  S.newDatesAllList = S.user ? await newDatesAcross(await memberPlaces(), S.user.email, todayLocal()) : [];
+  S.newDatesList = unviewed(S.newDatesAllList, S.user && S.user.email);
   return S.newDatesList;
+}
+// A group opened on My availability: its new dates are seen, so the count drops at once (worked out here, nothing is read).
+function newDatesViewed(orgId, keys) {
+  if (!S.user || !markViewed(S.user.email, orgId || (S.org && S.org.id) || '', keys)) return;
+  S.newDatesList = unviewed(S.newDatesAllList || [], S.user.email);
+  const n = totalOf(S.newDatesList);
+  if (n !== (S.newDates || 0)) { S.newDates = n; drawHeader(); }
 }
 // "Answer now" (or one group tapped): My availability, with those groups open and the first one in view.
 function answerNow(pick) {
@@ -160,7 +168,7 @@ if ('serviceWorker' in navigator) {
 }
 for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, warm, { passive: true });
 const ctx = { get store() { return S.store; }, S, go, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader(),
-  newDatesChanged: () => checkNewDates(true), newDatesAll, answerNow };
+  newDatesChanged: () => checkNewDates(true), newDatesAll, answerNow, newDatesViewed };
 
 // Worked out once per sign-in (and again after they save availability for the first time).
 async function landsOnAppointments() {

@@ -539,6 +539,7 @@ export async function viewMy(ctx, mode = 'availability') {
       const nNew = sent || newGroups.has(k) ? todo.length : 0;
       for (const x of keys) if (newTags[x]) newTags[x].hidden = !(sent && !savedDays[x]);
       paintChip(chip, dirty, sent, isNewGroup(k) && !sent, nNew);
+      if (on && nNew && ctx.newDatesViewed) ctx.newDatesViewed(here, todo);      // opened: they have seen the new dates, the badge goes
       summary.textContent = sent ? `${yes} available · ${no} not available` : '';
       summary.hidden = on; body.hidden = !on; foot.hidden = !on;
       head.classList.toggle('tap', !on); head.setAttribute('aria-expanded', String(on));
@@ -771,6 +772,7 @@ async function otherOrgCards(ctx, email, today, host) {
           const yes = keys.filter(x => savedDays[x] === 'yes').length, no = keys.filter(x => savedDays[x] === 'no').length;
           const nNew = sent || newGroups.has(g.key) ? keys.filter(x => !savedDays[x]).length : 0;     // dates waiting for their answer
           paintStatus(chip, d, sent, fresh, nNew);
+          if (open && nNew && ctx.newDatesViewed) ctx.newDatesViewed(m.orgId, keys.filter(x => !savedDays[x]));   // seen: the badge goes
           summary.textContent = sent ? `${yes} available · ${no} not available` : '';
           summary.hidden = open; body.hidden = !open; foot.hidden = !open;
           head.classList.toggle('tap', !open); head.setAttribute('aria-expanded', String(open));

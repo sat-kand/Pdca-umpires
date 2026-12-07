@@ -110,3 +110,20 @@ export function newDatesPopup({ list, onAnswer, onLater }) {
   p.dlg.addEventListener('close', () => onLater && onLater());
   return p;
 }
+
+// Dates the member has looked at (opened their group): the alerts (count, notice, pop-up) leave them out, so the badge
+// goes as soon as they have seen them. The group itself still says "N New Dates" until they answer. Kept on this device.
+const viewedKey = email => `tu-new-dates-viewed:${(email || '').toLowerCase()}`;
+const viewedSet = email => { try { return new Set(JSON.parse(localStorage.getItem(viewedKey(email)) || '[]')); } catch { return new Set(); } };
+export function markViewed(email, orgId, keys) {
+  if (!keys || !keys.length) return false;
+  const s = viewedSet(email), before = s.size;
+  keys.forEach(k => s.add(`${orgId}|${k}`));
+  if (s.size === before) return false;
+  try { localStorage.setItem(viewedKey(email), JSON.stringify([...s].slice(-500))); } catch { /* private mode */ }
+  return true;
+}
+export function unviewed(list, email) {
+  const s = viewedSet(email);
+  return list.map(x => { const keys = (x.keys || []).filter(k => !s.has(`${x.orgId}|${k}`)); return { ...x, keys, n: keys.length }; }).filter(x => x.n > 0);
+}
