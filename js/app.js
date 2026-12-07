@@ -113,6 +113,7 @@ async function checkNewDates(quiet) {
     if (quiet || !n || newDatesPop || !/^\/(appointments|my)$/.test(routePath())) return;
     if (!popupDue(list, S.user.email)) return;
     newDatesPop = true;
+    document.querySelectorAll('dialog.new-dates-pop').forEach(d => { try { d.close(); } catch { /* gone */ } d.remove(); });   // never two at once
     newDatesDlg = newDatesPopup({ list, onAnswer: answerNow,
       onLater: () => { newDatesPop = false; markSeen(list, S.user.email); } });
   } catch (e) { console.warn('new dates', e); }

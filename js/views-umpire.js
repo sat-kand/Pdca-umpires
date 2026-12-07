@@ -474,7 +474,7 @@ export async function viewMy(ctx, mode = 'availability') {
     return root;
   }
   // newDates: dates added since this group was answered, not answered yet.
-  const paintChip = (c, changed, has, fresh = false, newDates = 0) => { paintStatus(c, changed, has, fresh, newDates); };
+  const paintChip = (c, changed, has, fresh = false, newDates = 0, todo = 0) => { paintStatus(c, changed, has, fresh, newDates, todo); };
   const newTags = {};
   const buttons = {};
   const rowEl = {};
@@ -497,7 +497,9 @@ export async function viewMy(ctx, mode = 'availability') {
   const editing = {};
   // Arriving from Answer now (the pop-up or the notice): the groups with dates new to them open by themselves.
   // Groups never answered that were announced as new: all their dates count as new until they answer them.
-  const newGroups = new Set(newDatesFor({ season, avail: existing, today }).filter(x => x.newGroup).map(x => x.comp));
+  const mineNew = newDatesFor({ season, avail: existing, today });
+  const newGroups = new Set(mineNew.filter(x => x.newGroup).map(x => x.comp));
+  const newKeys = new Set(mineNew.flatMap(x => x.newKeys || []));      // the dates that are really new (not just unanswered)
   const here = (store.org && store.org.id) || '';
   const openNew = S.openNew instanceof Set ? S.openNew : null;   // kept until they leave My availability
   const groupCards = comps.map(c => {
@@ -537,10 +539,11 @@ export async function viewMy(ctx, mode = 'availability') {
       // Dates still to answer: any unanswered date of a group they sent (saving needs every date, so it came later),
       // or every date of a new group. The same count as the pop-up, the notice and the tab.
       const todo = keys.filter(x => !savedDays[x]);
-      const nNew = sent || newGroups.has(k) ? todo.length : 0;
-      for (const x of keys) if (newTags[x]) newTags[x].hidden = !(sent && !savedDays[x]);
-      paintChip(chip, dirty, sent, isNewGroup(k) && !sent, nNew);
-      if (on && nNew && ctx.newDatesViewed) ctx.newDatesViewed(here, todo);      // opened: they have seen the new dates, the badge goes
+      const nTodo = sent || newGroups.has(k) ? todo.length : 0;
+      const nNew = todo.filter(x => newKeys.has(x)).length;
+      for (const x of keys) if (newTags[x]) newTags[x].hidden = !(newKeys.has(x) && !savedDays[x]);   // New only on dates added since they last saved
+      paintChip(chip, dirty, sent, isNewGroup(k) && !sent, nNew, nTodo);
+      if (on && nTodo && ctx.newDatesViewed) ctx.newDatesViewed(here, todo);      // opened: they have seen the new dates, the badge goes
       summary.textContent = sent ? `${yes} available · ${no} not available` : '';
       summary.hidden = on; body.hidden = !on; foot.hidden = !on;
       head.classList.toggle('tap', !on); head.setAttribute('aria-expanded', String(on));
@@ -666,7 +669,8 @@ export async function viewMy(ctx, mode = 'availability') {
 }
 
 // A group's status: Unsaved Changes, N New Dates (dates waiting for their answer), Submitted, Newly Added or Not Submitted.
-function paintStatus(c, changed, has, fresh, newDates) {
+function paintStatus(c, changed, has, fresh, newDates, todo = newDates) {
+  if (!changed && !newDates && todo) { c.className = 'chip warn'; c.textContent = `${todo} Not Answered`; return; }
   c.className = 'chip ' + (changed ? 'warn' : newDates ? 'new attn' : has ? 'ok' : fresh ? 'new' : 'muted-chip');
   c.textContent = changed ? 'Unsaved Changes' : newDates ? `${newDates} New Date${newDates === 1 ? '' : 's'}` : has ? '✓ Submitted' : fresh ? 'Newly Added' : 'Not Submitted';
 }
@@ -729,7 +733,9 @@ async function otherOrgCards(ctx, email, today, host) {
       const days = { ...saved };
       let last = avail;
       const paints = [];                                              // each group's repaint, after "I can't do this" below
-      const newGroups = season ? new Set(newDatesFor({ season, avail, today, org }).filter(x => x.newGroup).map(x => x.comp)) : new Set();
+      const theirNew = season ? newDatesFor({ season, avail, today, org }) : [];
+      const newGroups = new Set(theirNew.filter(x => x.newGroup).map(x => x.comp));
+      const newKeys = new Set(theirNew.flatMap(x => x.newKeys || []));
       const openNew = ctx.S && ctx.S.openNew instanceof Set ? ctx.S.openNew : null;
       const put = d => sv.saveAvailability({ ...(last || {}), seasonId: season.id, email, name: umpire.name, days: d,
         modes: { regular: true, player: ((last && last.picks) || []).length > 0, comps: groups.map(g => g.key).filter(k => Object.keys(d).some(x => x.startsWith(k + ':'))) },
@@ -771,9 +777,11 @@ async function otherOrgCards(ctx, email, today, host) {
         const paint = () => {
           const sent = Object.keys(savedDays).some(x => x.startsWith(g.key + ':')), d = dirty(), fresh = !sent && isNewFor(g, last);
           const yes = keys.filter(x => savedDays[x] === 'yes').length, no = keys.filter(x => savedDays[x] === 'no').length;
-          const nNew = sent || newGroups.has(g.key) ? keys.filter(x => !savedDays[x]).length : 0;     // dates waiting for their answer
-          paintStatus(chip, d, sent, fresh, nNew);
-          if (open && nNew && ctx.newDatesViewed) ctx.newDatesViewed(m.orgId, keys.filter(x => !savedDays[x]));   // seen: the badge goes
+          const todo = keys.filter(x => !savedDays[x]);
+          const nTodo = sent || newGroups.has(g.key) ? todo.length : 0;                    // dates waiting for their answer
+          const nNew = todo.filter(x => newKeys.has(x)).length;                              // of which added since they last saved
+          paintStatus(chip, d, sent, fresh, nNew, nTodo);
+          if (open && nTodo && ctx.newDatesViewed) ctx.newDatesViewed(m.orgId, keys.filter(x => !savedDays[x]));   // seen: the badge goes
           summary.textContent = sent ? `${yes} available · ${no} not available` : '';
           summary.hidden = open; body.hidden = !open; foot.hidden = !open;
           head.classList.toggle('tap', !open); head.setAttribute('aria-expanded', String(open));
@@ -782,7 +790,7 @@ async function otherOrgCards(ctx, email, today, host) {
             r.yes.classList.toggle('on', days[x] === 'yes'); r.no.classList.toggle('on', days[x] === 'no');
             r.yes.setAttribute('aria-pressed', String(days[x] === 'yes')); r.no.setAttribute('aria-pressed', String(days[x] === 'no'));
             if (days[x]) r.el.classList.remove('missing');
-            r.tag.hidden = !(sent && !savedDays[x]);
+            r.tag.hidden = !(newKeys.has(x) && !savedDays[x]);
           }
           const left = keys.filter(x => !days[x]).length;
           hint.textContent = left ? `${left} date${left > 1 ? 's' : ''} not answered yet` : 'All dates answered';

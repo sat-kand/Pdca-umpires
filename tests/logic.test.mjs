@@ -523,6 +523,18 @@ test('new dates for a member: added to a group they answered, or a whole group a
   assert.equal(totalOf(newDatesFor({ season, avail: done, today: '2027-01-01' })), 0);
   // Any date not answered in a group they sent needs their answer, however it got there.
   assert.equal(totalOf(newDatesFor({ season: { ...season, firstSeen: { 'senior:2027-02-13': '1970-01-01T00:00:00.000Z' } }, avail, today: '2027-01-01' }).filter(x => x.comp === 'senior')), 1);
+  // ...but only dates added after they last saved are new; an old gap is just not answered.
+  assert.deepEqual(list.find(x => x.comp === 'senior').newKeys, ['senior:2027-02-13']);
+  const old = newDatesFor({ season: { ...season, firstSeen: { 'senior:2027-02-13': '1970-01-01T00:00:00.000Z' } }, avail, today: '2027-01-01' }).find(x => x.comp === 'senior');
+  assert.equal(old.nNew, 0);
+  // The pop-up shows each date once: answering one association leaves dates it already showed.
+  const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const two = [{ orgId: 'a', keys: ['senior:1'] }, { orgId: 'b', keys: ['junior:1'] }];
+  assert.equal(popupDue(two, 'e'), true);
+  markSeen(two, 'e');
+  assert.equal(popupDue([two[1]], 'e'), false);
+  assert.equal(popupDue([{ orgId: 'b', keys: ['junior:1', 'junior:2'] }], 'e'), true);
+  delete globalThis.localStorage;
   // Another association's groups come from its own record.
   const other = { groups: [{ key: 'girls', name: "Girl's League" }] };
   const s2 = { calendar: [{ comp: 'girls', dates: ['2027-02-06', '2027-02-13'] }] };

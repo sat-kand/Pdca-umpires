@@ -27,11 +27,16 @@ export function pathPerm(path) {
   if (/^\/availability$/.test(path)) return 'availability';
   if (/^\/reports$/.test(path)) return 'reports';
   if (/^\/settings\/match-reports(\/|$)/.test(path)) return 'reports';
-  if (/^\/(members|member\/)/.test(path)) return 'members';
+  if (/^\/member\//.test(path)) return 'member';                  // a member's profile: also for Allocate and Availabilities (read-only)
+  if (/^\/members$/.test(path)) return 'members';
   if (/^\/settings(\/|$)/.test(path)) return 'full';
   return '';
 }
-export const canOpen = (S, path) => { const p = pathPerm(path); return !p || can(S, p); };
+export const canOpen = (S, path) => {
+  const p = pathPerm(path);
+  if (p === 'member') return can(S, 'members') || can(S, 'allocate') || can(S, 'availability');
+  return !p || can(S, p);
+};
 
 // The first officer page this admin may open: where they land.
 export function adminHome(S) {

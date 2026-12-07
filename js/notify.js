@@ -38,8 +38,11 @@ export function newDatesFor({ season, avail, today, org = null }) {
     const sent = Object.keys(days).some(k => k.startsWith(c.comp + ':'));
     const open = keys.filter(k => !days[k]);
     if (!open.length) continue;
-    if (sent) out.push({ comp: c.comp, label: c.label, n: open.length, newGroup: false, keys: open });
-    else if (fresh.has(c.comp)) out.push({ comp: c.comp, label: c.label, n: open.length, newGroup: true, keys: open });
+    // Which of them are new: added after they last saved (the date's first-seen stamp), or every date of a new group.
+    // The rest were already there and simply not answered.
+    const isNew = k => { const at = (season.firstSeen || {})[k] || ''; return at > '1971' && (!avail || !avail.updatedAt || at > avail.updatedAt); };
+    if (sent) { const nk = open.filter(isNew); out.push({ comp: c.comp, label: c.label, n: open.length, newGroup: false, keys: open, newKeys: nk, nNew: nk.length }); }
+    else if (fresh.has(c.comp)) out.push({ comp: c.comp, label: c.label, n: open.length, newGroup: true, keys: open, newKeys: open, nNew: open.length });
   }
   return out;
 }
@@ -60,14 +63,26 @@ export async function newDatesAcross(places, email, today) {
 }
 
 export const totalOf = list => list.reduce((n, x) => n + x.n, 0);
+export const newOf = list => list.reduce((n, x) => n + (x.nNew || 0), 0);
 
 // What one association added, in words: "11 new dates added" with "Senior 4 · Friday Night 7 (new group)" under it,
 // or "2 new Junior dates added" when it is one group.
+// New dates first; dates that were already there and not answered are said apart, so nothing old looks new.
 function orgSummary(mine) {
-  const n = totalOf(mine), one = mine.length === 1 ? mine[0] : null;
-  const title = one ? `${n} new ${one.label} date${n === 1 ? '' : 's'} added${one.newGroup ? ' (new group)' : ''}` : `${n} new dates added`;
-  const groups = one ? '' : mine.map(x => `${x.label} ${x.n}${x.newGroup ? ' (new group)' : ''}`).join(' · ');
-  return { title, groups };
+  const s = n => (n === 1 ? '' : 's');
+  const withNew = mine.filter(x => x.nNew), nNew = newOf(mine), nOld = totalOf(mine) - nNew;
+  let title, groups;
+  if (nNew) {
+    const one = withNew.length === 1 ? withNew[0] : null;
+    title = one ? `${nNew} new ${one.label} date${s(nNew)} added${one.newGroup ? ' (new group)' : ''}` : `${nNew} new dates added`;
+    groups = one ? '' : withNew.map(x => `${x.label} ${x.nNew}${x.newGroup ? ' (new group)' : ''}`).join(' · ');
+  } else {
+    const one = mine.length === 1 ? mine[0] : null;
+    title = one ? `${nOld} ${one.label} date${s(nOld)} not answered` : `${nOld} dates not answered`;
+    groups = one ? '' : mine.map(x => `${x.label} ${x.n}`).join(' · ');
+  }
+  const also = nNew && nOld ? `Also ${nOld} earlier date${s(nOld)} not answered` : '';
+  return { title, groups: [groups, also].filter(Boolean).join('. ') };
 }
 const calIcon = () => { const t = document.createElement('template'); t.innerHTML = '<svg class="new-dates-icon" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4M12 13v5M9.5 15.5h5"/></svg>'; return t.content.firstChild; };
 const byOrg = list => [...new Set(list.map(x => x.orgId))].map(id => list.filter(x => x.orgId === id));
@@ -98,12 +113,19 @@ export function newDatesBanner(list, onAnswer, { email } = {}) {
 }
 
 // The pop-up: once for each change to what needs answering, per member on this device.
-const seenKey = email => `tu-new-dates-seen:${email}`;
-export const popupDue = (list, email) => { try { return !!list.length && localStorage.getItem(seenKey(email)) !== sigOf(list); } catch { return !!list.length; } };
-export function markSeen(list, email) { try { localStorage.setItem(seenKey(email), sigOf(list)); } catch { /* private mode */ } }
+// Once for each date: the pop-up comes back only when a date it has not shown yet appears (answering or opening
+// one association's groups leaves the other's dates, which it has already shown, so it does not come back for them).
+const seenKey = email => `tu-new-dates-popped:${email}`;
+const poppedSet = email => { try { return new Set(JSON.parse(localStorage.getItem(seenKey(email)) || '[]')); } catch { return new Set(); } };
+const keysOf = list => list.flatMap(x => (x.keys || []).map(k => `${x.orgId}|${k}`));
+export const popupDue = (list, email) => { const seen = poppedSet(email); return keysOf(list).some(k => !seen.has(k)); };
+export function markSeen(list, email) {
+  const seen = poppedSet(email); keysOf(list).forEach(k => seen.add(k));
+  try { localStorage.setItem(seenKey(email), JSON.stringify([...seen].slice(-800))); } catch { /* private mode */ }
+}
 
 export function newDatesPopup({ list, onAnswer, onLater }) {
-  const p = popup('new-dates-pop', 'New dates added',
+  const p = popup('new-dates-pop', newOf(list) ? 'New dates added' : 'Dates to answer',
     h('ul', { class: 'plain new-dates-list' }, byOrg(list).map(mine => {
       const { title, groups } = orgSummary(mine);
       return h('li', {}, h('a', { class: 'row-between new-dates-row', href: '/my', onclick: e => { e.preventDefault(); p.close(); onAnswer(mine); } },

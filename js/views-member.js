@@ -10,6 +10,7 @@ import { feeFor, money, membershipTypes } from './views-org.js';
 import { myAssociationsList } from './views-join.js';
 import { loadReportStates, reportBadge } from './views-reports.js';
 import { phoneFrom } from './import-members.js';
+import { can } from './perms.js';
 
 // What other associations may see of this membership. Written whenever an officer saves or opens a member.
 export function membershipLink(org, u) {
@@ -30,6 +31,9 @@ const ymd = iso => (iso || '').slice(0, 10);
 export async function viewMember(ctx, pid, { self = false } = {}) {
   const { store } = ctx;
   const today = todayLocal();
+  // An admin without Members (Allocate or Availabilities only) sees the profile, contact details included, but changes nothing.
+  const manage = self || can(ctx.S, 'members');
+  const editAvail = !self && (manage || can(ctx.S, 'availability'));
   const u = self ? ctx.S.umpire : store.getUmpireByPid ? await store.getUmpireByPid(pid) : (await store.listUmpires()).find(x => x.pid === pid);
   if (!u) return h('p', { class: 'notice warn' }, 'Member not found. ', h('a', { href: '/members' }, 'Back to Members'));
 
@@ -122,7 +126,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
           const b = h('button', { type: 'button', class: 'chip date-btn ' + ({ yes: 'ok', no: 'no', none: 'muted-chip' })[st], 'data-date': d,
             title: `${fmtDay(d)}: ${LABEL[st]}${(rec.edited || {})[availKey(c.key, d)] ? ' (set by the association)' : ''}. Click to change.` },
             `${fmtDay(d)} ${({ yes: '✓', no: '✗', none: '–' })[st]}`);
-          if (self) { b.disabled = true; b.classList.add('readonly'); return b; }     // shown, changed on My availability
+          if (!editAvail) { b.disabled = true; b.classList.add('readonly'); return b; }     // shown; changed on My availability, or by an admin who may
           b.onclick = async () => {
             b.disabled = true;
             const key = availKey(c.key, d), to = NEXT[st];
@@ -152,7 +156,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       if (store.saveMembershipLink) store.saveMembershipLink(u.email, membershipLink(store.org, u)).catch(e => console.error(e));
       drawType(); toast('Saved', 'ok');
     });
-    setChildren(typeBox, types.length ? sel : h('span', { class: 'muted' }, 'No membership types yet'), f ? h('span', { class: 'muted' }, money(f)) : null);
+    setChildren(typeBox, !manage ? h('span', {}, u.membership || '\u2014') : types.length ? sel : h('span', { class: 'muted' }, 'No membership types yet'), f ? h('span', { class: 'muted' }, money(f)) : null);
   };
   drawType();
 
@@ -166,7 +170,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     toast(msg, 'ok');
   };
   function drawStatus() {
-    const btn = (label, cls, fn) => { const b = h('button', { type: 'button', class: `btn small ${cls}` }, label); b.onclick = busy(b, fn); return b; };
+    const btn = (label, cls, fn) => { if (!manage) return null; const b = h('button', { type: 'button', class: `btn small ${cls}` }, label); b.onclick = busy(b, fn); return b; };
     const m = membershipOf(u);
     const set = (kind, msg) => saveStatus(MEMBER_CHANGE[kind](u), msg);
     setChildren(statusBox,
@@ -198,7 +202,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
 
   return h('div', { class: 'member-profile' },
     self ? pageHead({ title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
-      : pageHead({ back: { href: '/members', label: 'Members' }, title: u.name || `${n.firstName} ${n.lastName}` }),
+      : pageHead({ back: manage ? { href: '/members', label: 'Members' } : can(ctx.S, 'availability') ? { href: '/availability', label: 'Availabilities' } : { href: '/allocate', label: 'Allocate' }, title: u.name || `${n.firstName} ${n.lastName}` }),
 
     h('div', { class: 'stats' },
       stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game Umpired Here' : 'Games Umpired Here'),
@@ -217,14 +221,14 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
            h('p', { class: 'muted small' }, 'The association sets your membership and membership type; you are an Active umpire once you say Available to a date. Your date of birth, address and mobile are only visible to them.')]
         : [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership Type'), typeBox),
            statusBox,
-           h('p', { class: 'muted small' }, 'Members keep their own details up to date. You set their status and membership type.')]),
+           h('p', { class: 'muted small' }, manage ? 'Members keep their own details up to date. You set their status and membership type.' : 'Members keep their own details up to date.')]),
 
     h('section', { class: 'card' }, h('h2', {}, 'Availability'),
       !season ? h('p', { class: 'muted' }, 'No season set up yet.')
         : !byComp.size && !picks.length ? h('p', { class: 'muted' }, 'No playing dates left this season.')
         : h('div', {},
           self ? h('p', { class: 'muted small' }, 'To change it, go to ', h('a', { href: '/' }, 'My Availability'), '.')
-            : h('p', { class: 'muted small' }, 'Click a date to change it: Available → Not available → no answer. Changes you make are marked as set by the officer.'),
+            : editAvail ? h('p', { class: 'muted small' }, 'Click a date to change it: Available → Not available → no answer. Changes you make are marked as set by the officer.') : null,
           ORDER.map(k => COMPS.find(c => c.key === k)).filter(c => c && byComp.has(c.key)).map(c => availLine(c)),
           picks.length > 0 && h('div', { class: 'avail-line' },
             h('div', {}, h('strong', {}, (store.org.playerUmpire && store.org.playerUmpire.title) || 'Player Umpire'), h('span', { class: 'muted' }, ` · ${picks.length} game${picks.length === 1 ? '' : 's'} chosen`)),
@@ -251,7 +255,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
         h('span', { class: 'chip ' + (m.active ? 'ok' : 'muted-chip') }, m.active ? 'Active' : 'Past'))))
         : h('p', { class: 'muted' }, 'No other memberships on record.')),
 
-    !self && deleteCard());
+    !self && manage && deleteCard());
 
   // Taking someone off this association's list. Their own record and other memberships stay. Someone who is on a
   // game here (past or upcoming) stays, so the games keep their umpire: suspend them instead.
