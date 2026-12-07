@@ -168,7 +168,8 @@ if ('serviceWorker' in navigator) {
 }
 for (const ev of ['pointerover', 'touchstart']) document.addEventListener(ev, warm, { passive: true });
 const ctx = { get store() { return S.store; }, S, go, refreshUser: () => loadUser(S.user), refreshPending: () => refreshPending(), chooseOrg, redrawHeader: () => drawHeader(),
-  newDatesChanged: () => checkNewDates(true), newDatesAll, answerNow, newDatesViewed };
+  newDatesChanged: () => checkNewDates(true), newDatesAll, answerNow, newDatesViewed,
+  newDatesForNotice: async () => { await newDatesAll(); return S.newDatesAllList || []; } };   // the notice stays until answered or closed, seen or not
 
 // Worked out once per sign-in (and again after they save availability for the first time).
 async function landsOnAppointments() {

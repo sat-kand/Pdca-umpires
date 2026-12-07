@@ -453,7 +453,7 @@ export async function viewMy(ctx, mode = 'availability') {
   if (mode === 'appointments') {
     const page = await appointmentsPage(ctx, host);
     // New dates they have not answered: a notice at the top until they do.
-    const note = newDatesBanner(ctx.newDatesAll ? await ctx.newDatesAll() : [], ctx.answerNow || (() => {}), { email: S.user && S.user.email });
+    const note = newDatesBanner(ctx.newDatesForNotice ? await ctx.newDatesForNotice() : [], ctx.answerNow || (() => {}), { email: S.user && S.user.email });
     const top = page && page.querySelector && page.querySelector(':scope > .page-head');
     if (note && top) top.after(note);
     return page;
