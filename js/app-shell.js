@@ -66,11 +66,12 @@ export const ICONS = {
   chevron: () => svg('<path d="m9.5 5.5 6.5 6.5-6.5 6.5"/>'),
   menu: () => svg('<path d="M4 7h16M4 12h16M4 17h16"/>'),
   close: () => svg('<path d="M6 6l12 12M18 6 6 18"/>'),
+  stats: () => svg('<path d="M4 20h16"/><path d="M7 16v-5M12 16V7M17 16v-8"/>'),
 };
 
 // The tabs: officers get Allocate, Availability, Members and More; umpires get Availability and Profile.
 const TOP_ADMIN = { '/allocate': 1, '/availability': 1, '/reports': 1, '/members': 1, '/more': 1 };
-const TOP_UMPIRE = { '/': 1, '/appointments': 1, '/my': 1, '/profile': 1 };
+const TOP_UMPIRE = { '/': 1, '/appointments': 1, '/my': 1, '/stats': 1, '/profile': 1 };
 export const isTopPage = (path, isAdmin) => !!(isAdmin ? TOP_ADMIN : TOP_UMPIRE)[path];
 
 // Where Back goes when there is nothing to go back to (the app was opened straight onto an inner page).
@@ -80,7 +81,7 @@ export function parentOf(path, isAdmin) {
   if (/^\/settings\/./.test(path)) return '/settings';
   if (/^\/reports\//.test(path)) return '/reports';
   if (/^\/report\//.test(path)) return '/appointments';
-  if (/^\/(settings|past)$/.test(path) || (['/my', '/profile', '/appointments'].includes(path) && isAdmin)) return '/more';
+  if (/^\/(settings|past)$/.test(path) || (['/my', '/profile', '/appointments', '/stats'].includes(path) && isAdmin)) return '/more';
   if (/^\/(availability|reports|members|past|settings)(\/|$)/.test(path)) return '/allocate';
   if (path === '/profile/edit') return '/profile';
   if (/^\/(join\/|associations$)/.test(path)) return '/my';            // joining is started from My Availability
@@ -91,8 +92,8 @@ export function parentOf(path, isAdmin) {
 const lastIn = new Map();
 const tabsFor = isAdmin => isAdmin
   ? [['/allocate', /^\/(allocate|past)$|^\/round\//], ['/availability', /^\/availability$/], ['/reports', /^\/reports(\/|$)/], ['/members', /^\/(members|member\/)/],
-    ['/more', /^\/(more|settings|past|my|profile|appointments|report)(\/|$)/]]
-  : [['/appointments', /^\/(appointments$|report\/)/], ['/my', /^\/(my)?$/], ['/profile', /^\/profile/]];
+    ['/more', /^\/(more|settings|past|my|profile|appointments|report|stats)(\/|$)/]]
+  : [['/appointments', /^\/(appointments$|report\/)/], ['/my', /^\/(my)?$/], ['/stats', /^\/stats$/], ['/profile', /^\/profile/]];
 export function rememberTab(path, isAdmin) {
   const t = tabsFor(isAdmin).find(([, re]) => re.test(path));
   if (t) lastIn.set(t[0], path + location.search);
@@ -112,6 +113,7 @@ export function tabBar({ path, isAdmin, pending, newDates = 0, go, allowed = () 
       tab('/more', 'More', ICONS.more, on('/more'))].filter(t => allowed(t.getAttribute('href')))     // only the pages this admin may use
     : [tab('/appointments', 'Appointments', ICONS.allocate, on('/appointments')),
       tab('/my', 'Availability', ICONS.availability, on('/my'), newDates),
+      tab('/stats', 'Statistics', ICONS.stats, on('/stats')),
       tab('/profile', 'Profile', ICONS.profile, on('/profile'))];
   return h('nav', { id: 'tabbar', class: 'tabbar', 'aria-label': 'Main', 'data-sig': tabs.map(t => t.getAttribute('href')).join() + '|' + pending + '|' + newDates }, ...tabs);
 }
@@ -184,7 +186,7 @@ export function viewMore({ S, orgName, others, switchTo, signOut, install, allow
     h('div', { class: 'more-who' }, h('img', { src: '/img/logo.svg', alt: '', width: 44, height: 44 }),
       h('div', {}, h('strong', {}, orgName), h('span', { class: 'list-sub' }, `${name} · Officer`))),
     group('Association', [allowed('/past') && row(ICONS.history, 'Past Allocations', { href: '/past' }), allowed('/settings') && row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),
-    group('You', [row(ICONS.allocate, 'My Appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
+    group('You', [row(ICONS.allocate, 'My Appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.stats, 'My Statistics', { href: '/stats', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),
     others.length > 0 && group('Switch Association', others.map(o => row(ICONS.swap, o.name, { tint: 'amber', onclick: () => switchTo(o.id) }))),
     group('', [install && row(ICONS.allocate, 'Install App', { onclick: install }), row(ICONS.signout, 'Sign Out', { tint: 'red', danger: true, onclick: signOut })]),
     group('About', [row(ICONS.history, 'Terms of Use', { href: '/terms', tint: 'grey' }), row(ICONS.profile, 'Privacy Policy', { href: '/privacy', tint: 'grey' })]));
