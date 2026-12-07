@@ -131,8 +131,11 @@ async function switchOrg(id, opts = {}) {
   render();
 }
 // Someone in more than one association (an officer of several, say) can switch at any time from the menu.
+// Only associations they are an officer of: a membership elsewhere is already on their My Availability page, and
+// switching into it would leave them on an umpire's page with no way back.
+const switchable = () => (S.myOrgs || []).filter(o => (!S.org || o.id !== S.org.id) && (S.officerIn || []).includes(o.id));
 function switchItems() {
-  const others = (S.myOrgs || []).filter(o => !S.org || o.id !== S.org.id);
+  const others = switchable();
   if (!others.length) return [];
   return [h('hr'), h('div', { class: 'menu-head muted small' }, 'Switch Association'),
     ...others.map(o => h('button', { class: 'nav-link menu-switch', type: 'button', onclick: () => chooseOrg(o.id) }, o.name))];
@@ -227,7 +230,7 @@ const ROUTES = [
   [/^\/round\/([^/]+)\/availability$/, rid => viewAvailabilityOverview(ctx, rid), true],
   [/^\/round\/([^/]+)\/report$/, rid => viewReport(ctx, rid), true],
   // The installed app's More tab (officers); in a browser the same things are in the header's menus.
-  [/^\/more$/, () => viewMore({ S, allowed: p => canOpen(S, p), orgName: S.org ? S.org.name : '', others: (S.myOrgs || []).filter(o => !S.org || o.id !== S.org.id),
+  [/^\/more$/, () => viewMore({ S, allowed: p => canOpen(S, p), orgName: S.org ? S.org.name : '', others: switchable(),
     switchTo: id => chooseOrg(id), install: canInstall() ? () => installApp() : null,
     signOut: appSignOut }), true],
 ];
@@ -239,7 +242,7 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape') for (const m
 // The drawer's contents. Officers: the weekly pages, then their association's pages and any other association to switch to.
 // Umpires: their two pages.
 function drawerGroups() {
-  const others = (S.myOrgs || []).filter(o => !S.org || o.id !== S.org.id);
+  const others = switchable();
   const switchGroup = others.length && (S.isAdmin || (S.officerIn || []).length)
     ? { head: 'Switch Association', items: others.map(o => ({ label: o.name, icon: ICONS.swap, onclick: () => chooseOrg(o.id) })) } : null;
   if (!S.isAdmin) return [{ head: S.org && S.org.name, top: true, items: [{ href: '/appointments', label: 'My Appointments', icon: ICONS.allocate }, { href: '/my', label: 'My Availability', icon: ICONS.availability, badge: S.newDates }] }, switchGroup];

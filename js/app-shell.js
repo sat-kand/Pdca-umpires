@@ -177,7 +177,7 @@ export function viewMore({ S, orgName, others, switchTo, signOut, install, allow
     return h('li', {}, opts.href ? h('a', { class: 'list-row', href: opts.href }, inner)
       : h('button', { type: 'button', class: 'list-row' + (opts.danger ? ' danger' : ''), onclick: opts.onclick }, inner));
   };
-  const group = (title, rows) => rows.filter(Boolean).length && h('section', { class: 'list-group' }, title && h('h2', { class: 'list-title' }, title), h('ul', { class: 'list' }, rows.filter(Boolean)));
+  const group = (title, rows) => rows.filter(Boolean).length ? h('section', { class: 'list-group' }, title && h('h2', { class: 'list-title' }, title), h('ul', { class: 'list' }, rows.filter(Boolean))) : null;
   const name = (S.umpire && S.umpire.name) || S.user.email;
   return h('div', { class: 'more-page' },
     pageHead({ title: 'More' }),
