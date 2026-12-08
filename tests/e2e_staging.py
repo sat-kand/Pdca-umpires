@@ -111,15 +111,6 @@ def go(page, path):
     page.evaluate("p => { history.pushState(null, '', p); window.dispatchEvent(new Event('route')); }", p)
     # the old page stays on screen until the new one is ready: wait for the new one, not for whatever is showing
     page.wait_for_function("p => document.querySelector('main').dataset.path === p && !document.querySelector('main.busy')", arg=p, timeout=60000)
-    clear_pop(page)
-
-
-def clear_pop(page):
-    # Members with unanswered new dates get a pop-up when a page opens; a real member closes it, so does the test.
-    page.wait_for_timeout(700)
-    if page.locator("dialog.new-dates-pop[open]").count():
-        page.click("dialog.new-dates-pop button:has-text('Later')")
-        page.wait_for_timeout(300)
 
 
 def section(title):
@@ -206,7 +197,7 @@ def run_umpire(browser):
         page.wait_for_selector("form input[type=tel]", timeout=30000)
         tel = page.locator("form input[type=tel]")
         was = tel.input_value()
-        clear_pop(page); tel.fill("0400 123 987"); page.click("form button[type=submit]")
+        tel.fill("0400 123 987"); page.click("form button[type=submit]")
         page.wait_for_selector(".toast", timeout=20000)
         msg = page.locator(".toast").last.inner_text()
         check("saved" in msg.lower() and "security" not in msg.lower(), f"an approved member can save their own mobile ({msg!r})")

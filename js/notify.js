@@ -3,8 +3,8 @@
 // and a count on the availability tab / menu item. What counts is worked out from their own answers, so it goes away
 // as soon as they answer, and dates PlayHQ adds later count the same way.
 
-import { h, popup } from './ui.js';
-import { COMPS, upcomingDates, groupNeedsUmpires, groupOpen, isNewSince } from './logic.js';
+import { h } from './ui.js';
+import { COMPS, upcomingDates, groupNeedsUmpires, groupOpen } from './logic.js';
 
 // An association's groups as this code needs them: from its record (another association) or the one open now.
 function groupsOf(org) {
@@ -112,34 +112,7 @@ export function newDatesBanner(list, onAnswer, { email } = {}) {
   return cards.length ? h('div', { class: 'new-dates-notes' }, cards) : null;
 }
 
-// The pop-up: once for each change to what needs answering, per member on this device.
-// Once for each date: the pop-up comes back only when a date it has not shown yet appears (answering or opening
-// one association's groups leaves the other's dates, which it has already shown, so it does not come back for them).
-const seenKey = email => `tu-new-dates-popped:${email}`;
-const poppedSet = email => { try { return new Set(JSON.parse(localStorage.getItem(seenKey(email)) || '[]')); } catch { return new Set(); } };
-const keysOf = list => list.flatMap(x => (x.keys || []).map(k => `${x.orgId}|${k}`));
-export const popupDue = (list, email) => { const seen = poppedSet(email); return keysOf(list).some(k => !seen.has(k)); };
-export function markSeen(list, email) {
-  const seen = poppedSet(email); keysOf(list).forEach(k => seen.add(k));
-  try { localStorage.setItem(seenKey(email), JSON.stringify([...seen].slice(-800))); } catch { /* private mode */ }
-}
-
-export function newDatesPopup({ list, onAnswer, onLater }) {
-  const p = popup('new-dates-pop', newOf(list) ? 'New dates added' : 'Dates to answer',
-    h('ul', { class: 'plain new-dates-list' }, byOrg(list).map(mine => {
-      const { title, groups } = orgSummary(mine);
-      return h('li', {}, h('a', { class: 'row-between new-dates-row', href: '/my', onclick: e => { e.preventDefault(); p.close(); onAnswer(mine); } },
-        h('span', { class: 'new-dates-text' }, h('strong', {}, title), groups ? h('span', { class: 'new-dates-groups' }, groups) : null, h('span', { class: 'new-dates-org' }, mine[0].orgName || '')),
-        h('span', { class: 'chev-r', 'aria-hidden': 'true' }, '›')));
-    })),
-    h('div', { class: 'new-dates-btns' },
-      h('button', { type: 'button', class: 'btn primary', onclick: () => { p.close(); onAnswer(list); } }, 'Answer now'),
-      h('button', { type: 'button', class: 'btn', onclick: () => { p.close(); } }, 'Later')));
-  p.dlg.addEventListener('close', () => onLater && onLater());
-  return p;
-}
-
-// Dates the member has looked at (opened their group): the alerts (count, notice, pop-up) leave them out, so the badge
+// Dates the member has looked at (opened their group): the alerts (count and notice) leave them out, so the badge
 // goes as soon as they have seen them. The group itself still says "N New Dates" until they answer. Kept on this device.
 const viewedKey = email => `tu-new-dates-viewed:${(email || '').toLowerCase()}`;
 const viewedSet = email => { try { return new Set(JSON.parse(localStorage.getItem(viewedKey(email)) || '[]')); } catch { return new Set(); } };

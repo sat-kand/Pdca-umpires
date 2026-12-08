@@ -8,7 +8,6 @@ import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask 
 import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, isActiveUmpire, joinSettings } from './logic.js';
 import { feeFor, money, membershipTypes } from './views-org.js';
 import { myAssociationsList } from './views-join.js';
-import { loadReportStates, reportBadge } from './views-reports.js';
 import { phoneFrom } from './import-members.js';
 import { can } from './perms.js';
 

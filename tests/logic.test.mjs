@@ -486,8 +486,8 @@ test('a round only counts as changed since publishing when who is on which game 
   assert.notEqual(changedStamp({}, games), undefined);
 });
 
-test('added dates: merged beside PlayHQ dates; only an added date PlayHQ skipped (with later games) needs a word', async () => {
-  const { mergeAdded, addedConflicts, playhqEntries, upcomingDates } = await import('../js/logic.js');
+test('added dates: merged beside PlayHQ dates, each date once', async () => {
+  const { mergeAdded, playhqEntries, upcomingDates } = await import('../js/logic.js');
   const phq = [{ comp: 'senior', label: 'Round 10', dates: ['2027-02-06'] }, { comp: 'senior', label: 'Round 11', dates: ['2027-02-13'] }, { comp: 'senior', label: 'Final', dates: ['2027-03-13', '2027-03-14'] }];
   const added = { senior: ['2027-02-13', '2027-02-20', '2027-03-13'], junior: ['2027-02-07'] };
   const cal = mergeAdded(phq, added);
@@ -495,11 +495,6 @@ test('added dates: merged beside PlayHQ dates; only an added date PlayHQ skipped
   assert.deepEqual(cal.filter(e => e.added), [{ comp: 'senior', dates: ['2027-02-20'], added: true }, { comp: 'junior', dates: ['2027-02-07'], added: true }]);
   assert.deepEqual(playhqEntries(cal), phq);
   assert.deepEqual(mergeAdded(cal, added), cal);                           // merging again changes nothing
-  const season = { calendar: cal, added };
-  // 20 Feb: added, no PlayHQ games, PlayHQ has later games -> ask. Junior: PlayHQ has nothing for it yet -> silent.
-  assert.deepEqual(addedConflicts(season, '2027-01-01'), [{ comp: 'senior', date: '2027-02-20' }]);
-  assert.deepEqual(addedConflicts({ ...season, kept: ['senior:2027-02-20'] }, '2027-01-01'), []);
-  assert.deepEqual(addedConflicts(season, '2027-02-21'), []);              // past dates are left alone
   // Umpires get plain dates, whichever way a date came in.
   const up = upcomingDates(cal, '2027-02-01', [{ key: 'senior', label: 'Senior' }], { byDate: true });
   assert.deepEqual(up[0].dates, ['2027-02-06', '2027-02-13', '2027-02-20', '2027-03-13', '2027-03-14']);
@@ -508,7 +503,7 @@ test('added dates: merged beside PlayHQ dates; only an added date PlayHQ skipped
 
 test('new dates for a member: added to a group they answered, or a whole group announced as new; gone once answered', async () => {
   const { setGroups } = await import('../js/logic.js');
-  const { newDatesFor, totalOf, popupDue, markSeen } = await import('../js/notify.js');
+  const { newDatesFor, totalOf } = await import('../js/notify.js');
   setGroups({ groups: [{ key: 'senior', name: 'Senior' }, { key: 'friday', name: 'Friday Night', own: true }] });
   const season = { calendar: [{ comp: 'senior', dates: ['2027-02-06', '2027-02-13'] }, { comp: 'friday', dates: ['2027-01-15', '2027-01-22'], added: true }],
     notices: [{ id: 'n1', at: '2026-12-04T00:00:00Z', groups: ['friday'], newGroups: ['friday'] }],
@@ -523,18 +518,10 @@ test('new dates for a member: added to a group they answered, or a whole group a
   assert.equal(totalOf(newDatesFor({ season, avail: done, today: '2027-01-01' })), 0);
   // Any date not answered in a group they sent needs their answer, however it got there.
   assert.equal(totalOf(newDatesFor({ season: { ...season, firstSeen: { 'senior:2027-02-13': '1970-01-01T00:00:00.000Z' } }, avail, today: '2027-01-01' }).filter(x => x.comp === 'senior')), 1);
-  // ...but only dates added after they last saved are new; an old gap is just not answered.
+  // ...but only dates added since dates were first tracked are new; an old gap is just not answered.
   assert.deepEqual(list.find(x => x.comp === 'senior').newKeys, ['senior:2027-02-13']);
   const old = newDatesFor({ season: { ...season, firstSeen: { 'senior:2027-02-13': '1970-01-01T00:00:00.000Z' } }, avail, today: '2027-01-01' }).find(x => x.comp === 'senior');
   assert.equal(old.nNew, 0);
-  // The pop-up shows each date once: answering one association leaves dates it already showed.
-  const mem = new Map(); globalThis.localStorage = { getItem: k => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
-  const two = [{ orgId: 'a', keys: ['senior:1'] }, { orgId: 'b', keys: ['junior:1'] }];
-  assert.equal(popupDue(two, 'e'), true);
-  markSeen(two, 'e');
-  assert.equal(popupDue([two[1]], 'e'), false);
-  assert.equal(popupDue([{ orgId: 'b', keys: ['junior:1', 'junior:2'] }], 'e'), true);
-  delete globalThis.localStorage;
   // Another association's groups come from its own record.
   const other = { groups: [{ key: 'girls', name: "Girl's League" }] };
   const s2 = { calendar: [{ comp: 'girls', dates: ['2027-02-06', '2027-02-13'] }] };
@@ -543,13 +530,11 @@ test('new dates for a member: added to a group they answered, or a whole group a
 });
 
 test('first-seen stamps: a season stamped the first time is all old; dates that appear later are stamped now', async () => {
-  const { stampDates, restamp, isNewSince } = await import('../js/logic.js');
+  const { stampDates, restamp } = await import('../js/logic.js');
   const cal = [{ comp: 'senior', dates: ['2027-02-06'] }];
   const s0 = { calendar: cal };
   const fs = restamp(s0, [...cal, { comp: 'senior', dates: ['2027-02-13'], added: true }]);
   assert.equal(fs['senior:2027-02-06'], '1970-01-01T00:00:00.000Z');
   assert.ok(fs['senior:2027-02-13'] > '2026');
-  assert.equal(isNewSince({ firstSeen: fs }, { updatedAt: '2026-01-01T00:00:00Z' }, 'senior:2027-02-13'), true);
-  assert.equal(isNewSince({ firstSeen: fs }, { updatedAt: '2026-01-01T00:00:00Z' }, 'senior:2027-02-06'), false);
   assert.deepEqual(stampDates(cal), { 'senior:2027-02-06': '1970-01-01T00:00:00.000Z' });
 });

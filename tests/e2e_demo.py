@@ -185,8 +185,6 @@ def sign_in(page, email, open_form=True, stay=False):
     expect(page.locator(".who")).to_be_visible()
     page.wait_for_selector("main .card, main h1, main .notice")
     page.wait_for_timeout(400)
-    if page.locator("dialog.new-dates-pop[open]").count():       # the new-dates pop-up, when the officer has just added a group or dates
-        page.click("dialog.new-dates-pop button:has-text('Later')")
     if not stay and page.locator(".appts-page").count():
         to_avail(page)
     if open_form:

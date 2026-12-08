@@ -4,7 +4,7 @@
 // while it has later games is put to the officer (see addedConflicts).
 
 import { h, toast, setChildren, busy, popup, todayLocal } from './ui.js';
-import { COMPS, groupNeedsUmpires, compLabel, fmtDay, mergeAdded, playhqEntries, availKey, firstGroup, groupKeyOf, restamp, stampDates } from './logic.js';
+import { COMPS, groupNeedsUmpires, fmtDay, mergeAdded, playhqEntries, firstGroup, groupKeyOf, restamp, stampDates } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { SCHEMA } from './rounds.js';
 
@@ -116,12 +116,11 @@ export function openAddDates({ store, season, newSeason = false, comp = null, on
     if (newSeason) {
       const name = nameIn.value.trim();
       if (!name) { toast('Give the season a name first, e.g. 2027-28.', 'err'); nameIn.focus(); return; }
-      next = { id: ownSeasonId(name), name, manual: true, after: season ? (season.playhqId || season.id) : null, added, kept: [], notices: [],
+      next = { id: ownSeasonId(name), name, manual: true, after: season ? (season.playhqId || season.id) : null, added, notices: [],
         calendar: mergeAdded([], added), schema: SCHEMA, updatedAt: new Date().toISOString() };
       next.firstSeen = stampDates(next.calendar);
     } else {
-      const keepNow = (season.kept || []).filter(k => { const [c, d] = k.split(':'); return (added[c] || []).includes(d); });
-      next = { ...season, added, kept: keepNow, calendar: mergeAdded(season.calendar, added) };
+      next = { ...season, added, calendar: mergeAdded(season.calendar, added) };
       next.firstSeen = restamp(season, next.calendar);
       // A notice about dates that are no longer there goes too: nothing is left to tell members about.
       const stillThere = n => (n.groups || []).some(g => (added[g] || []).some(d => d >= today));
@@ -151,36 +150,6 @@ export function openAddDates({ store, season, newSeason = false, comp = null, on
   });
   draw();
   if (newSeason) setTimeout(() => nameIn.focus(), 0);
-  return p;
-}
-
-// Added dates PlayHQ has no games on (it has the group's games after them): keep each one, or take it off.
-export function openAddedConflicts({ store, season, conflicts, onSaved }) {
-  const pick = Object.fromEntries(conflicts.map(c => [availKey(c.comp, c.date), 'keep']));
-  const list = h('div', { class: 'conflict-list' });
-  const draw = () => setChildren(list, conflicts.map(c => {
-    const k = availKey(c.comp, c.date);
-    const opt = (v, label) => h('button', { type: 'button', class: 'rep-pill' + (pick[k] === v ? ' on' : ''), 'aria-pressed': String(pick[k] === v), onclick: () => { pick[k] = v; draw(); } }, label);
-    return h('div', { class: 'conflict-row' },
-      h('div', {}, h('strong', {}, fmtDay(c.date)), ' ', h('span', { class: 'muted' }, compLabel(c.comp))),
-      h('div', { class: 'rep-pills' }, opt('keep', 'Keep the date'), opt('remove', 'Remove it')));
-  }));
-  const saveBtn = h('button', { type: 'button', class: 'btn primary' }, 'Save');
-  const p = popup('added-conflicts-pop', 'Dates with no PlayHQ games',
-    h('p', { class: 'muted small' }, 'You added these dates, but PlayHQ has no games on them, though it has games after them. Umpires’ answers for them stay either way.'),
-    list,
-    h('div', { class: 'add-dates-foot' }, h('span', {}), h('span', { class: 'savebar-btns' }, h('button', { type: 'button', class: 'btn', onclick: () => p.close() }, 'Later'), saveBtn)));
-  saveBtn.onclick = busy(saveBtn, async () => {
-    const added = Object.fromEntries(Object.entries(season.added || {}).map(([c, ds]) => [c, ds.filter(d => pick[availKey(c, d)] !== 'remove')]).filter(([, ds]) => ds.length));
-    const kept = [...new Set([...(season.kept || []), ...Object.keys(pick).filter(k => pick[k] === 'keep')])];
-    const next = { ...season, added, kept, calendar: mergeAdded(season.calendar, added) };
-    next.firstSeen = restamp(season, next.calendar);
-    await store.saveSeason(next);
-    p.close();
-    toast('Dates saved');
-    if (onSaved) await onSaved(next);
-  });
-  draw();
   return p;
 }
 

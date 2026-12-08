@@ -749,24 +749,6 @@ export function mergeAdded(calendar, added) {
   return out;
 }
 
-// Added dates PlayHQ has no games on, though it has the group's games after them: the officer decides whether
-// to keep each one. Everything else merges on its own. season.kept lists 'group:date' already kept.
-export function addedConflicts(season, today) {
-  if (!season) return [];
-  const kept = new Set(season.kept || []);
-  const out = [];
-  for (const [comp, list] of Object.entries(season.added || {})) {
-    const ph = playhqEntries(season.calendar).filter(e => (e.comp || firstGroup()) === comp).flatMap(e => e.dates);
-    if (!ph.length) continue;
-    const last = ph.reduce((a, b) => (b > a ? b : a));
-    const have = new Set(ph);
-    for (const d of [...new Set(list || [])].sort()) {
-      if (d >= today && !have.has(d) && d < last && !kept.has(availKey(comp, d))) out.push({ comp, date: d });
-    }
-  }
-  return out;
-}
-
 // When each group + date first appeared: season.firstSeen = { 'group:date': iso }. A season stamped for the first time has
 // its dates marked as old (1970), so only dates that appear after that count as new to members who had already answered.
 export function stampDates(calendar, prev) {
@@ -777,8 +759,6 @@ export function stampDates(calendar, prev) {
 }
 // Stamps for a season's new calendar: its old calendar's dates first (as old if never stamped), then the new ones as now.
 export const restamp = (season, nextCalendar) => stampDates(nextCalendar, stampDates((season && season.calendar) || [], season && season.firstSeen));
-// A date this member has not seen: it appeared after they last saved.
-export const isNewSince = (season, avail, key) => !!(season && season.firstSeen && avail && avail.updatedAt && (season.firstSeen[key] || '') > avail.updatedAt);
 
 // byDate: every group as a plain list of dates (what umpires answer), without round headings.
 export function upcomingDates(calendar, today, groups = COMPS, { byDate = false } = {}) {
