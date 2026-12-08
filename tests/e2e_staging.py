@@ -294,7 +294,7 @@ def run_test_org_setup(browser):
     try:
         sign_in(page, "officer")
         page.wait_for_selector(".who-name", timeout=30000)
-        for t in ("appointments", "game_days", "games", "rounds", "seasons"):          # nothing left from an earlier run (its dates are in the past)
+        for t in ("match_reports", "report_reopens", "appointments", "game_days", "games", "rounds", "seasons"):   # nothing left from an earlier run (its dates are in the past)
             api(page, "DELETE", f"{t}?association_id=eq.{TEST_ORG_ID}")
         api(page, "PATCH", f"availability?association_id=eq.{TEST_ORG_ID}", {"data": {}})
         page.goto(BASE + "allocate")
@@ -605,6 +605,146 @@ def write_results():
         json.dump({"meta": meta, "cases": CASES}, f)
 
 
+# ---------- past rounds: played games with appointments and match reports ----------
+EXTRA_UMPIRES = [("p-test-ump2", "e2e-umpire2@thirdumpire.test", "Test", "Umpire Two"), ("p-test-ump3", "e2e-umpire3@thirdumpire.test", "Test", "Umpire Three")]
+UMP1 = ("p-test-umpire", "Test Umpire")
+UMP2 = ("p-test-ump2", "Test Umpire Two")
+UMP3 = ("p-test-ump3", "Test Umpire Three")
+
+
+def past_saturdays():
+    """Three Saturdays already played (oldest first), the latest at least 9 days ago, so every report is past its due date."""
+    import datetime as dt
+    d = sydney_today() - dt.timedelta(days=9)
+    d -= dt.timedelta(days=(d.weekday() - 5) % 7)
+    return [d - dt.timedelta(days=14), d - dt.timedelta(days=7), d]
+
+
+def past_plan():
+    """The played games: (id, round index, format, days (0 = the Saturday, 1 = the Sunday), grade index, umpires on every day)."""
+    return [
+        ("e2e-past-1", 0, "One Day", [0], 0, [UMP1]),
+        ("e2e-past-2", 0, "One Day", [0], 1, [UMP2, UMP3]),                 # two umpires
+        ("e2e-past-3", 0, "T20", [0], 0, [UMP1, UMP2]),                     # two umpires
+        ("e2e-past-4", 1, "Two Day", [0, 1], 0, [UMP1, UMP3]),              # two days, two umpires
+        ("e2e-past-5", 1, "One Day", [0], 1, [UMP1]),
+        ("e2e-past-6", 2, "T20", [0], 1, [UMP3]),
+        ("e2e-past-7", 2, "Two Day", [0, 1], 1, [UMP1]),
+        ("e2e-past-8", 2, "One Day", [0], 0, [UMP2, UMP1]),                 # two umpires
+    ]
+
+
+def seed_past_rounds(page):
+    """Played, published rounds in the test association: One Day, Two Day and T20 games, some with two umpires on them."""
+    import datetime as dt
+    now_iso = dt.datetime.now(dt.timezone.utc).isoformat()
+    synced = api(page, "GET", f"rounds?select=*&association_id=eq.{TEST_ORG_ID}&order=start_date&limit=1")["body"][0]
+    gm = api(page, "GET", f"games?select=*&association_id=eq.{TEST_ORG_ID}&limit=1")["body"][0]
+    comp = synced["comp"]
+    grades = [g for g in (api(page, "GET", f"games?select=grade&association_id=eq.{TEST_ORG_ID}")["body"] or [])]
+    names = sorted({g["grade"] for g in grades})[:2]
+    check(len(names) == 2, f"the test association has its two grades ({names})")
+    for pid, email, first, last in EXTRA_UMPIRES:                                   # more umpires, so some games have two
+        have = api(page, "GET", f"memberships?select=pid&association_id=eq.{TEST_ORG_ID}&pid=eq.{pid}")["body"]
+        if not have:
+            r = api(page, "POST", "rpc/officer_add_person", {"aid": TEST_ORG_ID, "p": {"email": email, "first_name": first, "last_name": last, "name": f"{first} {last}"}})
+            check(r["status"] in (200, 204), f"{first} {last} was added as a person ({r['status']})")
+            r = api(page, "POST", "memberships", {"association_id": TEST_ORG_ID, "email": email, "pid": pid, "active": True, "approved": True, "membership": "Ordinary member", "member_since": sydney_today().isoformat()})
+            check(r["status"] in (200, 201), f"{first} {last} is a member ({r['status']})")
+    days = past_saturdays()
+    plan = past_plan()
+    for ri, sat in enumerate(days):
+        rid = f"{comp}-{sat.isoformat()}"
+        mine = [x for x in plan if x[1] == ri]
+        alloc, needed, by = {}, 0, {}
+        for gid, _, fmt, ds, gi, umps in mine:
+            for d in ds:
+                alloc.setdefault(gid, {})[(sat + dt.timedelta(days=d)).isoformat()] = [{"p": u[0], "n": u[1]} for u in umps]
+                needed += len(umps)
+            for u in umps:
+                by[u[0]] = by.get(u[0], 0) + 1
+        fmts = [f for f in ("One Day", "Two Day", "T20") if any(x[2] == f for x in mine)]
+        dates = sorted({(sat + dt.timedelta(days=d)).isoformat() for x in mine for d in x[3]})
+        data = {"dates": dates, "other": "", "stats": {"games": len(mine), "filled": needed, "needed": needed, "gamesFilled": len(mine), "byUmpire": by},
+                "picked": len(names), "season": synced["data"].get("season"), "source": synced["data"].get("source"),
+                "starts": [{"n": sum(1 for x in mine if x[2] == f), "date": sat.isoformat(), "type": f, "round": f"Round {ri + 1}", "later": [], "noLater": 0} for f in fmts],
+                "formats": " & ".join(fmts), "publishedAt": now_iso, "publishedAlloc": alloc}
+        r = api(page, "POST", "rounds", {"association_id": TEST_ORG_ID, "id": rid, "comp": comp, "title": f"Round {ri + 1}", "start_date": dates[0], "end_date": dates[-1], "published": True, "data": data})
+        check(r["status"] == 201, f"past round {rid} saved ({r['status']} {str(r['body'])[:120]})")
+        for gid, _, fmt, ds, gi, umps in mine:
+            r = api(page, "POST", "games", {"association_id": TEST_ORG_ID, "id": gid, "round_id": rid, "grade": names[gi], "comp": comp, "round_name": f"Round {ri + 1}",
+                                           "format": fmt, "home_name": f"{names[gi]} Home", "away_name": f"{names[gi]} Away", "status": "COMPLETED", "slots": len(umps), "removed": False,
+                                           "extra": {"homeOrg": "Test Club", "awayOrg": "Test Club"}})
+            check(r["status"] == 201, f"past game {gid} ({fmt}) saved ({r['status']} {str(r['body'])[:120]})")
+            api(page, "POST", "game_days", [{"association_id": TEST_ORG_ID, "game_id": gid, "day_no": i + 1, "date": (sat + dt.timedelta(days=d)).isoformat(), "start_time": "10:00",
+                                              "ground": "Test Oval", "address": "1 Test St", "lat": -33.8, "lng": 151.0} for i, d in enumerate(ds)])
+            r = api(page, "POST", "appointments", [{"association_id": TEST_ORG_ID, "game_id": gid, "date": (sat + dt.timedelta(days=d)).isoformat(), "slot_index": si, "pid": u[0], "name": u[1], "status": "published"}
+                                                   for d in ds for si, u in enumerate(umps)])
+            check(r["status"] == 201, f"the umpires on {gid} saved ({r['status']} {str(r['body'])[:120]})")
+    return comp
+
+
+def report_answers(fmt, home_won, incident):
+    two = fmt == "Two Day"
+    times = {"start": "10:00", "end": "17:30"}
+    a = {"attended": {"1": "yes", "2": "yes"} if two else "yes", "times": {"1": times, "2": times} if two else times,
+         "playStatus": {"1": "Played", "2": "Played"} if two else "Played",
+         "scores": {"home": {"runs": "246", "wickets": "8", "overs": "80", "declared": True, "second": {"runs": "120", "wickets": "3", "overs": "30"}}, "away": {"runs": "198", "wickets": "10", "overs": "70", "second": {"runs": "140", "wickets": "6", "overs": "40"}}} if two
+         else {"home": {"runs": "182", "wickets": "6", "overs": "40"}, "away": {"runs": "170", "wickets": "10", "overs": "38"}},
+         "result": "Outright win" if two else "Win", "winner": "home" if home_won else "away", "incidents": "yes" if incident else "no", "comments": "Good game played in the right spirit."}
+    if incident:
+        a["incidents__detail"] = "A player was spoken to about dissent."
+    return a
+
+
+def run_past(browser, officer_page):
+    """Past allocations, statistics and match reports: played rounds are made (One Day, Two Day and T20, some with two umpires),
+    the umpire sends match reports for some of them, and the officer's and umpire's pages show it all."""
+    section("Past rounds: past allocations, statistics and match reports")
+    ctx = test_context(browser, {"width": 390, "height": 844})
+    page = ctx.new_page(); CUR["page"] = page
+    page.on("pageerror", lambda e: errors.append(f"PAGE ERROR (past rounds): {e}"))
+    try:
+        comp = seed_past_rounds(officer_page)
+        # the report form is on, with the usual due time
+        asso = api(officer_page, "GET", f"associations?select=config&id=eq.{TEST_ORG_ID}")["body"][0]
+        cfg = asso.get("config") or {}
+        cfg["reportForm"] = {"enabled": True, "dueDays": 2}
+        api(officer_page, "PATCH", f"associations?id=eq.{TEST_ORG_ID}", {"config": cfg})
+        # the umpire sends reports for their games (the old ones are opened by the admin first, as they would be)
+        sign_in(page, "umpire")
+        page.wait_for_selector(".appts-page, .avail-card, .pending-card", timeout=60000)
+        email = ACCOUNTS["umpire"][0]
+        until = (__import__("datetime").datetime.now(__import__("datetime").timezone.utc) + __import__("datetime").timedelta(hours=20)).isoformat()
+        questions = page.evaluate("""async () => { const r = await import('/js/reports.js'); return r.DEFAULT_QUESTIONS().map(r.cleanQuestion); }""")
+        sat = past_saturdays()
+        import datetime as dt
+        sent = [("e2e-past-1", False, False), ("e2e-past-3", True, True), ("e2e-past-4", False, False), ("e2e-past-7", True, False)]
+        for gid, home_won, incident in sent:
+            g = next(x for x in past_plan() if x[0] == gid)
+            api(officer_page, "POST", "report_reopens", {"association_id": TEST_ORG_ID, "game_id": gid, "pid": UMP1[0], "until": until, "by_email": ACCOUNTS["officer"][0]})
+            day = sat[g[1]] + dt.timedelta(days=max(g[3]))
+            row = {"association_id": TEST_ORG_ID, "game_id": gid, "pid": UMP1[0], "email": email.lower(), "round_id": f"{comp}-{sat[g[1]].isoformat()}", "game_date": day.isoformat(),
+                   "data": {"name": UMP1[1], "answers": report_answers(g[2], home_won, incident), "questions": questions,
+                            "game": {"round": f"Round {g[1] + 1}", "comp": comp, "grade": "", "home": "", "away": "", "ground": "Test Oval", "days": [(sat[g[1]] + dt.timedelta(days=d)).isoformat() for d in g[3]]}},
+                   "submitted_at": dt.datetime.now(dt.timezone.utc).isoformat()}
+            r = api(page, "POST", "match_reports", row)
+            check(r["status"] == 201, f"the umpire's match report for {gid} ({g[2]}) was saved ({r['status']} {str(r['body'])[:150]})")
+        for pth in ("past", "reports", "stats"):
+            go(officer_page, pth); officer_page.wait_for_timeout(2500)
+            print("PAGE", pth, " | ".join(x.strip() for x in officer_page.inner_text("main").splitlines() if x.strip())[:900])
+            snap(officer_page, f"past-{pth}")
+        go(page, "stats"); page.wait_for_timeout(3000)
+        print("UMPIRE STATS", " | ".join(x.strip() for x in page.inner_text("main").splitlines() if x.strip())[:900])
+        snap(page, "past-umpire-statistics")
+    except Exception:
+        try: seen_text = " | ".join(x.strip() for x in page.inner_text("body").splitlines() if x.strip())[:700] + f" [url {page.url}]"
+        except Exception: seen_text = "(page not readable)"
+        errors.append("ERROR (past rounds): " + traceback.format_exc() + "\nThe page showed: " + seen_text)
+        record_exception(traceback.format_exc()); snap(page, "past-error")
+    return ctx
+
+
 def main():
     missing = [k for k, (_, pw) in ACCOUNTS.items() if not pw]
     if missing:
@@ -618,7 +758,8 @@ def main():
         tctx, tpage = run_test_org_setup(browser)
         vctx = run_availability(browser, tpage)
         actx = run_applicant(browser, tpage)
-        for c in (octx, uctx, tctx, vctx, actx):
+        pctx = run_past(browser, tpage)
+        for c in (octx, uctx, tctx, vctx, actx, pctx):
             c.close()
         browser.close()
     print(f"\n{passed} checks passed")
