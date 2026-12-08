@@ -58,11 +58,28 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     const idList = [...ids], batches = [];
     for (let i = 0; i < idList.length; i += 80) batches.push(idList.slice(i, i + 80));
     const appts = rid ? (await Promise.all(batches.map(b => all(() => aq().in('game_id', b))))).flat() : (await all(aq)).filter(a => ids.has(a.game_id));
+    return assemble(gs, appts);
+  };
+  const assemble = (gs, appts) => {
     const by = new Map();
     for (const a of appts) (by.get(a.game_id) || by.set(a.game_id, []).get(a.game_id)).push(a);
     const out = gs.map(g => itemToGame(g, g.game_days, by.get(g.id) || []));
     out.roundOf = new Map(gs.map(g => [g.id, g.round_id]));
     return out;
+  };
+  // Only the games one person is appointed to (with everyone on them): their appointments first, then those games, in small batches
+  // asked for together. Far less than the whole season when all that is wanted is "my games".
+  const gamesOfPerson = async (aid, pid) => {
+    const ids = [...new Set((await all(() => sb.from('appointments').select('game_id').eq('association_id', aid).eq('pid', pid))).map(a => a.game_id))];
+    const batches = [];
+    for (let i = 0; i < ids.length; i += 80) batches.push(ids.slice(i, i + 80));
+    const parts = await Promise.all(batches.map(async b => {
+      const [gs, appts] = await Promise.all([
+        all(() => sb.from('games').select('*, game_days(*)').eq('association_id', aid).in('id', b).order('id')),
+        all(() => sb.from('appointments').select('*').eq('association_id', aid).in('game_id', b))]);
+      return { gs, appts };
+    }));
+    return byRound(assemble(parts.flatMap(x => x.gs), parts.flatMap(x => x.appts)));
   };
   const byRound = games => {
     const by = new Map();
@@ -82,6 +99,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listGames(rid) { return gamesOf(id, rid); },
     // Every round's games in two queries (not two per round), each round's list by its id.
     async gamesByRound(rounds) { return byRound(await gamesOf(id, rounds)); },
+    async gamesOfPerson(pid) { return gamesOfPerson(id, pid); },
     async getAvailability(seasonId, email) { const r = await one(sb.from('availability').select('data').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return r ? r.data : null; },
     // Answering from another association's card on My availability, without opening that association.
     async saveAvailability(a) { await ok(sb.from('availability').upsert({ association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() })); },
@@ -324,6 +342,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     listGames(rid) { return gamesOf(A(), rid); },
     // Every round's games in two queries (not two per round), each round's list by its id.
     async gamesByRound(rounds) { return byRound(await gamesOf(A(), rounds)); },
+    async gamesOfPerson(pid) { return gamesOfPerson(A(), pid); },
     async saveGame(rid, g) { await saveItems(A(), rid, [g]); },
     async saveGames(rid, games) { await saveItems(A(), rid, games); },
 
@@ -405,7 +424,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 // empties it, so the person's own changes always show straight away; other people's changes appear within TTL.
 // Each caller gets its own copy of every row, so a page that edits what it was given cannot change what is kept.
 const CACHED = ['getSeason', 'getOrg', 'getSettings', 'listRounds', 'listUmpires', 'listAvailability', 'listWithdrawals', 'listAdmins', 'getUmpire', 'getUmpireByPid', 'getRound', 'listMemberships',
-  'listGames', 'gamesByRound', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens'];
+  'listGames', 'gamesByRound', 'gamesOfPerson', 'getAvailability', 'listMyOrgs', 'listStandings', 'getProfile', 'listJoinRequests', 'listJoinableOrgs', 'listFixtureLists', 'listReports', 'listMyReports', 'listReopens', 'listMyReopens'];
 // A read answered from a list already in memory (one member, or one umpire's availability, from the whole list).
 const FROM_LIST = {
   getUmpireByPid: { list: 'listUmpires', args: () => [], pick: (all, [pid]) => all.find(u => String(u.pid) === String(pid)) || null },

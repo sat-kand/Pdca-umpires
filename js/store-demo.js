@@ -151,6 +151,7 @@ export function createDemoStore() {
         async listRounds() { return Object.values(clone(x().rounds)).filter(r => r.published); },
         async listGames(rid) { return Object.values(clone(x().games[rid] || {})); },
         async gamesByRound() { return new Map(Object.entries(clone(x().games)).map(([rid, gs]) => [rid, Object.values(gs)])); },
+        async gamesOfPerson() { return this.gamesByRound(); },
         async getAvailability(seasonId, email) { return clone(x().availability[`${seasonId}__${email}`]) || null; },
         async saveAvailability(a) { x().availability[`${a.seasonId}__${a.email}`] = clone(a); save(); },
         async saveWithdrawal(w) { (x().withdrawals ||= {})[w.id] = clone(w); save(); },
@@ -171,6 +172,7 @@ export function createDemoStore() {
     async listGames(rid) { return Object.values(clone(o().games[rid] || {})); },
     // Every round's games at once, each round's list by its id.
     async gamesByRound() { return new Map(Object.entries(clone(o().games)).map(([rid, gs]) => [rid, Object.values(gs)])); },
+    async gamesOfPerson() { return this.gamesByRound(); },
     async getUmpireByPid(pid) { return clone(Object.values(o().umpires).find(u => u.pid === pid)) || null; },
     async saveGame(rid, g) { (o().games[rid] ||= {})[g.id] = clone(g); save(); },
     async saveGames(rid, games) { for (const g of games) (o().games[rid] ||= {})[g.id] = clone(g); save(); },

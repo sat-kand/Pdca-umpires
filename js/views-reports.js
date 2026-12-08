@@ -381,9 +381,10 @@ async function readers(ctx) {
   } catch (e) { console.warn('reports: other associations', e); }
   return out;
 }
-async function gamesOf(sv) {
+async function gamesOf(sv, pid) {
   const rounds = (await sv.listRounds()).filter(r => r.published);
-  const all = rounds.length ? await sv.gamesByRound() : new Map();          // every round's games in two queries, not two per round
+  // Only the games this person is appointed to (not the whole season's), each round's list by its id.
+  const all = !rounds.length ? new Map() : sv.gamesOfPerson ? await sv.gamesOfPerson(pid) : await sv.gamesByRound();
   return { rounds, by: new Map(rounds.map(r => [r.id, all.get(r.id) || []])) };
 }
 
@@ -397,7 +398,7 @@ export async function reportsDueSection(ctx) {
       const { date: today, time: now } = nowIn(orgZone(x.org));         // each association's own clock
       const form = reportForm(x.org);
       if (!form.enabled || !x.sv.listMyReports) return;
-      const [{ rounds, by }, mySent] = await Promise.all([gamesOf(x.sv), x.sv.listMyReports(S.user.email)]);
+      const [{ rounds, by }, mySent] = await Promise.all([gamesOf(x.sv, x.pid), x.sv.listMyReports(S.user.email)]);
       const mine = reportGamesFor(appointedUmpires({ rounds, gamesByRound: by, allocOf: publishedAllocFor }), x.pid, today, { now });
       if (!mine.length) return;
       const sent = new Map(mySent.map(r => [r.gameId, r]));
