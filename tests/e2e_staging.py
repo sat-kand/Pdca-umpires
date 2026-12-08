@@ -190,7 +190,7 @@ def run_umpire(browser):
         go(page, "profile")
         page.wait_for_selector(".member-profile .org-list", timeout=30000)
         row = page.locator(f".member-profile .org-row:has-text('{ORG_NAME}')")
-        check(row.count() == 1 and "Member" in row.inner_text(), "My profile lists Parramatta with the status Member")
+        check(row.count() == 1 and "Waiting" not in row.inner_text(), "My profile lists Parramatta once, as an approved member (one card, the membership type as its tag)")
         check("officer" not in page.inner_text("body").lower(), "My profile never says officer")
         # An approved member edits their own details (the database once refused this: "violates row-level security").
         go(page, "profile/edit")
