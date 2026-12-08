@@ -743,7 +743,7 @@ def run_past(browser, officer_page):
         officer_page.reload(); officer_page.wait_for_selector(".who-name", timeout=60000)      # the page read its members before the extra umpires were added
         go(officer_page, "members"); officer_page.wait_for_selector(".m-row", timeout=30000)
         for nm in ("Sam Rivers", "Jo Carter"):                                    # no availability, but on played published games this season
-            row = officer_page.locator(".m-row", has_text=re.compile(nm.replace(" ", r"\s+"))).first
+            row = officer_page.locator(".m-row", has_text=re.compile(nm.replace(" ", r"\s*"))).first
             check(row.count() == 1 and "Active Umpire" in row.inner_text(), f"{nm} is an Active Umpire from games played, with no availability")
         go(page, "stats"); page.wait_for_timeout(3000)
         t = text(page)
