@@ -730,12 +730,23 @@ def run_past(browser, officer_page):
                    "submitted_at": dt.datetime.now(dt.timezone.utc).isoformat()}
             r = api(page, "POST", "match_reports", row)
             check(r["status"] == 201, f"the umpire's match report for {gid} ({g[2]}) was saved ({r['status']} {str(r['body'])[:150]})")
-        for pth in ("past", "reports", "stats"):
-            go(officer_page, pth); officer_page.wait_for_timeout(2500)
-            print("PAGE", pth, " | ".join(x.strip() for x in officer_page.inner_text("main").splitlines() if x.strip())[:900])
-            snap(officer_page, f"past-{pth}")
+        officer_page.reload(); officer_page.wait_for_selector(".who-name", timeout=60000)
+        text = lambda pg: "\n".join(x.strip() for x in pg.inner_text("main").splitlines() if x.strip())
+        go(officer_page, "past"); officer_page.wait_for_selector(".past-row", timeout=30000)
+        rows = [r.inner_text().replace("\n", " ") for r in officer_page.locator(".past-row").all()]
+        check(len(rows) == 3 and all("Published" in r and "5/5 slots filled" in r for r in rows), f"Past Allocations lists the three played rounds, published and filled: {rows}")
+        check(any("One Day" in r and "Two Day" in r and "T20" in r for r in rows), "one past round has One Day, Two Day and T20 games")
+        go(officer_page, "reports"); officer_page.wait_for_timeout(2500)
+        t = text(officer_page); print("REPORTS", t[:600].replace("\n", " | "))
+        check("Match Reports Are Off" not in t and "Submitted" in t, "Match Reports shows the sent reports, with reports turned on")
         go(page, "stats"); page.wait_for_timeout(3000)
-        print("UMPIRE STATS", " | ".join(x.strip() for x in page.inner_text("main").splitlines() if x.strip())[:900])
+        t = text(page)
+        check(re.search(r"Test Grade A\s+4\b", t) is not None and re.search(r"Test Grade B\s+2\b", t) is not None, "Statistics counts the umpire's six played games by grade (4 in Grade A, 2 in Grade B)")
+        check(re.search(r"Match Reports Sent\s+4 of", t) is not None, "Statistics shows the 4 match reports sent")
+        for tab in ("Matches", "Career"):
+            page.get_by_role("tab", name=tab).click() if page.get_by_role("tab", name=tab).count() else page.get_by_text(tab, exact=True).first.click()
+            page.wait_for_timeout(1500)
+            print("STATS", tab, text(page)[:1000].replace("\n", " | "))
         snap(page, "past-umpire-statistics")
     except Exception:
         try: seen_text = " | ".join(x.strip() for x in page.inner_text("body").splitlines() if x.strip())[:700] + f" [url {page.url}]"
