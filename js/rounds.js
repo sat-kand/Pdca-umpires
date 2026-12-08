@@ -9,6 +9,8 @@ import { applyOrg } from './org-setup.js';
 // Bump when the information saved on each round changes shape, so stored rounds are rebuilt on the next visit.
 export const SCHEMA = 11;  // 11: the round on each start line; 10: stale 'No longer in the fixture list' warnings cleared; 6: rounds by calendar week and group; 7: every week of the season; 8: grades set to None leave no dates; 9: games filled on tiles
 export const STALE_MS = 12 * 60 * 60 * 1000;   // refetch the fixtures at most twice a day on its own
+export const PULL_GAP_MS = 2 * 60 * 1000;      // a pull to refresh on Allocate fetches from PlayHQ only if the last fetch was longer ago than this
+export const pullNeedsSync = (season, now = Date.now()) => !season || !season.updatedAt || now - Date.parse(season.updatedAt) >= PULL_GAP_MS;
 
 export const addDays = (iso, n) => { const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const lastDay = g => g.days[g.days.length - 1].date;

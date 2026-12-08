@@ -1923,10 +1923,34 @@ with sync_playwright() as p:
     print("Admin: update fixtures picks up a ground change")
     API["g-a"][0]["venue"]["name"] = "New Ground"
     API["g-a"][0]["venue"]["playingSurface"]["name"] = "New Ground"
-    check(page.locator("button:has-text('Update fixtures')").count() == 0, "the board has no Update fixtures button (it lives on the Allocate page)")
+    check(page.locator("button:has-text('Update fixtures')").count() == 0, "the board has no Update fixtures button")
     back_to_rounds()
-    page.click("button:has-text('Update fixtures')")
+    check(page.locator("button:has-text('Update fixtures')").count() == 0, "Allocate has no Update fixtures button either: a pull to refresh does it")
+    DB = "pdca-umpires-demo-v2"
+    def age_fixtures(minutes):
+        page.evaluate("""([k, m]) => { const db = JSON.parse(localStorage.getItem(k)); const s = db.orgs.pdca.season;
+            s.updatedAt = new Date(Date.now() - m * 60000).toISOString(); localStorage.setItem(k, JSON.stringify(db)); }""", [DB, minutes])
+    def pull_allocate():
+        # What a finger does in the installed app: touch at the top, drag down, let go. Then the app re-reads the page.
+        page.set_viewport_size({"width": 390, "height": 844})
+        page.evaluate("() => { sessionStorage.setItem('tu-app-preview', '1'); }")
+        page.reload(); page.wait_for_selector(".comp-tile")
+        page.evaluate("""() => { const t = (type, y) => { const ev = new Event(type, { bubbles: true }); ev.touches = type === 'touchend' ? [] : [{ clientY: y }]; document.querySelector('.alloc-home').dispatchEvent(ev); };
+            t('touchstart', 100); t('touchmove', 260); t('touchend', 260); }""")
+        page.wait_for_selector(".alloc-home")
+    def restore_desktop():
+        page.evaluate("() => { sessionStorage.removeItem('tu-app-preview'); }")
+        page.set_viewport_size({"width": 1280, "height": 900}); page.reload(); page.wait_for_selector(".comp-tile")
+    age_fixtures(1)
+    pull_allocate()
+    page.wait_for_timeout(800)
+    check("Updating fixtures" not in page.inner_text(".home-sync") and tile("Senior").count() == 1, "a pull one minute after the last fetch does not go to PlayHQ again")
+    restore_desktop()
+    age_fixtures(5)
+    pull_allocate()
     page.wait_for_function("!document.body.innerText.includes('Updating fixtures')")
+    check(re.search(r"Updated (just now|0 min ago)", page.inner_text(".home-sync")) is not None, f"a pull five minutes after the last fetch fetches again: {page.inner_text('.home-sync')!r}")
+    restore_desktop()
     tile("Senior").locator("a.tile-body").click()
     page.wait_for_selector(".change")
     check("Ground" in page.locator(".change").first.inner_text(), "ground change is flagged on the game")

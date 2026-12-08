@@ -1,7 +1,7 @@
 import test from 'node:test';
 import './pdca-groups.mjs';
 import assert from 'node:assert/strict';
-import { roundWindows, roundSets, visibleRounds, nextRoundWindow, majorityRound, currentRound, needsSync, saveSeasonAndRounds, applyFresh, defaultSlotsFn, STALE_MS, SCHEMA } from '../js/rounds.js';
+import { roundWindows, roundSets, visibleRounds, nextRoundWindow, majorityRound, currentRound, needsSync, pullNeedsSync, PULL_GAP_MS, saveSeasonAndRounds, applyFresh, defaultSlotsFn, STALE_MS, SCHEMA } from '../js/rounds.js';
 import { summarise, isPicked } from '../js/logic.js';
 
 const SEN = 'PDCA Senior Competition', JUN = 'PDCA Junior Competition', T20 = 'PDCA T20 Competition';
@@ -397,4 +397,14 @@ test('the officer\'s own group (Friday Night) stays without grades, and a new Pl
   // Its dates in two own groups: the one with most, and the officer is asked.
   assert.deepEqual(ownGroupFor(new Set(['a', 'b', 'c']), [{ key: 'p' }, { key: 'q' }], { p: ['a'], q: ['b', 'c'] }), { key: 'q', options: ['q', 'p'] });
   assert.deepEqual(ownGroupFor(new Set(['z']), [{ key: 'p' }], { p: ['a'] }), { key: null, options: [] });
+});
+
+test('a pull to refresh on Allocate fetches only if the last fetch was at least 2 minutes ago', () => {
+  const now = Date.parse('2026-12-08T10:00:00Z');
+  const at = ms => ({ updatedAt: new Date(now - ms).toISOString() });
+  assert.equal(pullNeedsSync(at(PULL_GAP_MS - 1000), now), false, 'a minute ago: nothing to fetch');
+  assert.equal(pullNeedsSync(at(PULL_GAP_MS), now), true);
+  assert.equal(pullNeedsSync(at(3600e3), now), true);
+  assert.equal(pullNeedsSync(null, now), true, 'no season yet');
+  assert.equal(pullNeedsSync({}, now), true, 'never fetched');
 });

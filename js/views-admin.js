@@ -20,7 +20,7 @@ import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, match
 import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
 import { openAddDates, openGroupChoice, seasonIsOver } from './added-dates.js';
-import { syncFixtures, currentRound, visibleRounds, needsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
+import { syncFixtures, currentRound, visibleRounds, needsSync, pullNeedsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
 
 // Suspended or rejected: not offered for games and left off availability sheets.
 const barred = u => ['suspended', 'rejected'].includes(membershipOf(u));
@@ -208,13 +208,12 @@ export async function viewAdminHome(ctx) {
     const shown = visibleRounds(state.rounds.filter(r => groupNeedsUmpires(r.comp)), today, state.more, startDay);
     setChildren(wrap,
       pageHead({ under: state.season && state.season.name, title: 'Allocate', cls: 'home-head', actions: h('div', { class: 'home-sync' },
-          h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Updated ${ago(state.season.updatedAt)}` : ''),
-          store.playhq && h('button', { class: 'btn', type: 'button', disabled: state.syncing, onclick: () => sync(true) }, 'Update fixtures')) }),
-      state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync(true) }, 'Try again')),
+          h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Updated ${ago(state.season.updatedAt)}` : '')) }),
+      state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync() }, 'Try again')),
       // A new PlayHQ competition on the dates of more than one of the officer's own groups: which one it joins.
       ((store.org && store.org.groupChoices) || []).map(ch => h('div', { class: 'notice warn added-conflicts' },
         h('span', {}, `PlayHQ has a new competition, ${ch.comp}. Choose its group.`), ' ',
-        h('button', { class: 'btn small', type: 'button', onclick: () => openGroupChoice({ store, choice: ch, onSaved: () => (store.playhq ? sync(true) : draw()) }) }, 'Choose'))),
+        h('button', { class: 'btn small', type: 'button', onclick: () => openGroupChoice({ store, choice: ch, onSaved: () => (store.playhq ? sync() : draw()) }) }, 'Choose'))),
       state.dropouts.length > 0 && h('section', { class: 'dropouts alert-bad' },
         h('button', { class: 'alert-head', type: 'button', 'aria-expanded': String(!!state.dropsOpen), onclick: () => { state.dropsOpen = !state.dropsOpen; draw(); } },
           h('strong', {}, `${state.dropouts.length} ${state.dropouts.length === 1 ? 'umpire has' : 'umpires have'} pulled out of published games`),
@@ -237,7 +236,7 @@ export async function viewAdminHome(ctx) {
       shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'btn', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
   }
 
-  async function sync(force) {
+  async function sync() {
     if (state.syncing) return;
     state.syncing = true; state.error = ''; draw();
     try { await syncFixtures(store, { today }); await load(); }
@@ -248,7 +247,9 @@ export async function viewAdminHome(ctx) {
   await load();
   draw();
   // First visit, or fixtures more than half a day old, or a competition has no round yet: fetch in the background.
-  if (store.playhq && needsSync(state.season, state.rounds, today, Date.now(), store.org)) sync();
+  // A pull to refresh on this page (set by the app, see app.js) also fetches, unless that was done a moment ago.
+  const pulled = !!S.pulledAt && Date.now() - S.pulledAt < 10000; S.pulledAt = 0;
+  if (store.playhq && (needsSync(state.season, state.rounds, today, Date.now(), store.org) || (pulled && pullNeedsSync(state.season)))) sync();
   return wrap;
 }
 

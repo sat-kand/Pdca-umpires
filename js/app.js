@@ -154,6 +154,7 @@ const ENV_LABEL = { staging: 'Staging', dev: 'Dev' }[CONFIG.env] || '';
 setupAppMode(() => render(true), async () => {
   if (!navigator.onLine) return;
   pages.clear(); if (S.store && S.store.refreshData) S.store.refreshData();
+  if (routePath() === '/allocate') S.pulledAt = Date.now();         // Allocate also fetches the fixtures from PlayHQ (not more often than every 2 minutes)
   if (S.user) await loadUser(S.user);
   await render(true);
 });
