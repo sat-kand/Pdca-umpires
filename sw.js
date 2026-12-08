@@ -42,7 +42,9 @@ const fresh = async (req, cacheName, key = req) => {
 // This build's saved copy first; from the network (and then saved) only for a file the build did not list.
 const inBuild = async (req, key) => {
   const hit = await caches.match(key, { cacheName: APP, ignoreVary: true });
-  return hit || fresh(req, APP, key);
+  if (!hit) return fresh(req, APP, key);
+  // A copy saved after a redirect (/index.html -> /) is refused for a page load, so hand back a clean one.
+  return hit.redirected ? new Response(hit.body, { status: hit.status, statusText: hit.statusText, headers: hit.headers }) : hit;
 };
 const saved = async (req, cacheName) => {
   const hit = await caches.match(req);
