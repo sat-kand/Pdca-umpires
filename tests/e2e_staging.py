@@ -740,6 +740,10 @@ def run_past(browser, officer_page):
         go(officer_page, "reports"); officer_page.wait_for_timeout(2500)
         t = text(officer_page); print("REPORTS", t[:600].replace("\n", " | "))
         check("Match Reports Are Off" not in t and "Submitted" in t, "Match Reports shows the sent reports, with reports turned on")
+        go(officer_page, "members"); officer_page.wait_for_selector(".m-row", timeout=30000)
+        for nm in ("Sam Rivers", "Jo Carter"):                                    # no availability, but on played published games this season
+            row = officer_page.locator(".m-row", has_text=nm).first
+            check(row.count() == 1 and "Active Umpire" in row.inner_text(), f"{nm} is an Active Umpire from games played, with no availability")
         go(page, "stats"); page.wait_for_timeout(3000)
         t = text(page)
         check(re.search(r"Test Grade A\s+4\b", t) is not None and re.search(r"Test Grade B\s+2\b", t) is not None, "Statistics counts the umpire's six played games by grade (4 in Grade A, 2 in Grade B)")

@@ -5,7 +5,7 @@
 // (association, type, active or not, since when), never another association's availability or games.
 
 import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask , pageHead, sectionHead } from './ui.js';
-import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, isActiveUmpire, joinSettings } from './logic.js';
+import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, isActiveUmpire, seasonStartOf, joinSettings } from './logic.js';
 import { feeFor, money, membershipTypes } from './views-org.js';
 import { myAssociationsList } from './views-join.js';
 import { phoneFrom } from './import-members.js';
@@ -68,6 +68,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   // A game goes to Past Appointments once its last day is over: a two-day game stays upcoming until day 2 is played.
   const upcoming = appts.filter(a => gameEnd(a.g) >= today);
   const past = appts.filter(a => gameEnd(a.g) < today && a.published);
+  const appointed = past.some(a => a.d.date >= seasonStartOf(today));          // on a published game already played this season
   const gamesUmpired = new Set(past.map(a => a.g.id)).size;            // a two-day game counts once
 
   // ---- pull-outs and how reliably they keep published games
@@ -183,8 +184,8 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
         (m === 'rejected' || m === 'nonmember') && btn('Approve as member', 'primary', () => set('approve', 'Approved')))),
       // Umpiring: from this season's availability, not set by hand.
       m === 'member' && h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Umpiring'), h('div', {},
-        h('span', { class: 'chip ' + (isActiveUmpire(u, avail) ? 'ok' : 'muted-chip') }, isActiveUmpire(u, avail) ? 'Active Umpire' : 'Inactive Umpire'),
-        h('div', { class: 'muted small umpiring-why' }, isActiveUmpire(u, avail) ? 'Available to at least one date this season' : 'No date marked Available this season'))));
+        h('span', { class: 'chip ' + (isActiveUmpire(u, avail, appointed) ? 'ok' : 'muted-chip') }, isActiveUmpire(u, avail, appointed) ? 'Active Umpire' : 'Inactive Umpire'),
+        h('div', { class: 'muted small umpiring-why' }, isActiveUmpire(u, avail, appointed) ? 'Available to a date, or appointed to a played game, this season' : 'No date marked Available and no played game this season'))));
   }
   drawStatus();
 
@@ -216,7 +217,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       joinSettings(store.org).custom.map(q => row(q.label, (u.answers || {})[q.key])),
       self
         ? [row('Membership Type', u.membership ? `${u.membership}${feeFor(store.org, u.membership) ? ` · ${money(feeFor(store.org, u.membership))}` : ''}` : ''),
-           h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Status'), h('span', {}, h('span', { class: 'chip ' + STATUS_CHIP[memberStatus(u, avail)] }, STATUS_LABEL[memberStatus(u, avail)]))),
+           h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Status'), h('span', {}, h('span', { class: 'chip ' + STATUS_CHIP[memberStatus(u, avail, appointed)] }, STATUS_LABEL[memberStatus(u, avail, appointed)]))),
            h('p', { class: 'muted small' }, 'The association sets your membership and membership type; you are an Active umpire once you say Available to a date. Your date of birth, address and mobile are only visible to them.')]
         : [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership Type'), typeBox),
            statusBox,
@@ -366,8 +367,13 @@ export async function viewPersonProfile(ctx) {
 
 async function membershipSection(org, view, u) {
   const season = await view.getSeason();
-  const avail = season ? await view.getAvailability(season.id, u.email) : null;
-  return { orgId: org.id, type: u.membership || '', status: [STATUS_LABEL[memberStatus(u, avail)], STATUS_CHIP[memberStatus(u, avail)]] };
+  const today = todayLocal();
+  const [avail, appointed] = await Promise.all([
+    season ? view.getAvailability(season.id, u.email) : null,
+    view.listAppointed ? view.listAppointed(seasonStartOf(today), today, u.pid).catch(() => []) : [],
+  ]);
+  const on = appointed.includes(u.pid);
+  return { orgId: org.id, type: u.membership || '', status: [STATUS_LABEL[memberStatus(u, avail, on)], STATUS_CHIP[memberStatus(u, avail, on)]] };
 }
 
 // The last day of a game (day 2 of a two-day game).

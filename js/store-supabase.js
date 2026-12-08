@@ -111,6 +111,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // Every round's games in two queries (not two per round), each round's list by its id.
     async gamesByRound(rounds) { return byRound(await gamesOf(id, rounds)); },
     async gamesOfPerson(pid) { return gamesOfPerson(id, pid); },
+    async listAppointed(from, to, pid) {                    // one person's played published games (an umpire can read only their own)
+      const q = sb.from('appointments').select('pid').eq('association_id', id).eq('status', 'published').gte('date', from).lt('date', to);
+      return [...new Set((await ok(pid ? q.eq('pid', pid) : q)).map(r => r.pid))];
+    },
     async getAvailability(seasonId, email) { const r = await one(sb.from('availability').select('data').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return r ? r.data : null; },
     // Answering from another association's card on My availability, without opening that association.
     async saveAvailability(a) { await ok(sb.from('availability').upsert({ association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() })); },
@@ -369,6 +373,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // Every round's games in two queries (not two per round), each round's list by its id.
     async gamesByRound(rounds) { return byRound(await gamesOf(A(), rounds)); },
     async gamesOfPerson(pid) { return gamesOfPerson(A(), pid); },
+    // Who was on a published game from `from` up to (not including) `to`: the pids, once each.
+    async listAppointed(from, to) {
+      const rows = await all(() => sb.from('appointments').select('pid').eq('association_id', A()).eq('status', 'published').gte('date', from).lt('date', to));
+      return [...new Set(rows.map(r => r.pid))];
+    },
     async saveGame(rid, g) { await saveItems(A(), rid, [g]); },
     async saveGames(rid, games) { await saveItems(A(), rid, games); },
 

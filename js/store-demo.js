@@ -173,6 +173,13 @@ export function createDemoStore() {
     // Every round's games at once, each round's list by its id.
     async gamesByRound() { return new Map(Object.entries(clone(o().games)).map(([rid, gs]) => [rid, Object.values(gs)])); },
     async gamesOfPerson() { return this.gamesByRound(); },
+    async listAppointed(from, to) {
+      const pids = new Set();
+      for (const r of Object.values(o().rounds)) if (r.published) for (const g of Object.values(o().games[r.id] || {})) {
+        for (const [d, arr] of Object.entries((r.publishedAlloc || {})[g.id] || {})) if (d >= from && d < to) for (const a of arr) if (a && a.p) pids.add(a.p);
+      }
+      return [...pids];
+    },
     async getUmpireByPid(pid) { return clone(Object.values(o().umpires).find(u => u.pid === pid)) || null; },
     async saveGame(rid, g) { (o().games[rid] ||= {})[g.id] = clone(g); save(); },
     async saveGames(rid, games) { for (const g of games) (o().games[rid] ||= {})[g.id] = clone(g); save(); },

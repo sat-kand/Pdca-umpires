@@ -5,7 +5,7 @@ import {
   fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
-  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
+  availStatus, availKey, seasonStartOf, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
 } from './logic.js';
 import { saveReportPdf } from './report-pdf.js';
 import { can, isFullAdmin } from './perms.js';
@@ -1210,10 +1210,16 @@ export async function viewUmpires(ctx) {
   const { store } = ctx;
   let [members, season] = await Promise.all([store.listUmpires(), store.getSeason ? store.getSeason() : null]);
   // Active umpire or Inactive member comes from this season's availability, never set by hand.
-  let availBy = {};
-  const loadAvail = async () => { availBy = season ? Object.fromEntries((await store.listAvailability(season.id || 'manual')).map(a => [a.email, a])) : {}; };
+  let availBy = {}, appointed = new Set();
+  const loadAvail = async () => {
+    const today = todayLocal();
+    [availBy, appointed] = await Promise.all([
+      season ? store.listAvailability(season.id || 'manual').then(l => Object.fromEntries(l.map(a => [a.email, a]))) : {},
+      store.listAppointed ? store.listAppointed(seasonStartOf(today), today).then(l => new Set(l)).catch(() => new Set()) : new Set(),   // on a published game already played this season
+    ]);
+  };
   await loadAvail();
-  const statusOf = u => memberStatus(u, availBy[u.email]);
+  const statusOf = u => memberStatus(u, availBy[u.email], appointed.has(u.pid));
   const wrap = h('div');
   const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } };
   const ui = homeMembers;                                // the filter and open cards stay while the page is open
@@ -1596,7 +1602,7 @@ export async function viewUmpires(ctx) {
     const umpiringCell = u => {
       if (membershipOf(u) !== 'member') return h('span', { class: 'muted' }, '\u2014');
       const on = statusOf(u) === 'active';
-      return h('span', { class: 'chip ' + (on ? 'ok' : 'muted-chip'), title: on ? 'Available to at least one date this season' : 'No date marked Available this season' }, on ? 'Active Umpire' : 'Inactive Umpire');
+      return h('span', { class: 'chip ' + (on ? 'ok' : 'muted-chip'), title: on ? 'Available to a date, or appointed to a played game, this season' : 'No date marked Available and no played game this season' }, on ? 'Active Umpire' : 'Inactive Umpire');
     };
     // Membership: where they stand.
     const membershipCell = u => {

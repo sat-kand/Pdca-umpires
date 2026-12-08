@@ -112,3 +112,11 @@ test('a mobile stored in scientific notation counts as blank, so the next upload
   const ok = planMembers({ rows, cols: { email: 0, firstName: 1, phone: 2 }, members: [{ ...had, phone: '0400 000 000' }] });
   assert.equal(ok.unchanged.length, 1, 'a proper number is still never overwritten');
 });
+
+test('a member appointed to a played published game this season is Active without any availability', () => {
+  const m = { approved: true };
+  assert.equal(memberStatus(m, null), 'inactive');
+  assert.equal(memberStatus(m, null, true), 'active');
+  assert.equal(memberStatus({ approved: true, suspended: true }, null, true), 'suspended');   // only members can be active
+  assert.equal(memberStatus({}, null, true), 'applied');
+});

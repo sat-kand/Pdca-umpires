@@ -258,7 +258,7 @@ export function compareGames(a, b) {
 //              nonmember for someone whose availability came in with a spreadsheet only. Set by the officer.
 // Umpiring:    worked out, never set by hand, separately for each association: an Active umpire is a
 //              member who said Available to at least one date (or chose a game as a player umpire) this
-//              season; everyone else (no answer, or Not available to everything) is an Inactive member.
+//              season, or was appointed to a published game already played this season; everyone else (no answer, or Not available to everything) is an Inactive member.
 export function membershipOf(u) {
   if (!u) return 'applied';
   if (u.rejected) return 'rejected';
@@ -332,14 +332,17 @@ export function missingJoinDetails(org, d) {
 export const JOIN_STATUS_LABEL = { officer: 'Admin', member: 'Member', applied: 'Waiting for Approval', suspended: 'Suspended', rejected: 'Not Approved', nonmember: 'Waiting for Approval' };
 export const JOIN_STATUS_CHIP = { officer: 'ok', member: 'ok', applied: 'warn', suspended: 'no', rejected: 'muted-chip', nonmember: 'warn' };
 // Active umpire this season: Available to at least one date, or a game chosen as a player umpire.
-export const isActiveUmpire = (u, avail) => canUmpire(u) && !!avail
-  && (Object.values(avail.days || {}).some(v => v === 'yes') || (avail.picks || []).length > 0);
+// `appointed`: they were on a published game already played this season, which counts as much as an Available answer.
+export const isActiveUmpire = (u, avail, appointed = false) => canUmpire(u)
+  && (!!appointed || (!!avail && (Object.values(avail.days || {}).some(v => v === 'yes') || (avail.picks || []).length > 0)));
+// The first day of the season a date is in (cricket seasons run July to June).
+export const seasonStartOf = date => `${+date.slice(5, 7) >= 7 ? date.slice(0, 4) : +date.slice(0, 4) - 1}-07-01`;
 // One word for both parts: active / inactive / applied / suspended / rejected / nonmember. Pass the
 // member's availability for this season (null when they have none).
-export function memberStatus(u, avail = null) {
+export function memberStatus(u, avail = null, appointed = false) {
   const m = membershipOf(u);
   if (m !== 'member') return m;
-  return isActiveUmpire(u, avail) ? 'active' : 'inactive';
+  return isActiveUmpire(u, avail, appointed) ? 'active' : 'inactive';
 }
 export const STATUS_LABEL = { applied: 'Waiting for Approval', active: 'Active Umpire', inactive: 'Inactive Umpire', nonmember: 'Not a Member', suspended: 'Suspended', rejected: 'Rejected' };
 export const STATUS_CHIP = { applied: 'warn', active: 'ok', inactive: 'muted-chip', nonmember: 'muted-chip', suspended: 'no', rejected: 'muted-chip' };
