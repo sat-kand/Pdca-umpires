@@ -210,6 +210,8 @@ def run_umpire(browser):
     return ctx, page
 
 
+import datetime as _dt
+today_iso = _dt.date.today().isoformat()
 DATE_RE = re.compile(r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{1,2} [A-Z][a-z]{2}")
 
 
@@ -261,6 +263,7 @@ def run_availability(browser, officer_page):
             sec.locator(".comp-head").click()
         check(group is not None, "a group in Parramatta has at least two dates to answer")
         label = group.locator("h2.comp-title").inner_text().strip()
+        key = group.get_attribute("data-comp")
         rows = group.locator(".drow")
         dates = [date_of(rows.nth(i).locator(".dlabel").inner_text()) for i in range(rows.count())]
         check(all(dates) and len(set(dates)) == len(dates), f"{label}: the dates to answer are {dates}")
@@ -307,36 +310,48 @@ def run_availability(browser, officer_page):
 
         # ---- the officer: Allocate -> this group -> the Assign board
         verified = {"yes": 0, "no": 0}; skipped = 0; wrong = []; visited = set()
-        for attempt in range(4):                              # this week and next; "Load next week" brings in later ones
-            officer_page.goto(BASE + "allocate")
-            officer_page.wait_for_selector(".comp-tile", timeout=60000)
+
+        def check_board(path):
+            """Open a round's Assign board and see which heading the umpire is under in each slot whose date they answered."""
+            nonlocal skipped
+            go(officer_page, path)
+            try:
+                officer_page.wait_for_selector("table.board", timeout=15000)
+            except Exception:
+                return                                           # a round with no grades chosen has no board to read
             officer_page.wait_for_timeout(1000)
-            for _ in range(attempt):
-                more = officer_page.locator("button:has-text('Load next week')")
-                if more.count():
-                    more.first.click(); officer_page.wait_for_timeout(800)
-            tiles = officer_page.locator(f".comp-tile:has(h2:text-is('{label}')):has(.tile-count)")        # a tile with grades selected
-            hrefs = [h for h in tiles.locator("a.tile-body").evaluate_all("els => els.map(e => e.getAttribute('href'))") if h not in visited]
-            for href in hrefs:
-                visited.add(href)
-                go(officer_page, href)
-                officer_page.wait_for_selector("table.board", timeout=60000)
-                officer_page.wait_for_timeout(1000)
-                slots = officer_page.evaluate("""() => [...document.querySelectorAll('select.slot')].map(s => ({ label: s.getAttribute('aria-label'),
-                    groups: [...s.querySelectorAll('optgroup')].map(g => ({ name: g.label, names: [...g.querySelectorAll('option')].map(o => o.textContent) })) }))""")
-                for sl in slots:
-                    d = date_of(sl["label"])
-                    if d not in want:
-                        continue
-                    where = [g["name"] for g in sl["groups"] if any(n.startswith(name) for n in g["names"])]
-                    if where and where[0].startswith("Already allocated"):
-                        skipped += 1; continue                       # already on a game that day: listed there, not by their answer
-                    ok = bool(where) and ((want[d] == "yes" and where[0].startswith("Available") and "Non-Member" not in where[0])
-                                          or (want[d] == "no" and where[0] == "Unavailable"))
-                    if ok: verified[want[d]] += 1
-                    else: wrong.append(f"{sl['label']}: answered {want[d]}, listed under {where or 'nobody'}")
-            if verified["yes"] and verified["no"]:
-                break
+            slots = officer_page.evaluate("""() => [...document.querySelectorAll('select.slot')].map(s => ({ label: s.getAttribute('aria-label'),
+                groups: [...s.querySelectorAll('optgroup')].map(g => ({ name: g.label, names: [...g.querySelectorAll('option')].map(o => o.textContent) })) }))""")
+            for sl in slots:
+                d = date_of(sl["label"])
+                if d not in want:
+                    continue
+                where = [g["name"] for g in sl["groups"] if any(n.startswith(name) for n in g["names"])]
+                if where and where[0].startswith("Already allocated"):
+                    skipped += 1; continue                       # already on a game that day: listed there, not by their answer
+                ok = bool(where) and ((want[d] == "yes" and where[0].startswith("Available") and "Non-Member" not in where[0])
+                                      or (want[d] == "no" and where[0] == "Unavailable"))
+                if ok: verified[want[d]] += 1
+                else: wrong.append(f"{sl['label']}: answered {want[d]}, listed under {where or 'nobody'}")
+
+        # Allocate: the group's tiles (the rounds with grades chosen), opened from the page
+        officer_page.goto(BASE + "allocate")
+        officer_page.wait_for_selector(".comp-tile", timeout=60000)
+        officer_page.wait_for_timeout(1000)
+        tiles = officer_page.locator(f".comp-tile:has(h2:text-is('{label}')):has(.tile-count)")
+        check(tiles.count() > 0, f"Allocate has a {label} tile with grades chosen")
+        for href in tiles.locator("a.tile-body").evaluate_all("els => els.map(e => e.getAttribute('href'))"):
+            visited.add(href); check_board(href)
+        # later rounds of the same group, further down the season: opened by address
+        if not (verified["yes"] and verified["no"]):
+            rounds = api(officer_page, "GET", f"rounds?select=id,end_date&association_id=eq.pdca&comp=eq.{key}&order=start_date")["body"] or []
+            for r in rounds:
+                href = f"/round/{r['id']}"
+                if href in visited or (r.get("end_date") or "9999") < today_iso:
+                    continue
+                visited.add(href); check_board(href)
+                if verified["yes"] and verified["no"] or len(visited) >= 14:
+                    break
         check(not wrong, f"on the Assign board the umpire is under the right heading in every slot checked ({'; '.join(wrong[:3]) or 'none wrong'})")
         check(verified["yes"] > 0, f"the umpire is listed under Available for dates answered Available ({verified['yes']} slot(s) checked)")
         check(verified["no"] > 0, f"the umpire is listed under Unavailable for dates answered Not Available ({verified['no']} slot(s) checked; {skipped} skipped: already allocated)")
