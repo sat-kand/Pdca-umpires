@@ -23,6 +23,13 @@ ACCOUNTS = {
     "umpire": (os.environ.get("TEST_UMPIRE_EMAIL", "test-umpire@thirdumpire.test"), os.environ.get("TEST_UMPIRE_PASSWORD", "")),
     "applicant": (os.environ.get("TEST_APPLICANT_EMAIL", "test-applicant@thirdumpire.test"), os.environ.get("TEST_APPLICANT_PASSWORD", "")),
 }
+# The test association (supabase/staging-only/test_association.sql): the join, availability and Assign board scenarios run here, not in
+# Parramatta, so they do not depend on a season being on. Its PlayHQ is faked below: dates are made up from today on every run.
+TEST_ORG_ID = os.environ.get("TEST_ASSOC_ID", "testassoc")
+TEST_ORG_NAME = os.environ.get("TEST_ASSOC_NAME", "Third Umpire Test Association")
+TEST_SEASON = "e2e-season"
+TEST_COMP = {"id": "e2e-comp-senior", "name": "Test Senior Competition"}
+TEST_GRADES = [("e2e-grade-a", "Test Grade A"), ("e2e-grade-b", "Test Grade B")]
 SHOTS = os.environ.get("SHOTS_DIR", "staging-failures")
 CHROME = os.environ.get("CHROME")           # optional: a Chrome/Chromium binary; otherwise Playwright's own
 
@@ -210,6 +217,112 @@ def run_umpire(browser):
     return ctx, page
 
 
+
+def sydney_today():
+    from zoneinfo import ZoneInfo
+    import datetime as dt
+    return dt.datetime.now(ZoneInfo("Australia/Sydney")).date()
+
+
+def test_saturdays(n=4):
+    """The next n Saturdays, the first at least two days away (so it is still ahead whatever the clock says)."""
+    import datetime as dt
+    d = sydney_today() + dt.timedelta(days=2)
+    d += dt.timedelta(days=(5 - d.weekday()) % 7)
+    return [d + dt.timedelta(days=7 * i) for i in range(n)]
+
+
+def fake_matches(grade_id, grade_name):
+    out = []
+    for r, day in enumerate(test_saturdays(), start=1):
+        for g in (1, 2):
+            out.append({
+                "id": f"{grade_id}-{day.isoformat()}-{g}", "matchType": "One Day", "status": "UPCOMING",
+                "round": {"name": f"Round {r}"},
+                "matchSchedule": [{"matchDay": 1, "startDateTime": f"{day.isoformat()}T08:30:00.000Z"}],
+                "teams": [{"isHome": True, "displayName": f"{grade_name} Home {g}", "owningOrganisation": {"name": "Test Club"}},
+                          {"isHome": False, "displayName": f"{grade_name} Away {g}", "owningOrganisation": {"name": "Test Club"}}],
+                "venue": {"name": "Test Oval", "line1": "1 Test St", "suburb": "Parramatta", "playingSurface": {"name": "Pitch 1", "latitude": -33.8, "longitude": 151.0}},
+            })
+    return out
+
+
+def fake_playhq(route):
+    """Answers the app's PlayHQ requests for the test association only (what the playhq Edge Function would), with made-up fixtures.
+    Every other request, and every other association's, goes on to the real thing."""
+    req = route.request
+    try:
+        body = json.loads(req.post_data or "{}")
+    except Exception:
+        body = {}
+    if req.method != "POST" or body.get("associationId") != TEST_ORG_ID:
+        return route.continue_()
+    action = body.get("action")
+    gid = lambda g: f"{TEST_SEASON}.{g}"
+    if action == "seasons":
+        data = {"seasons": [{"id": TEST_SEASON, "name": "Test Season", "isCurrentSeason": True, "startDate": "2026-01-01"}]}
+    elif action == "competitions":
+        data = {"competitionSeasons": [{"competition": TEST_COMP, "grades": [{"id": gid(i), "name": n} for i, n in TEST_GRADES]}]}
+    elif action == "matches":
+        name = dict((gid(i), n) for i, n in TEST_GRADES).get(body.get("gradeId"), "")
+        data = {"matches": fake_matches(body.get("gradeId", "").split(".")[-1], name)}
+    elif action == "matchesMany":
+        names = dict((gid(i), n) for i, n in TEST_GRADES)
+        data = {"grades": {g: {"matches": fake_matches(g.split(".")[-1], names.get(g, ""))} for g in body.get("gradeIds", [])}}
+    else:
+        data = {"error": "Unknown request"}
+    route.fulfill(status=200, content_type="application/json", headers={"Access-Control-Allow-Origin": "*"}, body=json.dumps(data))
+
+
+def test_context(browser, viewport, pick_org=True):
+    """A browser for the test association: Sydney time, no service worker (so the fake PlayHQ sees the requests), and the test
+    association chosen as the one to open (a person in several is otherwise opened in the first by name)."""
+    ctx = browser.new_context(viewport=viewport, timezone_id="Australia/Sydney", service_workers="block")
+    ctx.route("**/functions/v1/playhq", fake_playhq)
+    if pick_org:
+        ctx.add_init_script(f"if (location.origin === {json.dumps(BASE.rstrip('/'))}) {{ try {{ localStorage.setItem('pdca-org', {json.dumps(TEST_ORG_ID)}); localStorage.setItem('pdca-org-picked', {json.dumps(TEST_ORG_ID)}); }} catch (e) {{}} }}")
+    return ctx
+
+
+def run_test_org_setup(browser):
+    """Clears the test association's fixtures from earlier runs, then lets the app sync the made-up fixtures the way it does from PlayHQ,
+    and ticks every grade on the coming rounds, as an admin does."""
+    section("Test association: made-up fixtures for the coming Saturdays are synced and their grades chosen, like a real association's")
+    ctx = test_context(browser, {"width": 1280, "height": 900})
+    page = ctx.new_page(); CUR["page"] = page
+    page.on("pageerror", lambda e: errors.append(f"PAGE ERROR (test association): {e}"))
+    try:
+        sign_in(page, "officer")
+        page.wait_for_selector(".who-name", timeout=30000)
+        for t in ("appointments", "game_days", "games", "rounds", "seasons"):          # nothing left from an earlier run (its dates are in the past)
+            api(page, "DELETE", f"{t}?association_id=eq.{TEST_ORG_ID}")
+        api(page, "PATCH", f"availability?association_id=eq.{TEST_ORG_ID}", {"data": {}})
+        page.goto(BASE + "allocate")
+        page.wait_for_selector(".comp-tile", timeout=120000)
+        page.wait_for_timeout(1500)
+        check(page.locator(f"text={TEST_ORG_NAME}").count() > 0 or TEST_ORG_NAME.lower() in (page.inner_text("body")).lower(), f"the admin opens {TEST_ORG_NAME}")
+        rounds = api(page, "GET", f"rounds?select=id,start_date&association_id=eq.{TEST_ORG_ID}&order=start_date")["body"] or []
+        check(len(rounds) == len(test_saturdays()), f"the sync made a round for each coming Saturday ({len(rounds)} of {len(test_saturdays())})")
+        for r in rounds:                                                            # tick every grade, as an admin does on each round
+            go(page, f"round/{r['id']}")
+            page.wait_for_selector("[data-act=grades]", timeout=60000)
+            page.click("[data-act=grades]")
+            dlg = page.locator("dialog[aria-label='Select grades']")
+            dlg.wait_for(state="visible", timeout=15000)
+            dlg.locator("button.link:text-is('All')").click()
+            dlg.locator("button:text-is('Done')").click()
+            dlg.wait_for(state="detached", timeout=30000)
+        page.goto(BASE + "allocate")
+        page.wait_for_selector(".comp-tile .tile-count", timeout=60000)
+        check(page.locator(".comp-tile .tile-count").count() >= 1, "Allocate shows the Senior tile with its grades selected")
+    except Exception:
+        try: seen_text = " | ".join(x.strip() for x in page.inner_text("body").splitlines() if x.strip())[:700] + f" [url {page.url}]"
+        except Exception: seen_text = "(page not readable)"
+        errors.append("ERROR (test association): " + traceback.format_exc() + "\nThe page showed: " + seen_text)
+        record_exception(traceback.format_exc()); snap(page, "test-association-error")
+    return ctx, page
+
+
 import datetime as _dt
 today_iso = _dt.date.today().isoformat()
 DATE_RE = re.compile(r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{1,2} [A-Z][a-z]{2}")
@@ -225,7 +338,7 @@ def run_availability(browser, officer_page):
     answers on Availabilities, and on the Assign board the umpire is listed under Available for the dates answered Available and
     under Unavailable for the dates answered Not Available. Then the umpire's saved answers are put back as they were."""
     section("Availability: an umpire answers a group, the officer sees it on Availabilities and on the Assign board, then it is put back")
-    ctx = browser.new_context(viewport={"width": 390, "height": 844})
+    ctx = test_context(browser, {"width": 390, "height": 844})
     page = ctx.new_page(); CUR["page"] = page
     page.on("pageerror", lambda e: errors.append(f"PAGE ERROR (availability): {e}"))
     email = ACCOUNTS["umpire"][0]
@@ -239,7 +352,7 @@ def run_availability(browser, officer_page):
         name = page.locator("main h1").first.inner_text().strip()
         check(bool(name) and "@" not in name, f"the umpire's name is {name!r}")
         # what is saved now, to put back at the end (there is no delete rule on availability, so it is put back by updating)
-        saved_rows = api(page, "GET", f"availability?select=*&association_id=eq.pdca&email=eq.{email}")
+        saved_rows = api(page, "GET", f"availability?select=*&association_id=eq.{TEST_ORG_ID}&email=eq.{email}")
         check(saved_rows["status"] == 200, "the umpire's saved availability can be read (to put it back afterwards)")
         snapshot = saved_rows["body"]
         # dates they are appointed on are always answered Available, so the test never pulls them out of a published game
@@ -250,8 +363,8 @@ def run_availability(browser, officer_page):
         go(page, "my")
         page.wait_for_selector(".avail-card", timeout=60000)
         page.wait_for_timeout(1500)
-        card = page.locator(f".avail-card:not(.waiting-org):has(h2:has-text('{ORG_NAME}'))")
-        check(card.count() == 1, f"My availability has {ORG_NAME}'s card")
+        card = page.locator(f".avail-card:not(.waiting-org):has(h2:has-text('{TEST_ORG_NAME}'))")
+        check(card.count() == 1, f"My availability has {TEST_ORG_NAME}'s card")
         # the first group with at least two dates to answer
         group = None
         for i in range(card.locator(".comp-section[data-comp]").count()):
@@ -261,7 +374,7 @@ def run_availability(browser, officer_page):
             if sec.locator(".drow").count() >= 2:
                 group = sec; break
             sec.locator(".comp-head").click()
-        check(group is not None, "a group in Parramatta has at least two dates to answer")
+        check(group is not None, "a group in the test association has at least two dates to answer")
         label = group.locator("h2.comp-title").inner_text().strip()
         key = group.get_attribute("data-comp")
         rows = group.locator(".drow")
@@ -344,7 +457,7 @@ def run_availability(browser, officer_page):
             visited.add(href); check_board(href)
         # later rounds of the same group, further down the season: opened by address
         if not (verified["yes"] and verified["no"]):
-            rounds = api(officer_page, "GET", f"rounds?select=id,end_date&association_id=eq.pdca&comp=eq.{key}&order=start_date")["body"] or []
+            rounds = api(officer_page, "GET", f"rounds?select=id,end_date&association_id=eq.{TEST_ORG_ID}&comp=eq.{key}&order=start_date")["body"] or []
             for r in rounds:
                 href = f"/round/{r['id']}"
                 if href in visited or (r.get("end_date") or "9999") < today_iso:
@@ -363,13 +476,13 @@ def run_availability(browser, officer_page):
     finally:
         try:
             if snapshot is not None:
-                now = api(page, "GET", f"availability?select=*&association_id=eq.pdca&email=eq.{email}")["body"] or []
+                now = api(page, "GET", f"availability?select=*&association_id=eq.{TEST_ORG_ID}&email=eq.{email}")["body"] or []
                 before = {r["season_id"]: r for r in snapshot}
                 for r in now:
                     old = before.get(r["season_id"])
                     body = {"data": old["data"] if old else {}}
-                    api(page, "PATCH", f"availability?association_id=eq.pdca&season_id=eq.{r['season_id']}&email=eq.{email}", body)
-                after = {r["season_id"]: r for r in (api(page, "GET", f"availability?select=*&association_id=eq.pdca&email=eq.{email}")["body"] or [])}
+                    api(page, "PATCH", f"availability?association_id=eq.{TEST_ORG_ID}&season_id=eq.{r['season_id']}&email=eq.{email}", body)
+                after = {r["season_id"]: r for r in (api(page, "GET", f"availability?select=*&association_id=eq.{TEST_ORG_ID}&email=eq.{email}")["body"] or [])}
                 same = all((after.get(k) or {}).get("data") == r["data"] for k, r in before.items()) and all(r["data"] == {} for k, r in after.items() if k not in before)
                 check(same, "the umpire's saved answers are put back as they were, so the test can run again with the same umpire and dates")
         except Exception:
@@ -381,9 +494,9 @@ def run_availability(browser, officer_page):
 def clean_applicant(officer_page, email):
     """Remove the test applicant's membership so the same test can run again. The officer does it: once a request is
     approved the applicant can no longer take it back (the database only lets people withdraw a waiting request)."""
-    api(officer_page, "DELETE", f"availability?association_id=eq.pdca&email=eq.{email}")     # nothing is saved by this test; this is only for safety
-    api(officer_page, "DELETE", f"memberships?association_id=eq.pdca&email=eq.{email}")
-    left = api(officer_page, "GET", f"memberships?select=email&association_id=eq.pdca&email=eq.{email}")
+    api(officer_page, "DELETE", f"availability?association_id=eq.{TEST_ORG_ID}&email=eq.{email}")     # nothing is saved by this test; this is only for safety
+    api(officer_page, "DELETE", f"memberships?association_id=eq.{TEST_ORG_ID}&email=eq.{email}")
+    left = api(officer_page, "GET", f"memberships?select=email&association_id=eq.{TEST_ORG_ID}&email=eq.{email}")
     return left["status"] == 200 and left["body"] == []
 
 
@@ -405,8 +518,8 @@ def run_applicant(browser, officer_page):
               "a new sign-up's profile opens and shows every detail an association can ask for")
         go(page, "associations")
         page.wait_for_selector(".org-list", timeout=30000)
-        join = page.locator(f".org-row:has-text('{ORG_NAME}') a:has-text('Join')")
-        check(join.count() == 1, "a new person sees Parramatta in the list to join")
+        join = page.locator(f".org-row:has-text('{TEST_ORG_NAME}') a:has-text('Join')")
+        check(join.count() == 1, "a new person sees the test association in the list to join")
         join.click()
         page.wait_for_selector(".join-form", timeout=30000)
         for i, val in enumerate(("Test", "Applicant")):                   # first and last name: new people have no profile to fill them in
@@ -453,15 +566,15 @@ def run_applicant(browser, officer_page):
             check(page.evaluate("location.pathname") in ("/appointments", "/my"), f"the new member lands on My Appointments or My Availability ({page.evaluate('location.pathname')})")
             go(page, "profile")
             page.wait_for_selector(".member-profile .org-row", timeout=30000)
-            org_row = page.locator(f".member-profile .org-row:has-text('{ORG_NAME}')")
+            org_row = page.locator(f".member-profile .org-row:has-text('{TEST_ORG_NAME}')")
             row_txt = org_row.first.inner_text() if org_row.count() else ""
-            check(org_row.count() == 1 and "Member" in row_txt and "Waiting" not in row_txt, f"My profile shows them as a Member of {ORG_NAME}, no longer waiting ({row_txt!r})")
+            check(org_row.count() == 1 and "Member" in row_txt and "Waiting" not in row_txt, f"My profile shows them as a Member of {TEST_ORG_NAME}, no longer waiting ({row_txt!r})")
             go(page, "my")
             page.wait_for_selector(".avail-card", timeout=60000)
             page.wait_for_timeout(1500)
             check(page.locator(".waiting-org, .pending-card").count() == 0 and "has to approve" not in page.inner_text("body"), "My availability no longer says the request is waiting")
-            card = page.locator(f".avail-card:not(.waiting-org):has(h2:has-text('{ORG_NAME}'))")
-            check(card.count() == 1, f"My availability has {ORG_NAME}'s own card")
+            card = page.locator(f".avail-card:not(.waiting-org):has(h2:has-text('{TEST_ORG_NAME}'))")
+            check(card.count() == 1, f"My availability has {TEST_ORG_NAME}'s own card")
             check(card.locator(".comp-section").count() > 0, f"and it shows the availability form: {card.locator('.comp-section').count()} group(s) to answer ({card.inner_text()[:160]!r})")
             check("officer" not in page.inner_text("body").lower(), "the new member's page never says officer")
     except Exception:
@@ -495,9 +608,10 @@ def main():
         browser = p.chromium.launch(headless=True, args=["--no-sandbox"], **kw)
         octx, opage = run_officer(browser)
         uctx, _ = run_umpire(browser)
-        vctx = run_availability(browser, opage)
-        actx = run_applicant(browser, opage)
-        for c in (octx, uctx, vctx, actx):
+        tctx, tpage = run_test_org_setup(browser)
+        vctx = run_availability(browser, tpage)
+        actx = run_applicant(browser, tpage)
+        for c in (octx, uctx, tctx, vctx, actx):
             c.close()
         browser.close()
     print(f"\n{passed} checks passed")
