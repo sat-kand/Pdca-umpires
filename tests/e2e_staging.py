@@ -300,9 +300,11 @@ def run_test_org_setup(browser):
         page.goto(BASE + "allocate")
         page.wait_for_selector(".comp-tile", timeout=120000)
         page.wait_for_timeout(1500)
-        check(page.locator(f"text={TEST_ORG_NAME}").count() > 0 or TEST_ORG_NAME.lower() in (page.inner_text("body")).lower(), f"the admin opens {TEST_ORG_NAME}")
+        check(page.evaluate("() => localStorage.getItem('pdca-org')") == TEST_ORG_ID, f"the admin is in {TEST_ORG_NAME}, not Parramatta")
         rounds = api(page, "GET", f"rounds?select=id,start_date&association_id=eq.{TEST_ORG_ID}&order=start_date")["body"] or []
-        check(len(rounds) == len(test_saturdays()), f"the sync made a round for each coming Saturday ({len(rounds)} of {len(test_saturdays())})")
+        games = api(page, "GET", f"games?select=id&association_id=eq.{TEST_ORG_ID}")["body"] or []
+        want_games = len(test_saturdays()) * len(TEST_GRADES) * 2
+        check(len(games) == want_games and len(rounds) >= 1, f"the sync brought in all the made-up games ({len(games)} of {want_games}, in {len(rounds)} rounds)")
         for r in rounds:                                                            # tick every grade, as an admin does on each round
             go(page, f"round/{r['id']}")
             page.wait_for_selector("[data-act=grades]", timeout=60000)
