@@ -55,6 +55,7 @@ export async function loadMyGames(store, email, today) {
 const fmtDate = d => new Date(d + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
 const count = (list, key) => [...list.reduce((m, x) => m.set(key(x), (m.get(key(x)) || 0) + 1), new Map())].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0])));
 
+const lastView = new Map();       // email -> the tab and filters they left it on, so Back from a report returns to the Matches tab
 const lastLoad = new Map();       // email -> the last result, drawn at once while a fresh one loads
 
 export async function viewStats(ctx) {
@@ -66,7 +67,9 @@ export async function viewStats(ctx) {
   if (!cached) lastLoad.set(email, { games, pulls, orgs });
   let seasons = [...new Set([seasonOf(today), ...games.map(g => g.season)])].sort().reverse();
   // season: the one the Season and Matches tabs show. careerSeason: '' means every season.
-  const st = { tab: 'season', season: seasons[0], careerSeason: '', org: '' };
+  const st = { tab: 'season', season: seasons[0], careerSeason: '', org: '', ...lastView.get(email) };
+  if (!seasons.includes(st.season)) st.season = seasons[0];
+  const remember = () => lastView.set(email, { ...st });
   const root = h('div', { class: 'stats-page' });
 
   const pick = (list, season) => list.filter(g => (!season || g.season === season) && (!st.org || g.orgId === st.org));
@@ -102,6 +105,7 @@ export async function viewStats(ctx) {
   };
 
   const draw = () => {
+    remember();
     const career = st.tab === 'career';
     const season = career ? st.careerSeason : st.season;
     const list = pick(games, season);

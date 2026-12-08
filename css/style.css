@@ -1620,7 +1620,6 @@ html.app .site-foot { display: none; }
 .terms-notice strong { flex-basis: 100%; }
 .terms-check { display: flex; gap: .5rem; align-items: flex-start; flex: 1 1 18rem; font-weight: 400; }
 .terms-check input { margin-top: .25rem; width: 1.1rem; height: 1.1rem; flex: none; }
-.rep-privacy { margin: .6rem 0 0; }
 
 /* Admins and their permissions */
 .admins-list { margin: .5rem 0 1rem; }
