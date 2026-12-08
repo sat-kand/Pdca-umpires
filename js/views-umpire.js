@@ -279,9 +279,9 @@ export async function viewMy(ctx, mode = 'availability') {
   const mine = [];
   // Every published round that is not over yet (not just the latest few, which could miss the next game).
   const upcoming = rounds.filter(r => r.published && (r.end || r.start || '') >= today);
-  const gamesOf = await Promise.all(upcoming.map(r => store.listGames(r.id)));       // every round's games at once
-  for (const [i, r] of upcoming.entries()) {
-    for (const g of gamesOf[i]) {
+  const byRound = upcoming.length ? await store.gamesByRound() : new Map();       // every round's games in two queries
+  for (const r of upcoming) {
+    for (const g of byRound.get(r.id) || []) {
       if (g.removed) continue;
       // Only what the officer has published: changes since then reach umpires when they publish again.
       for (const d of g.days) if (d.date >= today && publishedAllocFor(r, g, d.date).some(a => a && a.p === u.pid)) mine.push({ g, d, r });

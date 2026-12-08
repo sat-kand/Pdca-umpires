@@ -150,6 +150,7 @@ export function createDemoStore() {
         async getOrg() { return clone(x().org) || null; },
         async listRounds() { return Object.values(clone(x().rounds)).filter(r => r.published); },
         async listGames(rid) { return Object.values(clone(x().games[rid] || {})); },
+        async gamesByRound() { return new Map(Object.entries(clone(x().games)).map(([rid, gs]) => [rid, Object.values(gs)])); },
         async getAvailability(seasonId, email) { return clone(x().availability[`${seasonId}__${email}`]) || null; },
         async saveAvailability(a) { x().availability[`${a.seasonId}__${a.email}`] = clone(a); save(); },
         async saveWithdrawal(w) { (x().withdrawals ||= {})[w.id] = clone(w); save(); },

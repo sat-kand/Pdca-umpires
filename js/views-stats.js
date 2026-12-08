@@ -29,10 +29,10 @@ export async function loadMyGames(store, email, today) {
       const [allRounds, reports, avail] = await Promise.all([view.listRounds(), loadReportStates(view, org, email, u.pid).catch(() => null),
         season ? view.getAvailability(season.id, email) : null]);
       const rounds = allRounds.filter(r => r.published);
-      const gamesOf = await Promise.all(rounds.map(r => view.listGames(r.id)));
+      const byRound = rounds.length ? await view.gamesByRound() : new Map();
       const byId = new Map();
-      rounds.forEach((r, i) => {
-        for (const g of gamesOf[i]) {
+      rounds.forEach(r => {
+        for (const g of byRound.get(r.id) || []) {
           byId.set(g.id, g);
           if (g.removed || gameEnd(g) >= today) continue;            // a two-day game counts once day 2 is over
           const mine = (g.days || []).filter(d => publishedAllocFor(r, g, d.date).some(x => x && x.p === u.pid));

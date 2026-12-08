@@ -61,6 +61,11 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     out.roundOf = new Map(gs.map(g => [g.id, g.round_id]));
     return out;
   };
+  const byRound = games => {
+    const by = new Map();
+    for (const g of games) { const k = games.roundOf.get(g.id); (by.get(k) || by.set(k, []).get(k)).push(g); }
+    return by;
+  };
   const saveItems = async (aid, rid, games) => {
     for (let i = 0; i < games.length; i += 100) await ok(sb.rpc('save_games', { aid, rid, items: games.slice(i, i + 100).map(gameToItem) }));
   };
@@ -72,6 +77,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async getOrg() { const o = rowToOrg(await one(sb.from('associations').select('*').eq('id', id))); if (o) o.flags = await flagsOf(id); return o; },
     async listRounds() { return (await all(() => sb.from('rounds').select('*').eq('association_id', id).eq('published', true))).map(rowToRound); },
     async listGames(rid) { return gamesOf(id, rid); },
+    // Every round's games in two queries (not two per round), each round's list by its id.
+    async gamesByRound() { return byRound(await gamesOf(id)); },
     async getAvailability(seasonId, email) { const r = await one(sb.from('availability').select('data').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return r ? r.data : null; },
     // Answering from another association's card on My availability, without opening that association.
     async saveAvailability(a) { await ok(sb.from('availability').upsert({ association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() })); },
@@ -314,12 +321,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     listGames(rid) { return gamesOf(A(), rid); },
     // Every round's games in two queries (not two per round), each round's list by its id.
-    async gamesByRound() {
-      const games = await gamesOf(A());
-      const by = new Map();
-      for (const g of games) { const k = games.roundOf.get(g.id); (by.get(k) || by.set(k, []).get(k)).push(g); }
-      return by;
-    },
+    async gamesByRound() { return byRound(await gamesOf(A())); },
     async saveGame(rid, g) { await saveItems(A(), rid, [g]); },
     async saveGames(rid, games) { await saveItems(A(), rid, games); },
 
