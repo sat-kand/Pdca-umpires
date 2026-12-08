@@ -852,8 +852,10 @@ async function addOrgAppointments({ host, sv, org, groups, umpire, today, season
   const keyOf = g => (org.gradeGroups || {})[g.grade] || g.comp || (groups[0] && groups[0].key) || 'all';
   const nameOf = k => (groups.find(x => x.key === k) || { name: k }).name;
   const mine = [];
-  for (const r of (await sv.listRounds()).filter(r => r.published && (r.end || r.start || '') >= today)) {
-    for (const g of await sv.listGames(r.id)) {
+  const upcoming = (await sv.listRounds()).filter(r => r.published && (r.end || r.start || '') >= today);
+  const byRound = upcoming.length ? await sv.gamesByRound(upcoming.map(r => r.id)) : new Map();
+  for (const r of upcoming) {
+    for (const g of byRound.get(r.id) || []) {
       if (g.removed) continue;
       for (const d of g.days) if (d.date >= today && publishedAllocFor(r, g, d.date).some(a => a && a.p === umpire.pid)) mine.push({ g, d, r });
     }

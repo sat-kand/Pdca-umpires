@@ -383,9 +383,8 @@ async function readers(ctx) {
 }
 async function gamesOf(sv) {
   const rounds = (await sv.listRounds()).filter(r => r.published);
-  const by = new Map();
-  for (const r of rounds) by.set(r.id, await sv.listGames(r.id));
-  return { rounds, by };
+  const all = rounds.length ? await sv.gamesByRound() : new Map();          // every round's games in two queries, not two per round
+  return { rounds, by: new Map(rounds.map(r => [r.id, all.get(r.id) || []])) };
 }
 
 // My Appointments: the reports that want attention (not sent yet and still open, opened again by an admin, or sent in the last
@@ -393,15 +392,15 @@ async function gamesOf(sv) {
 export async function reportsDueSection(ctx) {
   const { S } = ctx;
   const cards = [];
-  for (const x of await readers(ctx)) {
+  await Promise.all((await readers(ctx)).map(async x => {          // each association at the same time
     try {
       const { date: today, time: now } = nowIn(orgZone(x.org));         // each association's own clock
       const form = reportForm(x.org);
-      if (!form.enabled || !x.sv.listMyReports) continue;
-      const { rounds, by } = await gamesOf(x.sv);
+      if (!form.enabled || !x.sv.listMyReports) return;
+      const [{ rounds, by }, mySent] = await Promise.all([gamesOf(x.sv), x.sv.listMyReports(S.user.email)]);
       const mine = reportGamesFor(appointedUmpires({ rounds, gamesByRound: by, allocOf: publishedAllocFor }), x.pid, today, { now });
-      if (!mine.length) continue;
-      const sent = new Map((await x.sv.listMyReports(S.user.email)).map(r => [r.gameId, r]));
+      if (!mine.length) return;
+      const sent = new Map(mySent.map(r => [r.gameId, r]));
       let reopens = [];
       if (x.sv.listMyReopens) { try { reopens = await x.sv.listMyReopens(); } catch { /* table not there yet */ } }
       for (const l of mine) {
@@ -419,7 +418,7 @@ export async function reportsDueSection(ctx) {
             rep ? (closed ? 'View my report' : 'Edit my report') : 'Submit match report')));
       }
     } catch (e) { console.warn('reports due', x.id, e); }
-  }
+  }));
   if (!cards.length) return null;
   cards.sort((a, b) => (a.classList.contains('sent') - b.classList.contains('sent')) || b.dataset.sort.localeCompare(a.dataset.sort));
   return h('section', { class: 'rep-due-sec' }, sectionHead('Match Reports'), h('ul', { class: 'plain rep-due-list' }, cards));
