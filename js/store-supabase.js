@@ -29,7 +29,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   // A lock within this tab only is enough: it still stops two calls in this tab refreshing the session at once.
   let chain = Promise.resolve();
   const tabLock = (_name, _timeout, fn) => { const run = chain.then(fn, fn); chain = run.catch(() => {}); return run; };
-  const disk = makeDiskFetch({ net: makeTimedFetch() });
+  const disk = makeDiskFetch({ net: makeSharedFetch(makeTimedFetch()) });
   const sb = createClient(cfg.url, cfg.anonKey, { auth: { flowType: 'pkce', detectSessionInUrl: false, persistSession: true, lock: tabLock },
     global: { fetch: disk.fetch } });
   let org = null;                                               // the association in use
@@ -677,6 +677,28 @@ export function makeDiskFetch({ cacheStore = (typeof caches !== 'undefined' ? ca
     return net(input, init);
   };
   return d;
+}
+
+// The same database read asked for twice within a few seconds (start-up asks for another association's details from several
+// places at once) goes out once and every asker gets a copy of the answer. Any save empties it, so nobody reads around
+// their own change, and after the few seconds every read is fresh again.
+export function makeSharedFetch(base, { ttlMs = 3000, now = () => Date.now() } = {}) {
+  const seen = new Map();
+  return (input, init = {}) => {
+    const url = typeof input === 'string' ? input : input.url;
+    const method = String(init.method || (typeof input === 'object' && input.method) || 'GET').toUpperCase();
+    if (method !== 'GET') { seen.clear(); return base(input, init); }
+    if (!/\/rest\/v1\//.test(url) || (init.signal && init.signal.aborted)) return base(input, init);
+    const hdrs = new Headers(init.headers || (typeof input === 'object' ? input.headers : undefined));
+    const key = url + '|' + (hdrs.get('accept') || '') + '|' + (hdrs.get('authorization') || '');
+    const hit = seen.get(key);
+    if (hit && now() - hit.at < ttlMs) return hit.p.then(r => r.clone());
+    const p = Promise.resolve(base(input, init));
+    const entry = { at: now(), p };
+    seen.set(key, entry);
+    p.then(r => { if (!r || !r.ok) seen.delete(key); }, () => seen.delete(key));
+    return p.then(r => r.clone());
+  };
 }
 
 // A phone that has been asleep keeps connections that no longer work: a request on one waits for ever, and the page waits

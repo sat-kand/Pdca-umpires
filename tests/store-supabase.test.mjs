@@ -194,3 +194,18 @@ test('start-up falls back to separate reads when start_context is not there', as
   assert.equal(await s.startContext('a@x.test'), false);
   assert.equal((await s.listStandings('a@x.test')).length, 1);
 });
+
+import { makeSharedFetch } from '../js/store-supabase.js';
+test('the same read asked for twice at once goes out once; a save, or time, makes the next read go out again', async () => {
+  let n = 0, t = 0;
+  const base = async () => { n++; return new Response('[1]', { status: 200 }); };
+  const f = makeSharedFetch(base, { ttlMs: 3000, now: () => t });
+  const u = 'https://x.supabase.co/rest/v1/associations?id=eq.a';
+  const [a, b] = await Promise.all([f(u), f(u)]);
+  assert.equal(n, 1); assert.deepEqual(await a.json(), [1]); assert.deepEqual(await b.json(), [1]);
+  await f(u); assert.equal(n, 1);
+  await f(u + '2'); assert.equal(n, 2);                         // a different read is its own
+  await f('https://x.supabase.co/rest/v1/availability', { method: 'POST' }); n--;       // a save
+  await f(u); assert.equal(n, 2 + 1);                           // read again after the save
+  t = 4000; await f(u); assert.equal(n, 4);                     // and after the few seconds
+});
