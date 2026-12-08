@@ -41,6 +41,7 @@ jobs:
           playwright install --with-deps chromium
 
       - name: Wait for the staging deploy of this commit
+        id: deployed
         run: |
           want="${{ github.sha }}"
           for i in $(seq 1 60); do
@@ -78,3 +79,49 @@ jobs:
           path: staging-report/report.html
           archive: false
           retention-days: 30
+
+      # ---- The new Playwright + TypeScript suite (e2e/). It runs after the Python one, never at the same time: both use the same staging data.
+      - uses: actions/setup-node@v4
+        if: ${{ !cancelled() && steps.deployed.outcome == 'success' }}
+        with: { node-version: 22 }
+
+      - name: Install the TypeScript tests
+        if: ${{ !cancelled() && steps.deployed.outcome == 'success' }}
+        working-directory: e2e
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm run typecheck
+
+      - name: Test the staging site (Playwright + TypeScript)
+        if: ${{ !cancelled() && steps.deployed.outcome == 'success' }}
+        working-directory: e2e
+        env:
+          STAGING_URL: ${{ env.STAGING_URL }}
+          TEST_OFFICER_PASSWORD: ${{ secrets.TEST_OFFICER_PASSWORD }}
+          TEST_UMPIRE_PASSWORD: ${{ secrets.TEST_UMPIRE_PASSWORD }}
+          TEST_APPLICANT_PASSWORD: ${{ secrets.TEST_APPLICANT_PASSWORD }}
+        run: npx playwright test
+
+      - name: Build the one-file Playwright report
+        if: ${{ always() && hashFiles('e2e/playwright-report/index.html') != '' }}
+        working-directory: e2e
+        run: npm run report
+
+      - name: Keep the Playwright report (click playwright-report.html under the run's Artifacts to open it)
+        if: ${{ always() && hashFiles('e2e/playwright-report.html') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          path: e2e/playwright-report.html
+          archive: false
+          retention-days: 30
+
+      - name: Keep the full Playwright report, with traces and videos of failures (zip)
+        if: ${{ always() && hashFiles('e2e/playwright-report/index.html') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-full
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+          retention-days: 14
