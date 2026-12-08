@@ -51,10 +51,13 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   // Games with their days and appointments, for one round (or all of an association's)
   const gamesOf = async (aid, rid) => {
     const q = () => sb.from('games').select('*, game_days(*)').eq('association_id', aid).order('id');
-    const gs = await all(() => rid ? q().eq('round_id', rid) : q());
+    const gs = await all(() => Array.isArray(rid) ? q().in('round_id', rid) : rid ? q().eq('round_id', rid) : q());
     const aq = () => sb.from('appointments').select('*').eq('association_id', aid);
     const ids = new Set(gs.map(g => g.id));
-    const appts = (await all(() => rid ? aq().in('game_id', [...ids]) : aq())).filter(a => ids.has(a.game_id));
+    // Appointments of just these games, in batches asked for together (a long list in one request is too long for the address).
+    const idList = [...ids], batches = [];
+    for (let i = 0; i < idList.length; i += 80) batches.push(idList.slice(i, i + 80));
+    const appts = rid ? (await Promise.all(batches.map(b => all(() => aq().in('game_id', b))))).flat() : (await all(aq)).filter(a => ids.has(a.game_id));
     const by = new Map();
     for (const a of appts) (by.get(a.game_id) || by.set(a.game_id, []).get(a.game_id)).push(a);
     const out = gs.map(g => itemToGame(g, g.game_days, by.get(g.id) || []));
@@ -78,7 +81,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async listRounds() { return (await all(() => sb.from('rounds').select('*').eq('association_id', id).eq('published', true))).map(rowToRound); },
     async listGames(rid) { return gamesOf(id, rid); },
     // Every round's games in two queries (not two per round), each round's list by its id.
-    async gamesByRound() { return byRound(await gamesOf(id)); },
+    async gamesByRound(rounds) { return byRound(await gamesOf(id, rounds)); },
     async getAvailability(seasonId, email) { const r = await one(sb.from('availability').select('data').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return r ? r.data : null; },
     // Answering from another association's card on My availability, without opening that association.
     async saveAvailability(a) { await ok(sb.from('availability').upsert({ association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() })); },
@@ -205,11 +208,10 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     // ----- associations -----
     get org() { return org; },
     async useOrg(id) {
-      org = id ? rowToOrg(await one(sb.from('associations').select('*').eq('id', id))) : null;
-      // Features the platform owner has switched on for this association (defaults, then the association's own).
-      if (org) {
-        org.flags = await flagsOf(id);
-      }
+      // The association and its features (the platform owner's defaults, then its own) are read together.
+      const [row, flags] = id ? await Promise.all([one(sb.from('associations').select('*').eq('id', id)), flagsOf(id).catch(() => null)]) : [null, null];
+      org = id ? rowToOrg(row) : null;
+      if (org) org.flags = flags || await flagsOf(id);
       return org;
     },
     async getOrg(id) { return rowToOrg(await one(sb.from('associations').select('*').eq('id', id))); },
@@ -321,7 +323,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     listGames(rid) { return gamesOf(A(), rid); },
     // Every round's games in two queries (not two per round), each round's list by its id.
-    async gamesByRound() { return byRound(await gamesOf(A())); },
+    async gamesByRound(rounds) { return byRound(await gamesOf(A(), rounds)); },
     async saveGame(rid, g) { await saveItems(A(), rid, [g]); },
     async saveGames(rid, games) { await saveItems(A(), rid, games); },
 

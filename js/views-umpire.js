@@ -279,7 +279,7 @@ export async function viewMy(ctx, mode = 'availability') {
   const mine = [];
   // Every published round that is not over yet (not just the latest few, which could miss the next game).
   const upcoming = rounds.filter(r => r.published && (r.end || r.start || '') >= today);
-  const byRound = upcoming.length ? await store.gamesByRound() : new Map();       // every round's games in two queries
+  const byRound = upcoming.length ? await store.gamesByRound(upcoming.map(r => r.id)) : new Map();       // just these rounds' games, in two queries
   for (const r of upcoming) {
     for (const g of byRound.get(r.id) || []) {
       if (g.removed) continue;

@@ -57,16 +57,14 @@ async function loadUser(user) {
   } catch (e) { console.warn('association load failed', e); }
   if (!S.org) return;
   localStorage.setItem(ORG_KEY, S.org.id);
-  // Who they are here: all four reads go out together.
-  const [isAdmin, umpire] = await Promise.all([
+  // Who they are here: all three reads go out together (permissions are null for anyone who is not an officer).
+  const [isAdmin, umpire, perms] = await Promise.all([
     S.store.isAdmin(user.email).catch(e => { console.warn('admin check failed', e); return false; }),
-    S.store.getUmpire(user.email).catch(e => { console.warn('umpire load failed', e); return null; })]);
+    S.store.getUmpire(user.email).catch(e => { console.warn('umpire load failed', e); return null; }),
+    S.store.getMyPerms ? S.store.getMyPerms(user.email).catch(e => { console.warn('permissions', e); return null; }) : null]);
   S.isAdmin = !!isAdmin; S.umpire = umpire;
-  S.perms = null;                                       // what this admin may do: null is a Full Admin
-  if (S.isAdmin) {
-    const [perms] = await Promise.all([S.store.getMyPerms ? S.store.getMyPerms(user.email).catch(e => { console.warn('permissions', e); return null; }) : null, refreshPending(true)]);
-    S.perms = perms || null;
-  }
+  S.perms = S.isAdmin ? perms || null : null;           // what this admin may do: null is a Full Admin
+  if (S.isAdmin) await refreshPending(true);
 }
 // People waiting to join the open association, for the officer's badge and banner.
 async function refreshPending(quiet) {
