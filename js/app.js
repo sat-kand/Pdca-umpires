@@ -10,7 +10,7 @@ import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkErro
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
-import { viewStats } from './views-stats.js';
+import { viewStats, warmStats } from './views-stats.js';
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { membershipOf } from './logic.js';
@@ -349,7 +349,8 @@ function prewarmTabs() {
     } catch (e) { console.warn('could not get', path, 'ready', e); }
   };
   warming = (async () => {
-    for (const path of TAB_HOMES(S.isAdmin)) await ready(path);
+    await Promise.all(TAB_HOMES(S.isAdmin).map(ready));
+    if (!S.isAdmin) warmStats(S.store, S.user.email).catch(() => {});       // the numbers only, drawn when the tab opens
     // Officers: the boards of the next few rounds too (the Allocate tiles), so opening one is instant.
     const home = pages.get(who + '/allocate') || (main.dataset.path === '/allocate' && { view: main });
     const boards = home && home.view ? [...new Set([...home.view.querySelectorAll('a[href^="/round/"]')].map(a => a.getAttribute('href')))].filter(x => /^\/round\/[^/]+$/.test(x)).slice(0, 4) : [];

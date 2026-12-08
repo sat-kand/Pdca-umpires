@@ -58,6 +58,12 @@ const count = (list, key) => [...list.reduce((m, x) => m.set(key(x), (m.get(key(
 const lastView = new Map();       // email -> the tab and filters they left it on, so Back from a report returns to the Matches tab
 const lastLoad = new Map();       // email -> the last result, drawn at once while a fresh one loads
 
+// Fetch the statistics numbers ahead (after the home screen is up), so opening the tab draws at once.
+export async function warmStats(store, email) {
+  if (lastLoad.has(email)) return;
+  lastLoad.set(email, await loadMyGames(store, email, todayLocal()));
+}
+
 export async function viewStats(ctx) {
   const { store, S } = ctx;
   const today = todayLocal();
