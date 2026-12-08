@@ -1,7 +1,7 @@
 // Match reports: the admin's Reports page (who has sent theirs, a week at a time, as a list or one table), the form's
 // questions (picked from the question bank or written by the admin), and the umpire's own report after a game.
 
-import { isFullAdmin } from './perms.js';
+import { isFullAdmin, can } from './perms.js';
 import { h, setChildren, toast, busy, ask, todayLocal, nowLocal, popup, filterPopup, filterButton , pageHead, sectionHead } from './ui.js';
 import { fmtDay, fmtWhen, gradeShort, compKeyOf, compLabel, COMPS, publishedAllocFor, membershipOf, compareMembers, fullName } from './logic.js';
 import {
@@ -29,12 +29,14 @@ const chip = s => h('span', { class: `chip rep-st ${STATUS[s][0]}` }, STATUS[s][
 
 // ======================= the admin's Reports page =======================
 export async function viewReports(ctx) {
-  const { store } = ctx;
+  const { store, S } = ctx;
   const form = reportForm(store.org);
   const today = nowIn(orgZone(store.org)).date;
   const weekStart = Number.isInteger(store.org && store.org.weekStart) ? store.org.weekStart : 1;
   const off = !form.enabled;                              // off: no new reports are asked for, but the ones sent stay here
-  const head = pageHead({ title: 'Match Reports', cls: 'rep-head' });
+  // Report Settings opens the questions in Settings (Full Admins, and admins who may handle reports). When reports are off the note below has its own button.
+  const head = pageHead({ title: 'Match Reports', cls: 'rep-head',
+    actions: !off && can(S, 'reports') ? h('a', { class: 'btn small', href: '/settings/match-reports' }, 'Report Settings') : null });
   const offNote = off && h('section', { class: 'card rep-off-note' }, h('div', {}, h('strong', {}, 'Match Reports Are Off'),
     h('p', { class: 'muted small' }, 'Umpires are not being asked for new reports. The reports already sent are below.')),
     h('a', { class: 'btn small', href: '/settings/match-reports' }, 'Open settings'));
