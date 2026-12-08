@@ -20,6 +20,8 @@ import { viewAdminHome, viewPastAllocations, viewBoard, viewAvailabilityOverview
 
 const S = { store: null, user: null, org: null, isAdmin: false, umpire: null };
 const ORG_KEY = 'pdca-org';            // the association this browser last used
+const PICK_KEY = 'pdca-org-picked';   // the one they chose themselves (an automatic choice is not remembered over an association they officiate)
+const pickedOrg = () => { try { const id = localStorage.getItem(ORG_KEY); return id && localStorage.getItem(PICK_KEY) === id ? id : null; } catch (e) { return null; } };
 // Links shared before pages had real paths (/#/join/bcdca) still work.
 if (/^#\/./.test(location.hash)) history.replaceState(null, '', location.hash.slice(1));
 const NEXT_KEY = 'pdca-join-next';      // an association's join link opened before signing in: where to go once they have
@@ -41,12 +43,12 @@ async function loadUser(user) {
     const standingsP = (S.store.listStandings ? S.store.listStandings(user.email) : Promise.resolve([])).catch(() => []);
     S.myOrgs = await S.store.listMyOrgs(user.email);             // every association they are an officer or member of (or waiting to join): the switcher
     const mine = S.myOrgs.map(o => o.id);
-    let id = localStorage.getItem(ORG_KEY);
-    // Nobody has to pick one: My page shows them all. Open the first by name until they use another.
-    S.myOrgs.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-    if (!mine.includes(id)) id = S.myOrgs.length ? S.myOrgs[0].id : null;
     const standings = await standingsP;
     S.officerIn = standings.filter(st => st.officer).map(st => st.orgId);
+    let id = pickedOrg();
+    // Nobody has to pick one: My page shows them all. Open one they officiate first (by name), else the first by name, until they choose another.
+    S.myOrgs.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
+    if (!mine.includes(id)) { const o = S.myOrgs.find(x => S.officerIn.includes(x.id)) || S.myOrgs[0]; id = o ? o.id : null; }
     // An umpire's page is built around an association they are a member of, never one they are still waiting to
     // join (the others, waiting ones included, show on the same page below it).
     const memberOf = standings.filter(st => st.u && membershipOf(st.u) === 'member').map(st => st.orgId);
@@ -118,7 +120,7 @@ async function checkNewDates() {    // the count on the tab and the notice on th
 // Switching association keeps the page they are on, showing that association's content instead.
 function chooseOrg(id, opts = {}) { document.documentElement.classList.add('working'); return busyWhile(() => switchOrg(id, opts)); }
 async function switchOrg(id, opts = {}) {
-  localStorage.setItem(ORG_KEY, id);
+  localStorage.setItem(ORG_KEY, id); localStorage.setItem(PICK_KEY, id);
   S.openGroup = opts.open || '';                        // a group to open on My availability
   if (S.user) await loadUser(S.user);
   const path = routePath();
@@ -343,7 +345,7 @@ function prewarmTabs() {
     try {
       let view = await buildPage(path);
       if (!(view instanceof Node) || (view.matches && view.matches('.notice')) || pages.has(who + path)) return;
-      if (!S.isAdmin && path === '/profile') view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut }));
+      if (!S.isAdmin && path === '/profile') view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut, switchTo: switchable().map(o => ({ name: o.name, onclick: () => chooseOrg(o.id) })) }));
       pages.set(who + path, { view, at: Date.now(), ver: S.store.dataVersion });
     } catch (e) { console.warn('could not get', path, 'ready', e); }
   };
@@ -471,7 +473,7 @@ async function renderPage(quiet) {
   const fresh = main.dataset.path !== path;            // a new page fades in; redrawing the same page swaps in place
   main.classList.remove('busy');
   // Umpires in the installed app: Sign out at the foot of the Profile tab (the top bar has no account button for them).
-  if (isAppMode() && S.user && !S.isAdmin && path === '/profile' && view instanceof Node) view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut }));
+  if (isAppMode() && S.user && !S.isAdmin && path === '/profile' && view instanceof Node) view = h('div', {}, view, accountList({ email: S.user.email, signOut: appSignOut, switchTo: switchable().map(o => ({ name: o.name, onclick: () => chooseOrg(o.id) })) }));
   if (keepKey && view instanceof Node && !(view.matches && view.matches('.notice'))) {
     pages.set(keepKey, { view, at: Date.now(), ver: S.store.dataVersion });      // as of now: saves made while the page loaded (a fixtures sync) do not count against it
     if (pages.size > 20) pages.delete(pages.keys().next().value);
