@@ -302,8 +302,13 @@ def run_test_org_setup(browser):
         page.wait_for_timeout(1500)
         check(page.evaluate("() => localStorage.getItem('pdca-org')") == TEST_ORG_ID, f"the admin is in {TEST_ORG_NAME}, not Parramatta")
         rounds = api(page, "GET", f"rounds?select=id,start_date&association_id=eq.{TEST_ORG_ID}&order=start_date")["body"] or []
-        games = api(page, "GET", f"games?select=id&association_id=eq.{TEST_ORG_ID}")["body"] or []
         want_games = len(test_saturdays()) * len(TEST_GRADES) * 2
+        for _ in range(60):                                                         # the rounds are saved a few at a time: wait for the last
+            games = api(page, "GET", f"games?select=id&association_id=eq.{TEST_ORG_ID}")["body"] or []
+            if len(games) >= want_games:
+                break
+            page.wait_for_timeout(1000)
+        rounds = api(page, "GET", f"rounds?select=id,start_date&association_id=eq.{TEST_ORG_ID}&order=start_date")["body"] or []
         check(len(games) == want_games and len(rounds) >= 1, f"the sync brought in all the made-up games ({len(games)} of {want_games}, in {len(rounds)} rounds)")
         for r in rounds:                                                            # tick every grade, as an admin does on each round
             go(page, f"round/{r['id']}")
