@@ -34,7 +34,7 @@ small { display: block; }
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 1rem; }
 .round-card { text-decoration: none; color: inherit; display: block; margin: 0; } .round-card:hover { border-color: var(--green); }
 .row-between { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
-.btn { display: inline-block; font: inherit; padding: .5rem .9rem; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px; cursor: pointer; text-decoration: none; }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .3em; text-align: center; font: inherit; padding: .5rem .9rem; border: 1px solid var(--line); background: #fff; color: var(--ink); border-radius: 8px; cursor: pointer; text-decoration: none; }
 .btn:hover { border-color: var(--green); color: var(--green-d); }
 .btn.primary { background: var(--green); border-color: var(--green); color: #fff; } .btn.primary:hover { background: var(--green-d); color: #fff; }
 .btn.wide { width: 100%; padding: .7rem; font-weight: 600; }
