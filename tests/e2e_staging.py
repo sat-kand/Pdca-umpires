@@ -742,6 +742,7 @@ def run_past(browser, officer_page):
         check("Match Reports Are Off" not in t and "Submitted" in t, "Match Reports shows the sent reports, with reports turned on")
         officer_page.reload(); officer_page.wait_for_selector(".who-name", timeout=60000)      # the page read its members before the extra umpires were added
         go(officer_page, "members"); officer_page.wait_for_selector(".m-row", timeout=30000)
+        print("MEMBERS", officer_page.locator(".m-row").count(), officer_page.inner_text("main")[:900].replace("\n", " | "))
         for nm in ("Sam Rivers", "Jo Carter"):                                    # no availability, but on played published games this season
             row = officer_page.locator(".m-row", has_text=nm).first
             check(row.count() == 1 and "Active Umpire" in row.inner_text(), f"{nm} is an Active Umpire from games played, with no availability")
