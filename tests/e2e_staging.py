@@ -743,6 +743,9 @@ def run_past(browser, officer_page):
         go(officer_page, "members"); officer_page.wait_for_selector(".m-row", timeout=30000)
         for nm in ("Sam Rivers", "Jo Carter"):                                    # no availability, but on played published games this season
             row = officer_page.locator(".m-row", has_text=nm).first
+            print("MEMBER ROW", nm, row.count(), row.inner_text().replace("\n", " | ") if row.count() else "")
+            print("APPOINTED", officer_page.evaluate("""async () => { const { CONFIG } = await import('/js/config.js'); const k = Object.keys(localStorage).find(x => /auth-token/.test(x)); const t = JSON.parse(localStorage[k]).access_token;
+              const r = await fetch(CONFIG.supabase.url + "/rest/v1/appointments?select=pid,date&status=eq.published&association_id=eq.testassoc&pid=eq.p-e2e-sam", { headers: { apikey: CONFIG.supabase.anonKey, Authorization: "Bearer " + t } }); return r.status + " " + (await r.text()).slice(0, 200); }"""))
             check(row.count() == 1 and "Active Umpire" in row.inner_text(), f"{nm} is an Active Umpire from games played, with no availability")
         go(page, "stats"); page.wait_for_timeout(3000)
         t = text(page)
