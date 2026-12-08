@@ -1,6 +1,6 @@
 // Cloudflare Pages build: point config.js at this environment's Supabase project, then copy the site into dist/.
 import { execFileSync } from 'node:child_process';
-import { cpSync, rmSync, mkdirSync, writeFileSync, readFileSync } from 'node:fs';
+import { cpSync, rmSync, mkdirSync, writeFileSync, readFileSync, readdirSync } from 'node:fs';
 import { appEnv, ENV_LOOK } from './app-env.mjs';
 
 execFileSync('node', ['scripts/write-config.mjs'], { stdio: 'inherit' });
@@ -11,7 +11,9 @@ for (const p of ['index.html', '_headers', 'manifest.webmanifest', 'css', 'js', 
 writeFileSync('dist/version.json', JSON.stringify({ sha: process.env.CF_PAGES_COMMIT_SHA || '', builtAt: new Date().toISOString() }));
 // The service worker carries this build's id, so each deployment replaces the copy saved on phones.
 const build = (process.env.CF_PAGES_COMMIT_SHA || String(Date.now())).slice(0, 12);
-writeFileSync('dist/sw.js', readFileSync('sw.js', 'utf8').replace('__BUILD__', build));
+// Every code file is saved with the build (a mix of old and new files would break the app), so the list comes from what was copied.
+const files = readdirSync('dist/js').filter(f => f.endsWith('.js')).map(f => `/js/${f}`);
+writeFileSync('dist/sw.js', readFileSync('sw.js', 'utf8').replace('__BUILD__', build).replace('...__FILES__', files.map(f => JSON.stringify(f)).join(', ')));
 // Staging and dev install as their own differently named, differently coloured app, so they are never mistaken for the real one.
 const env = appEnv(), look = ENV_LOOK[env];
 if (look) {

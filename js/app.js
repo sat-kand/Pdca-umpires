@@ -36,14 +36,15 @@ async function loadUser(user) {
   try {
     // Someone is only ever "in" an association they have asked to join (or are an officer of): a link or a
     // remembered choice for any other one means nothing until they have joined it.
+    // The two reads that need only the email go out together, not one after the other.
+    const standingsP = (S.store.listStandings ? S.store.listStandings(user.email) : Promise.resolve([])).catch(() => []);
     S.myOrgs = await S.store.listMyOrgs(user.email);             // every association they are an officer or member of (or waiting to join): the switcher
     const mine = S.myOrgs.map(o => o.id);
     let id = localStorage.getItem(ORG_KEY);
     // Nobody has to pick one: My page shows them all. Open the first by name until they use another.
     S.myOrgs.sort((a, b) => (a.name || '').localeCompare(b.name || ''));
     if (!mine.includes(id)) id = S.myOrgs.length ? S.myOrgs[0].id : null;
-    let standings = [];
-    try { standings = S.store.listStandings ? await S.store.listStandings(user.email) : []; } catch { standings = []; }
+    const standings = await standingsP;
     S.officerIn = standings.filter(st => st.officer).map(st => st.orgId);
     // An umpire's page is built around an association they are a member of, never one they are still waiting to
     // join (the others, waiting ones included, show on the same page below it).
@@ -56,11 +57,16 @@ async function loadUser(user) {
   } catch (e) { console.warn('association load failed', e); }
   if (!S.org) return;
   localStorage.setItem(ORG_KEY, S.org.id);
-  try { S.isAdmin = await S.store.isAdmin(user.email); } catch (e) { console.warn('admin check failed', e); }
+  // Who they are here: all four reads go out together.
+  const [isAdmin, umpire] = await Promise.all([
+    S.store.isAdmin(user.email).catch(e => { console.warn('admin check failed', e); return false; }),
+    S.store.getUmpire(user.email).catch(e => { console.warn('umpire load failed', e); return null; })]);
+  S.isAdmin = !!isAdmin; S.umpire = umpire;
   S.perms = null;                                       // what this admin may do: null is a Full Admin
-  if (S.isAdmin && S.store.getMyPerms) { try { S.perms = await S.store.getMyPerms(user.email); } catch (e) { console.warn('permissions', e); } }
-  try { S.umpire = await S.store.getUmpire(user.email); } catch (e) { console.warn('umpire load failed', e); }
-  if (S.isAdmin) await refreshPending(true);
+  if (S.isAdmin) {
+    const [perms] = await Promise.all([S.store.getMyPerms ? S.store.getMyPerms(user.email).catch(e => { console.warn('permissions', e); return null; }) : null, refreshPending(true)]);
+    S.perms = perms || null;
+  }
 }
 // People waiting to join the open association, for the officer's badge and banner.
 async function refreshPending(quiet) {
@@ -327,7 +333,7 @@ for (const ev of ['pointerdown', 'keydown', 'touchstart']) window.addEventListen
 const touchedSince = t => lastTouch > t;
 
 // Every tab's first page is built quietly once the app is open, so tapping a tab shows it at once.
-const TAB_HOMES = isAdmin => isAdmin ? ['/allocate', '/availability', '/reports', '/members', '/more'].filter(p => canOpen(S, p)) : ['/appointments', '/my', '/stats', '/profile'];
+const TAB_HOMES = isAdmin => isAdmin ? ['/allocate', '/availability', '/reports', '/members', '/more'].filter(p => canOpen(S, p)) : ['/appointments', '/my', '/profile'];       // Statistics is not made ready ahead: it reads every round
 let warming = null;
 function prewarmTabs() {
   if (warming || !isAppMode() || !S.user || !S.org || typeof S.store.dataVersion !== 'number') return warming || Promise.resolve();
@@ -549,7 +555,7 @@ function startLaunch() {
   document.body.append(h('div', { id: 'launch', 'aria-hidden': 'true' },
     h('img', { src: '/img/logo.svg', alt: '', width: 96, height: 96 }), h('div', { class: 'launch-name' }, CONFIG.appName || 'Third Umpire'),
     h('span', { class: 'launch-ring' })));
-  launchCap = setTimeout(endLaunch, 12000);           // whatever happens, the app appears
+  launchCap = setTimeout(endLaunch, 8000);           // whatever happens, the app appears
 }
 function endLaunch() {
   clearTimeout(launchCap);
@@ -630,9 +636,9 @@ async function boot() {
     started = true; clearTimeout(slow);
     await render();                                   // always draw a page, even if part of the account failed to load
     if (launching) {
-      // Installed app: while the logo shows, every tab (and the next round boards) is built with the latest data,
-      // so once it goes everything opens at once. Never more than a few seconds: a slow network gets the app anyway.
-      await Promise.race([prewarmTabs(), new Promise(r => setTimeout(r, 6000))]);
+      // Installed app: the logo goes once the first page is drawn; the other tabs are made ready behind it, and
+      // a tab tapped before then simply loads. A short grace (never longer) lets the quick ones be ready.
+      await Promise.race([prewarmTabs(), new Promise(r => setTimeout(r, 1200))]);
       endLaunch();
       setTimeout(prewarmTabs, 400);                   // anything a save during the launch left out
     }

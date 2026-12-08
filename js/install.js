@@ -26,6 +26,9 @@ export function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   // After the first screen is up, so it never slows the first visit.
   addEventListener('load', () => setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), 1500));
+  // A newer version arrives while the app is still starting up: start again on it. Later on it waits for the next launch.
+  const had = !!navigator.serviceWorker.controller, openedAt = Date.now();
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && Date.now() - openedAt < 20000) location.reload(); });
 }
 
 // Signing out removes the data kept for offline use, so the next person on this phone never sees it.

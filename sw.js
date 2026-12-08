@@ -1,13 +1,12 @@
 // Third Umpire service worker. It makes the app installable, opens it quickly, and keeps it usable with no signal:
-// - pages, code and styles: fetched fresh when online (so a new version shows straight away), the saved copy when offline;
+// - pages, code and styles: the copy saved with this build, at once (every build saves a whole new set, and the app reloads
+//   itself at start-up when a newer one has arrived), so opening the app never waits on the network;
 // - fonts, images and the Supabase library: from the phone once saved (they never change under the same name);
 // - data reads from the database: fresh when online, the last copy when offline (so umpires still see their appointments).
 // Writes, sign-in and anything else are never touched. Signing out clears the saved data.
 const BUILD = '__BUILD__';
 const APP = `tu-app-${BUILD}`, STATIC = 'tu-static-v1', DATA = 'tu-data-v1';
-const CORE = ['/', '/index.html', '/manifest.webmanifest', '/css/style.css', '/js/app.js', '/js/config.js', '/js/ui.js', '/js/logic.js', '/js/rounds.js',
-  '/js/views-admin.js', '/js/views-umpire.js', '/js/views-member.js', '/js/views-org.js', '/js/views-join.js', '/js/store-supabase.js', '/js/supabase-map.js',
-  '/js/withdrawals.js', '/js/player-umpire.js', '/js/org-setup.js', '/js/install.js', '/js/app-shell.js', '/img/logo.svg', '/img/favicon.svg', '/fonts/GoogleSans-Medium.woff'];
+const CORE = ['/', '/index.html', '/manifest.webmanifest', '/css/style.css', ...__FILES__, '/img/logo.svg', '/img/favicon.svg', '/fonts/GoogleSans-Medium.woff'];
 
 self.addEventListener('install', e => {
   // Save what can be saved; a missing file must not stop the app installing.
@@ -40,6 +39,11 @@ const fresh = async (req, cacheName, key = req) => {
     throw err;
   }
 };
+// This build's saved copy first; from the network (and then saved) only for a file the build did not list.
+const inBuild = async (req, key) => {
+  const hit = await caches.match(key, { cacheName: APP, ignoreVary: true });
+  return hit || fresh(req, APP, key);
+};
 const saved = async (req, cacheName) => {
   const hit = await caches.match(req);
   if (hit) return hit;
@@ -54,9 +58,9 @@ self.addEventListener('fetch', e => {
   const url = new URL(req.url);
   if (url.origin === location.origin) {
     if (url.pathname === '/version.json' || url.pathname === '/sw.js') return;
-    if (req.mode === 'navigate') { e.respondWith(fresh(req, APP, '/index.html')); return; }       // every page is the same index.html
+    if (req.mode === 'navigate') { e.respondWith(inBuild(req, '/index.html')); return; }       // every page is the same index.html
     if (/^\/(fonts|img)\//.test(url.pathname)) { e.respondWith(saved(req, STATIC)); return; }
-    e.respondWith(fresh(req, APP, url.pathname === '/' ? '/index.html' : url.pathname));
+    e.respondWith(inBuild(req, url.pathname === '/' ? '/index.html' : url.pathname));
     return;
   }
   if (url.hostname === 'esm.sh') { e.respondWith(saved(req, STATIC)); return; }                   // a fixed version of the Supabase library
