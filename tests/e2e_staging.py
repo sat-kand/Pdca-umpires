@@ -296,6 +296,7 @@ def run_test_org_setup(browser):
         page.wait_for_selector(".who-name", timeout=30000)
         for t in ("match_reports", "report_reopens", "appointments", "game_days", "games", "rounds", "seasons"):   # nothing left from an earlier run (its dates are in the past)
             api(page, "DELETE", f"{t}?association_id=eq.{TEST_ORG_ID}")
+        api(page, "DELETE", f"memberships?association_id=eq.{TEST_ORG_ID}&pid=in.(p-test-ump2,p-test-ump3)")       # the extra umpires of an earlier version of the test
         api(page, "PATCH", f"availability?association_id=eq.{TEST_ORG_ID}", {"data": {}})
         page.goto(BASE + "allocate")
         page.wait_for_selector(".comp-tile", timeout=120000)
@@ -606,10 +607,10 @@ def write_results():
 
 
 # ---------- past rounds: played games with appointments and match reports ----------
-EXTRA_UMPIRES = [("p-test-ump2", "e2e-umpire2@thirdumpire.test", "Test", "Umpire Two"), ("p-test-ump3", "e2e-umpire3@thirdumpire.test", "Test", "Umpire Three")]
+EXTRA_UMPIRES = [("p-e2e-sam", "e2e-sam.rivers@thirdumpire.test", "Sam", "Rivers"), ("p-e2e-jo", "e2e-jo.carter@thirdumpire.test", "Jo", "Carter")]
 UMP1 = ("p-test-umpire", "Test Umpire")
-UMP2 = ("p-test-ump2", "Test Umpire Two")
-UMP3 = ("p-test-ump3", "Test Umpire Three")
+UMP2 = ("p-e2e-sam", "Sam Rivers")           # names that do not contain the test umpire's, so the availability checks never mix them up
+UMP3 = ("p-e2e-jo", "Jo Carter")
 
 
 def past_saturdays():
