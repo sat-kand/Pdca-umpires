@@ -71,11 +71,10 @@ jobs:
         if: always()
         run: python tests/make_report.py staging-report
 
-      - name: Keep the report (open report.html from the run's Artifacts, any time in the next 30 days)
+      - name: Keep the report (click report.html under the run's Artifacts to open it in the browser, any time in the next 30 days)
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
-          name: staging-e2e-report
           path: staging-report/report.html
+          archive: false
           retention-days: 30
-          if-no-files-found: ignore
