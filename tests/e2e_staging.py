@@ -210,6 +210,159 @@ def run_umpire(browser):
     return ctx, page
 
 
+DATE_RE = re.compile(r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun), \d{1,2} [A-Z][a-z]{2}")
+
+
+def date_of(text):
+    m = DATE_RE.search(text or "")
+    return m.group(0) if m else None
+
+
+def run_availability(browser, officer_page):
+    """An umpire answers a group's availability (a mix of Available and Not Available) and saves it. The officer sees the same
+    answers on Availabilities, and on the Assign board the umpire is listed under Available for the dates answered Available and
+    under Unavailable for the dates answered Not Available. Then the umpire's saved answers are put back as they were."""
+    section("Availability: an umpire answers a group, the officer sees it on Availabilities and on the Assign board, then it is put back")
+    ctx = browser.new_context(viewport={"width": 390, "height": 844})
+    page = ctx.new_page(); CUR["page"] = page
+    page.on("pageerror", lambda e: errors.append(f"PAGE ERROR (availability): {e}"))
+    email = ACCOUNTS["umpire"][0]
+    snapshot = None
+    try:
+        sign_in(page, "umpire")
+        page.wait_for_selector(".appts-page, .avail-card, .pending-card", timeout=60000)
+        page.wait_for_timeout(1000)
+        go(page, "profile")                                                    # their name, as the officer's pages show it
+        page.wait_for_selector(".member-profile", timeout=30000)
+        name = page.locator("main h1").first.inner_text().strip()
+        check(bool(name) and "@" not in name, f"the umpire's name is {name!r}")
+        # what is saved now, to put back at the end (there is no delete rule on availability, so it is put back by updating)
+        saved_rows = api(page, "GET", f"availability?select=*&association_id=eq.pdca&email=eq.{email}")
+        check(saved_rows["status"] == 200, "the umpire's saved availability can be read (to put it back afterwards)")
+        snapshot = saved_rows["body"]
+        # dates they are appointed on are always answered Available, so the test never pulls them out of a published game
+        go(page, "appointments")
+        page.wait_for_selector(".appts-page", timeout=60000)
+        page.wait_for_timeout(1000)
+        appointed = set(DATE_RE.findall(page.inner_text("body")))
+        go(page, "my")
+        page.wait_for_selector(".avail-card", timeout=60000)
+        page.wait_for_timeout(1500)
+        card = page.locator(f".avail-card:not(.waiting-org):has(h2:has-text('{ORG_NAME}'))")
+        check(card.count() == 1, f"My availability has {ORG_NAME}'s card")
+        # the first group with at least two dates to answer
+        group = None
+        for i in range(card.locator(".comp-section[data-comp]").count()):
+            sec = card.locator(".comp-section[data-comp]").nth(i)
+            sec.locator(".comp-head").click()
+            page.wait_for_timeout(300)
+            if sec.locator(".drow").count() >= 2:
+                group = sec; break
+            sec.locator(".comp-head").click()
+        check(group is not None, "a group in Parramatta has at least two dates to answer")
+        label = group.locator("h2.comp-title").inner_text().strip()
+        rows = group.locator(".drow")
+        dates = [date_of(rows.nth(i).locator(".dlabel").inner_text()) for i in range(rows.count())]
+        check(all(dates) and len(set(dates)) == len(dates), f"{label}: the dates to answer are {dates}")
+
+        def plan(flip):
+            return {d: ("yes" if d in appointed or (i % 2 == 0) != flip else "no") for i, d in enumerate(dates)}
+        want = plan(False)
+        for flip in (False, True):                       # the answers differ from what is saved (else Save stays off): try the other mix
+            want = plan(flip)
+            for i, d in enumerate(dates):
+                row = rows.nth(i)
+                btn = row.locator(f"button.opt.{want[d]}")
+                if "on" not in (btn.get_attribute("class") or "").split():
+                    btn.click()
+            page.wait_for_timeout(300)
+            if group.locator(".savebar-btns .btn.primary").is_enabled():
+                break
+        check(group.locator(".savebar-btns .btn.primary").is_enabled(), "the mix of answers is a change, so it can be saved")
+        yes_dates = [d for d in dates if want[d] == "yes"]; no_dates = [d for d in dates if want[d] == "no"]
+        check(len(yes_dates) >= 1 and len(no_dates) >= 1, f"the answers are a mix: Available {yes_dates}; Not Available {no_dates}")
+        group.locator(".savebar-btns .btn.primary").click()
+        page.wait_for_selector(".toast", timeout=30000)
+        msg = page.locator(".toast").last.inner_text()
+        check("availability saved" in msg and "down for" not in msg, f"the umpire saves {label} ({msg!r})")
+        summary = group.locator(".group-summary").inner_text()
+        check(summary.startswith(f"{len(yes_dates)} available") and f"{len(no_dates)} not available" in summary, f"the group line says what was answered ({summary!r})")
+
+        # ---- the officer: Availabilities
+        CUR["page"] = officer_page
+        officer_page.goto(BASE + "availability")
+        officer_page.wait_for_selector("nav.tabs .tab", timeout=60000)
+        officer_page.locator(f"nav.tabs .tab:text-is('{label}')").click()
+        officer_page.wait_for_selector("table.board", timeout=30000)
+        officer_page.fill(".grid-search", name)
+        officer_page.wait_for_timeout(800)
+        trs = officer_page.locator("table.board tbody tr")
+        check(trs.count() == 1, f"Availabilities lists the umpire once ({name!r}, {trs.count()} row(s))")
+        seen = {}
+        for t in officer_page.locator("table.board tbody tr button.avbtn").evaluate_all("els => els.map(e => e.title)"):
+            d = date_of(t); m = re.search(r": (Available|Not Available|No Answer)\b", t)
+            if d and m:
+                seen[d] = {"Available": "yes", "Not Available": "no"}.get(m.group(1), "none")
+        check(all(seen.get(d) == want[d] for d in dates), f"the officer sees the same answers on {label}: Available {[d for d in dates if seen.get(d) == 'yes']}; Not Available {[d for d in dates if seen.get(d) == 'no']}")
+
+        # ---- the officer: Allocate -> this group -> the Assign board
+        verified = {"yes": 0, "no": 0}; skipped = 0; wrong = []; visited = set()
+        for attempt in range(4):                              # this week and next; "Load next week" brings in later ones
+            officer_page.goto(BASE + "allocate")
+            officer_page.wait_for_selector(".comp-tile", timeout=60000)
+            officer_page.wait_for_timeout(1000)
+            for _ in range(attempt):
+                more = officer_page.locator("button:has-text('Load next week')")
+                if more.count():
+                    more.first.click(); officer_page.wait_for_timeout(800)
+            tiles = officer_page.locator(f".comp-tile:has(h2:text-is('{label}')):has(.tile-count)")        # a tile with grades selected
+            hrefs = [h for h in tiles.locator("a.tile-body").evaluate_all("els => els.map(e => e.getAttribute('href'))") if h not in visited]
+            for href in hrefs:
+                visited.add(href)
+                go(officer_page, href)
+                officer_page.wait_for_selector("table.board", timeout=60000)
+                officer_page.wait_for_timeout(1000)
+                slots = officer_page.evaluate("""() => [...document.querySelectorAll('select.slot')].map(s => ({ label: s.getAttribute('aria-label'),
+                    groups: [...s.querySelectorAll('optgroup')].map(g => ({ name: g.label, names: [...g.querySelectorAll('option')].map(o => o.textContent) })) }))""")
+                for sl in slots:
+                    d = date_of(sl["label"])
+                    if d not in want:
+                        continue
+                    where = [g["name"] for g in sl["groups"] if any(n.startswith(name) for n in g["names"])]
+                    if where and where[0].startswith("Already allocated"):
+                        skipped += 1; continue                       # already on a game that day: listed there, not by their answer
+                    ok = bool(where) and ((want[d] == "yes" and where[0].startswith("Available") and "Non-Member" not in where[0])
+                                          or (want[d] == "no" and where[0] == "Unavailable"))
+                    if ok: verified[want[d]] += 1
+                    else: wrong.append(f"{sl['label']}: answered {want[d]}, listed under {where or 'nobody'}")
+            if verified["yes"] and verified["no"]:
+                break
+        check(not wrong, f"on the Assign board the umpire is under the right heading in every slot checked ({'; '.join(wrong[:3]) or 'none wrong'})")
+        check(verified["yes"] > 0, f"the umpire is listed under Available for dates answered Available ({verified['yes']} slot(s) checked)")
+        check(verified["no"] > 0, f"the umpire is listed under Unavailable for dates answered Not Available ({verified['no']} slot(s) checked; {skipped} skipped: already allocated)")
+    except Exception:
+        try: seen_text = " | ".join(x.strip() for x in page.inner_text("body").splitlines() if x.strip())[:700] + f" [url {page.url}]"
+        except Exception: seen_text = "(page not readable)"
+        errors.append("ERROR (availability): " + traceback.format_exc() + "\nThe page showed: " + seen_text)
+        record_exception(traceback.format_exc()); snap(page, "availability-error")
+    finally:
+        try:
+            if snapshot is not None:
+                now = api(page, "GET", f"availability?select=*&association_id=eq.pdca&email=eq.{email}")["body"] or []
+                before = {r["season_id"]: r for r in snapshot}
+                for r in now:
+                    old = before.get(r["season_id"])
+                    body = {"data": old["data"] if old else {}}
+                    api(page, "PATCH", f"availability?association_id=eq.pdca&season_id=eq.{r['season_id']}&email=eq.{email}", body)
+                after = {r["season_id"]: r for r in (api(page, "GET", f"availability?select=*&association_id=eq.pdca&email=eq.{email}")["body"] or [])}
+                same = all((after.get(k) or {}).get("data") == r["data"] for k, r in before.items()) and all(r["data"] == {} for k, r in after.items() if k not in before)
+                check(same, "the umpire's saved answers are put back as they were, so the test can run again with the same umpire and dates")
+        except Exception:
+            errors.append("ERROR putting the umpire's availability back: " + traceback.format_exc())
+    return ctx
+
+
+
 def clean_applicant(officer_page, email):
     """Remove the test applicant's membership so the same test can run again. The officer does it: once a request is
     approved the applicant can no longer take it back (the database only lets people withdraw a waiting request)."""
@@ -327,8 +480,9 @@ def main():
         browser = p.chromium.launch(headless=True, args=["--no-sandbox"], **kw)
         octx, opage = run_officer(browser)
         uctx, _ = run_umpire(browser)
+        vctx = run_availability(browser, opage)
         actx = run_applicant(browser, opage)
-        for c in (octx, uctx, actx):
+        for c in (octx, uctx, vctx, actx):
             c.close()
         browser.close()
     print(f"\n{passed} checks passed")
