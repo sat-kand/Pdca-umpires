@@ -15,12 +15,14 @@ const fmtWhen = iso => (iso ? new Date(iso).toLocaleDateString('en-AU', { day: '
 
 // Where someone stands, in words: the same wording as the officer's Members table (Member, Waiting for approval, ...).
 // Where membership is not needed to umpire, someone waiting can already give their availability, and it says so.
-export function standingChip(st, org) {
+export function standingChip(st, org, more = {}) {      // more: { type: their membership type, status: [label, chip class] }
   const s = st.u ? membershipOf(st.u) : null;          // an admin with no membership row of their own has none
   const early = s === 'applied' && !joinSettings(org).membershipRequired;
   // Someone who is both an admin and a member shows both tags.
   const tags = [st.officer && 'officer', s].filter(Boolean);
-  return h('span', { class: 'standing' }, tags.map(t => h('span', { class: 'chip ' + JOIN_STATUS_CHIP[t] }, JOIN_STATUS_LABEL[t])),
+  // A membership type (Full, Social, ...) takes the place of the plain Member tag.
+  return h('span', { class: 'standing' }, tags.map(t => h('span', { class: 'chip ' + JOIN_STATUS_CHIP[t] }, t === 'member' && more.type ? more.type : JOIN_STATUS_LABEL[t])),
+    more.status && h('span', { class: 'chip ' + more.status[1] }, more.status[0]),
     early && h('span', { class: 'muted small' }, ' You can give your availability now'));
 }
 
@@ -42,7 +44,7 @@ export const joinBtn = org => h('a', { class: 'btn small primary', href: `/join/
 // ---------- the associations someone is in ----------
 // One row each: the name, where they stand (Admin, Member, Waiting for approval...) and Cancel for a request still waiting.
 // Shown on their profile. Null when they are in none.
-export async function myAssociationsList(ctx) {
+export async function myAssociationsList(ctx, details = new Map()) {      // details: orgId -> { type, status } for the associations they are a member of
   const { store, S } = ctx;
   const [orgs, standings] = await Promise.all([store.listJoinableOrgs(), store.listStandings(S.user.email)]);
   const known = new Map([...(S.myOrgs || []), ...orgs].map(o => [o.id, o]));
@@ -51,7 +53,7 @@ export async function myAssociationsList(ctx) {
   const mineRow = ({ st, org }) => {
     const s = statusOf(st);
     return h('li', { class: 'org-row', 'data-org': org.id },
-      h('div', { class: 'org-main' }, h('strong', { class: 'assoc-name' }, org.name), standingChip(st, org)),
+      h('div', { class: 'org-main' }, h('strong', { class: 'assoc-name' }, org.name), standingChip(st, org, details.get(org.id))),
       s === 'applied' && joinSettings(org).membershipRequired && h('div', { class: 'org-actions' }, cancelButton(ctx, org)));
   };
   return h('ul', { class: 'plain org-list' }, mine.map(mineRow));

@@ -2140,11 +2140,12 @@ with sync_playwright() as p:
     page.wait_for_selector(".member-profile")
     me = page.inner_text(".member-profile")
     check("D Everton" in page.inner_text(".member-profile h1") and "Accreditation Provider" in me and "My Associations" in me
-          and page.locator(".member-profile .assoc-card").count() >= 1 and "Parramatta" in page.inner_text(".assoc-card h2"),
+          and page.locator(".member-profile .org-row").count() >= 1 and "Parramatta" in page.inner_text(".org-row .assoc-name"),
           "clicking their name opens their own profile: their details once, then each association they belong to")
-    card = page.locator(".member-profile .assoc-card").first
-    check("Membership Type" in card.inner_text() and "Member since" not in card.inner_text() and not any(t in card.inner_text() for t in ["Umpired", "Pull-Out", "Fulfilment Rate", "Past Appointments"]),
-          "each association shows its membership type and status; the games and pull-outs are on the Statistics tab (no member since)")
+    card = page.locator(".member-profile .org-row").first
+    check(card.locator(".chip").count() >= 2 and page.locator(".member-profile .org-row").count() == len(set(page.locator(".member-profile .org-row .assoc-name").all_inner_texts()))
+          and "Member since" not in card.inner_text() and not any(t in card.inner_text() for t in ["Umpired", "Pull-Out", "Fulfilment Rate", "Past Appointments"]),
+          "each association is one card row with its tags (membership type, status): no repeat, and the games and pull-outs are on the Statistics tab")
     check(page.locator(".member-profile h2:has-text('Availability'), .member-profile h2:has-text('Upcoming')").count() == 0,
           "availability and upcoming games are left to their home page")
     page.click("a:has-text('Edit my details')")

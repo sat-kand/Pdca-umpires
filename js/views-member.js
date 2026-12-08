@@ -298,11 +298,13 @@ export async function viewMyProfile(ctx) {
     try {
       const u = await view.getUmpire(S.user.email);
       if (!u) return null;                                             // an officer there, not a member
-      return await membershipSection(org, view, u, today);
+      return await membershipSection(org, view, u);
     } catch (e) { console.error('membership', org.id, e); return null; }
   }));
 
-  const assocList = await myAssociationsList(ctx).catch(e => { console.warn('associations', e); return null; });
+  // One card for each association: its name, their tags (Admin, membership type, status) and anything to act on.
+  const details = new Map(sections.filter(Boolean).map(d => [d.orgId, d]));
+  const assocList = await myAssociationsList(ctx, details).catch(e => { console.warn('associations', e); return null; });
   return h('div', { class: 'member-profile' },
     pageHead({ title: me.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }),
     h('section', { class: 'card' }, h('h2', {}, 'My Details'),
@@ -311,9 +313,7 @@ export async function viewMyProfile(ctx) {
       row('Accreditation No.', me.accreditation), row('Accreditation Provider', me.accreditationProvider),
       h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your associations.')),
     sectionHead('My Associations'),
-    assocList && h('section', { class: 'card' }, assocList),
-    sections.filter(Boolean),
-    !sections.some(Boolean) && h('p', { class: 'muted' }, 'No memberships yet.'));
+    assocList ? h('section', { class: 'card' }, assocList) : h('p', { class: 'muted' }, 'No memberships yet.'));
 }
 
 // The profile of someone who is not a member of any association yet (a new sign-up, or an officer with no
@@ -365,16 +365,10 @@ export async function viewPersonProfile(ctx) {
   return root;
 }
 
-async function membershipSection(org, view, u, today) {
+async function membershipSection(org, view, u) {
   const season = await view.getSeason();
   const avail = season ? await view.getAvailability(season.id, u.email) : null;
-  const status = [STATUS_LABEL[memberStatus(u, avail)], STATUS_CHIP[memberStatus(u, avail)]];
-
-  const kv = (label, ...v) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, ...v));
-
-  return h('section', { class: 'card assoc-card' },
-    h('div', { class: 'row-between' }, h('h2', {}, org.name || org.id), h('span', { class: 'chip ' + status[1] }, status[0])),
-    kv('Membership Type', u.membership || '\u2014'));
+  return { orgId: org.id, type: u.membership || '', status: [STATUS_LABEL[memberStatus(u, avail)], STATUS_CHIP[memberStatus(u, avail)]] };
 }
 
 // The last day of a game (day 2 of a two-day game).
