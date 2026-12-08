@@ -5,7 +5,7 @@ import {
   fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
-  availStatus, availKey, addedConflicts, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
+  availStatus, availKey, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
 } from './logic.js';
 import { saveReportPdf } from './report-pdf.js';
 import { can, isFullAdmin } from './perms.js';
@@ -19,7 +19,7 @@ import { applyImport, planAvailability, guessAvailColumns, answerCode, answerKey
 import { planMembers, applyMembers, FILLABLE, MEMBER_FIELDS, VALUE_FIELDS, matchColumns, providerGuess, headKey } from './import-members.js';
 import { readXlsx } from './xlsx-read.js';
 import { parseTable } from './import-availability.js';
-import { openAddDates, openAddedConflicts, openGroupChoice, seasonIsOver } from './added-dates.js';
+import { openAddDates, openGroupChoice, seasonIsOver } from './added-dates.js';
 import { syncFixtures, currentRound, visibleRounds, needsSync, addDays, weekOf, upcomingRounds } from './rounds.js';
 
 // Suspended or rejected: not offered for games and left off availability sheets.
@@ -215,10 +215,6 @@ export async function viewAdminHome(ctx) {
       ((store.org && store.org.groupChoices) || []).map(ch => h('div', { class: 'notice warn added-conflicts' },
         h('span', {}, `PlayHQ has a new competition, ${ch.comp}. Choose its group.`), ' ',
         h('button', { class: 'btn small', type: 'button', onclick: () => openGroupChoice({ store, choice: ch, onSaved: () => (store.playhq ? sync(true) : draw()) }) }, 'Choose'))),
-      // Dates the officer added that PlayHQ left empty while it has later games: the only time added dates need a word.
-      ((cf) => cf.length > 0 && h('div', { class: 'notice warn added-conflicts' },
-        h('span', {}, `PlayHQ has no games on ${cf.length === 1 ? `${fmtDay(cf[0].date)}, a date you added` : `${cf.length} dates you added`}.`), ' ',
-        h('button', { class: 'btn small', type: 'button', onclick: () => openAddedConflicts({ store, season: state.season, conflicts: cf, onSaved: s => { state.season = s; draw(); } }) }, 'Review')))(addedConflicts(state.season, today)),
       state.dropouts.length > 0 && h('section', { class: 'dropouts alert-bad' },
         h('button', { class: 'alert-head', type: 'button', 'aria-expanded': String(!!state.dropsOpen), onclick: () => { state.dropsOpen = !state.dropsOpen; draw(); } },
           h('strong', {}, `${state.dropouts.length} ${state.dropouts.length === 1 ? 'umpire has' : 'umpires have'} pulled out of published games`),
