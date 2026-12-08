@@ -90,8 +90,19 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     for (let i = 0; i < games.length; i += 100) await ok(sb.rpc('save_games', { aid, rid, items: games.slice(i, i + 100).map(gameToItem) }));
   };
 
+  // Start-up in one request (migration 0014): the memberships, officer roles, associations and features of the person signing in,
+  // kept for the few seconds start-up takes and then dropped, so every later read goes to the database as before. If the
+  // function is not there yet (or fails) start-up simply asks the old way.
+  let boot = null;
+  const live = email => (boot && boot.email === email && Date.now() - boot.at < 15000 ? boot.d : null);
+  const flagsFrom = (d, aid) => Object.fromEntries([...d.defaults.map(f => [f.key, !!f.enabled_by_default]), ...d.flags.filter(f => f.association_id === aid).map(f => [f.key, !!f.enabled])]);
+
   const view = id => ({                                         // a member's own view of one association
-    async getUmpire(email) { return rowToUmpire(await one(sb.from('memberships').select('*, people(*)').eq('association_id', id).eq('email', email))); },
+    async getUmpire(email) {
+      const d = live(email);
+      if (d) return rowToUmpire(d.memberships.find(m => m.association_id === id) || null);
+      return rowToUmpire(await one(sb.from('memberships').select('*, people(*)').eq('association_id', id).eq('email', email)));
+    },
     async saveUmpire(u) { await saveUmpire(id, u); },
     async getSeason() { return seasonOf(id); },
     async getOrg() { const o = rowToOrg(await one(sb.from('associations').select('*').eq('id', id))); if (o) o.flags = await flagsOf(id); return o; },
@@ -225,7 +236,17 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
 
     // ----- associations -----
     get org() { return org; },
+    async startContext(email) {
+      try { const r = await sb.rpc('start_context'); fail(r); boot = { email, at: Date.now(), d: r.data }; return true; }
+      catch { boot = null; return false; }
+    },
+    endStart() { boot = null; },
     async useOrg(id) {
+      const d = boot && boot.d;
+      if (d && id) {
+        const row = d.associations.find(a => a.id === id);
+        if (row) { org = rowToOrg(row); org.flags = flagsFrom(d, id); return org; }
+      }
       // The association and its features (the platform owner's defaults, then its own) are read together.
       const [row, flags] = id ? await Promise.all([one(sb.from('associations').select('*').eq('id', id)), flagsOf(id).catch(() => null)]) : [null, null];
       org = id ? rowToOrg(row) : null;
@@ -234,6 +255,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     async getOrg(id) { return rowToOrg(await one(sb.from('associations').select('*').eq('id', id))); },
     async listMyOrgs(email) {
+      const d = live(email);
+      if (d) return d.associations.map(rowToOrg);
       const [m, o] = await Promise.all([
         ok(sb.from('memberships').select('association_id').eq('email', email)),
         ok(sb.from('officers').select('association_id').eq('email', email)),
@@ -256,7 +279,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async saveProfile(details) { await ok(sb.from('people').upsert(personRow({ ...details, email: (details.email || me).toLowerCase() }))); },
     // Where this person stands in every association they have asked to join or officiate for.
     async listStandings(email) {
-      const [m, o] = await Promise.all([
+      const d = live(email);
+      const [m, o] = d ? [d.memberships, d.officers] : await Promise.all([
         ok(sb.from('memberships').select('association_id, pid, email, active, approved, rejected, suspended, deactivated, non_member, created_at').eq('email', email)),
         ok(sb.from('officers').select('association_id').eq('email', email)),
       ]);
@@ -308,6 +332,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       return (await ok(r)).map(x => ({ email: x.email, perms: x.perms || null }));
     },
     async getMyPerms(email) {
+      const d = live(email);
+      if (d) { const o = d.officers.find(x => x.association_id === A()); return o ? o.perms || null : null; }
       const r = await sb.from('officers').select('perms').eq('association_id', A()).eq('email', email).maybeSingle();
       if (r.error) return null;                                     // no permissions yet (before 0013): a Full Admin
       return r.data ? (r.data.perms || null) : null;
@@ -322,7 +348,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       await ok(sb.from('officers').upsert(row, { ignoreDuplicates: true }));
     },
     async removeAdmin(email) { await ok(sb.from('officers').delete().eq('association_id', A()).eq('email', email)); },
-    async isAdmin(email) { return !!org && !!(await one(sb.from('officers').select('email').eq('association_id', org.id).eq('email', email))); },
+    async isAdmin(email) { const d = live(email); if (d && org) return d.officers.some(o => o.association_id === org.id); return !!org && !!(await one(sb.from('officers').select('email').eq('association_id', org.id).eq('email', email))); },
 
     // ----- umpires -----
     memberView: view,
@@ -465,7 +491,7 @@ export function withReadCache(store, who = () => '') {
   const writes = {};
   for (const name of Object.keys(store)) {
     const fn = store[name];
-    if (typeof fn !== 'function' || ['onAuth', 'saveMembershipLink', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView'].includes(name)) continue;       // saveMembershipLink writes nothing here; memberView only hands back a reader
+    if (typeof fn !== 'function' || ['onAuth', 'saveMembershipLink', 'setDiskFirst', 'onConflict', 'onMerged', 'memberView', 'startContext', 'endStart'].includes(name)) continue;       // saveMembershipLink writes nothing here; memberView only hands back a reader
     if (CACHED.includes(name)) {
       raw[name] = fn;
       store[name] = (...args) => {

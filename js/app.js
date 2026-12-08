@@ -33,6 +33,7 @@ async function loadUser(user) {
   S.user = user; S.landing = undefined; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0;
   await S.store.useOrg(null);
   if (!user) return;
+  if (S.store.startContext) await S.store.startContext(user.email);          // everything about who they are, in one request (the store drops it again afterwards)
   try {
     // Someone is only ever "in" an association they have asked to join (or are an officer of): a link or a
     // remembered choice for any other one means nothing until they have joined it.
@@ -631,6 +632,7 @@ async function boot() {
     authSeen = true; lastWho = who;
     const mine = loading = (async () => { try { await loadUser(user); } catch (e) { console.error('loading the account failed', e); } })();
     await mine;
+    if (S.store.endStart) S.store.endStart();
     if (mine !== loading) return;                     // a newer sign-in or sign-out has taken over
     started = true; clearTimeout(slow);
     await render();                                   // always draw a page, even if part of the account failed to load

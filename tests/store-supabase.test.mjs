@@ -163,3 +163,34 @@ test('password sign-in is only for the @thirdumpire.test accounts', async () => 
   await assert.rejects(s.signInPassword('someone@gmail.com', 'pw'), /test accounts/);
   assert.equal(seen.length, 1, 'a real address never reaches the password sign-in');
 });
+
+test('start-up in one request: the answers come from start_context, then later reads go to the database again', async () => {
+  const { c, s } = await mk({ associations: [{ id: 'pdca', name: 'P', plan: 'trial', config: {} }] });
+  c.rpc = (fn) => { c.calls.push({ rpc: fn }); return Promise.resolve({ data: {
+    memberships: [{ association_id: 'pdca', pid: 'p1', email: 'a@x.test', active: true, approved: true, people: { first_name: 'Al' } }],
+    officers: [{ association_id: 'pdca', perms: ['members'] }],
+    associations: [{ id: 'pdca', name: 'Parramatta', plan: 'trial', config: {} }],
+    defaults: [{ key: 'f1', enabled_by_default: true }], flags: [{ association_id: 'pdca', key: 'f1', enabled: false }] }, error: null }); };
+  assert.equal(await s.startContext('a@x.test'), true);
+  const before = c.calls.length;
+  const orgs = await s.listMyOrgs('a@x.test');
+  const st = await s.listStandings('a@x.test');
+  const org = await s.useOrg('pdca');
+  assert.equal(await s.isAdmin('a@x.test'), true);
+  assert.deepEqual(await s.getMyPerms('a@x.test'), ['members']);
+  assert.equal((await s.getUmpire('a@x.test')).pid, 'p1');
+  assert.equal(orgs[0].name, 'Parramatta');
+  assert.equal(st[0].officer, true);
+  assert.equal(org.flags.f1, false);
+  assert.equal(c.calls.length, before, 'no table was read');
+  s.endStart();
+  await s.isAdmin('a@x.test');
+  assert.ok(c.calls.length > before, 'after start-up it reads the database again');
+});
+
+test('start-up falls back to separate reads when start_context is not there', async () => {
+  const { c, s } = await mk({ officers: [{ association_id: 'pdca', email: 'a@x.test' }] });
+  c.rpc = () => Promise.resolve({ data: null, error: { message: 'function start_context() does not exist' } });
+  assert.equal(await s.startContext('a@x.test'), false);
+  assert.equal((await s.listStandings('a@x.test')).length, 1);
+});
