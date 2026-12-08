@@ -210,8 +210,17 @@ def run_umpire(browser):
     return ctx, page
 
 
+def clean_applicant(officer_page, email):
+    """Remove the test applicant's membership so the same test can run again. The officer does it: once a request is
+    approved the applicant can no longer take it back (the database only lets people withdraw a waiting request)."""
+    api(officer_page, "DELETE", f"availability?association_id=eq.pdca&email=eq.{email}")     # nothing is saved by this test; this is only for safety
+    api(officer_page, "DELETE", f"memberships?association_id=eq.pdca&email=eq.{email}")
+    left = api(officer_page, "GET", f"memberships?select=email&association_id=eq.pdca&email=eq.{email}")
+    return left["status"] == 200 and left["body"] == []
+
+
 def run_applicant(browser, officer_page):
-    section("Applicant: ask to join, the officer sees it, take it back")
+    section("Applicant: ask to join, the officer sees it and approves it, they become a member and see the availability form, then it is cleaned up")
     ctx = browser.new_context(viewport={"width": 390, "height": 844})
     page = ctx.new_page(); CUR["page"] = page
     page.on("pageerror", lambda e: errors.append(f"PAGE ERROR (applicant): {e}"))
@@ -220,7 +229,7 @@ def run_applicant(browser, officer_page):
         sign_in(page, "applicant")
         page.wait_for_selector("main", timeout=30000)
         page.wait_for_timeout(1500)
-        api(page, "DELETE", f"memberships?association_id=eq.pdca&email=eq.{email}")      # start clean
+        clean_applicant(officer_page, email)                                  # start clean (even after an earlier run that stopped half way)
         go(page, "profile")                                                    # a new sign-up can open their profile
         page.wait_for_selector(".member-profile", timeout=30000)
         txt = page.inner_text(".member-profile")
@@ -253,6 +262,40 @@ def run_applicant(browser, officer_page):
         check(officer_page.locator(f".join-requests .request:has-text('{email}')").count() == 1, "the officer sees the request in the Join requests card")
         check("Waiting for Approval" in officer_page.inner_text("table.members") or officer_page.locator(".join-requests").count() == 1,
               "the Members table shows the person as Waiting for approval")
+        if waiting:
+            # the officer approves them
+            officer_page.locator(f".join-requests .request:has-text('{email}') button:has-text('Approve')").click()
+            officer_page.wait_for_function("e => !document.querySelector('.join-requests') || ![...document.querySelectorAll('.join-requests .request')].some(x => x.innerText.includes(e))",
+                                           arg=email, timeout=30000)
+            check(officer_page.locator(f".join-requests .request:has-text('{email}')").count() == 0, "approved: the request leaves the Join requests card")
+            # still true after the page is read again from the database, not just on the screen
+            officer_page.goto(BASE + "members")
+            officer_page.wait_for_selector("table.members", timeout=30000)
+            officer_page.fill(".member-search", email)
+            officer_page.wait_for_timeout(800)
+            row = officer_page.locator("table.members tbody tr")
+            row_txt = row.first.inner_text() if row.count() else ""
+            check(row.count() == 1 and "Member" in row_txt and "Waiting for Approval" not in row_txt, f"the Members list now has them as a Member ({row_txt!r})")
+            # the applicant, now a member
+            CUR["page"] = page
+            page.goto(BASE)
+            page.wait_for_selector(".who-name", timeout=30000)
+            page.wait_for_selector(".appts-page, .avail-card, .pending-card", timeout=60000)
+            page.wait_for_timeout(1000)
+            check(page.evaluate("location.pathname") in ("/appointments", "/my"), f"the new member lands on My Appointments or My Availability ({page.evaluate('location.pathname')})")
+            go(page, "profile")
+            page.wait_for_selector(".member-profile .org-row", timeout=30000)
+            org_row = page.locator(f".member-profile .org-row:has-text('{ORG_NAME}')")
+            row_txt = org_row.first.inner_text() if org_row.count() else ""
+            check(org_row.count() == 1 and "Member" in row_txt and "Waiting" not in row_txt, f"My profile shows them as a Member of {ORG_NAME}, no longer waiting ({row_txt!r})")
+            go(page, "my")
+            page.wait_for_selector(".avail-card", timeout=60000)
+            page.wait_for_timeout(1500)
+            check(page.locator(".waiting-org, .pending-card").count() == 0 and "has to approve" not in page.inner_text("body"), "My availability no longer says the request is waiting")
+            card = page.locator(f".avail-card:not(.waiting-org):has(h2:has-text('{ORG_NAME}'))")
+            check(card.count() == 1, f"My availability has {ORG_NAME}'s own card")
+            check(card.locator(".comp-section").count() > 0, f"and it shows the availability form: {card.locator('.comp-section').count()} group(s) to answer ({card.inner_text()[:160]!r})")
+            check("officer" not in page.inner_text("body").lower(), "the new member's page never says officer")
     except Exception:
         try: seen_text = " | ".join(x.strip() for x in page.inner_text("body").splitlines() if x.strip())[:700] + f" [url {page.url}]"
         except Exception: seen_text = "(page not readable)"
@@ -260,9 +303,7 @@ def run_applicant(browser, officer_page):
         record_exception(traceback.format_exc()); snap(page, "applicant-error")
     finally:
         try:
-            api(page, "DELETE", f"memberships?association_id=eq.pdca&email=eq.{email}")      # take the request back
-            left = api(page, "GET", f"memberships?select=email&association_id=eq.pdca&email=eq.{email}")
-            check(left["status"] == 200 and left["body"] == [], "the test request is taken back (needs migration 0007 on staging)")
+            check(clean_applicant(officer_page, email), "the test membership is removed again, so the test can run again (the officer clears it: approved members cannot take it back themselves)")
         except Exception:
             errors.append("ERROR cleaning up the applicant: " + traceback.format_exc())
     return ctx
