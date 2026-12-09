@@ -197,7 +197,7 @@ export async function viewAdminHome(ctx) {
     return [...tiles, ...alone];
   };
 
-  // "Updated 10 min ago": when the fixtures were last brought in from PlayHQ.
+  // "Fixtures updated 10 min ago": when the fixtures were last brought in from PlayHQ.
   const ago = iso => {
     const m = Math.round((Date.now() - Date.parse(iso || 0)) / 60000);
     if (!iso || !Number.isFinite(m)) return '';
@@ -208,7 +208,7 @@ export async function viewAdminHome(ctx) {
     const shown = visibleRounds(state.rounds.filter(r => groupNeedsUmpires(r.comp)), today, state.more, startDay);
     setChildren(wrap,
       pageHead({ under: state.season && state.season.name, title: 'Allocate', cls: 'home-head', actions: h('div', { class: 'home-sync' },
-          h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Updated ${ago(state.season.updatedAt)}` : '')) }),
+          h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Fixtures updated ${ago(state.season.updatedAt)}` : '')) }),
       state.error && h('p', { class: 'notice warn' }, state.error, ' ', h('button', { class: 'link', type: 'button', onclick: () => sync() }, 'Try again')),
       // A new PlayHQ competition on the dates of more than one of the officer's own groups: which one it joins.
       ((store.org && store.org.groupChoices) || []).map(ch => h('div', { class: 'notice warn added-conflicts' },
