@@ -940,14 +940,14 @@ details.value-map[open] > summary { margin-bottom: .5rem; }
    Every page is at least the full screen (a touch more), so short pages sit like long ones. */
 html.app body { box-sizing: border-box; min-height: calc(100vh + 1px); }
 
-/* Installed app: the launch screen (logo on green) while every page is made ready. */
-#launch { position: fixed; inset: 0; z-index: 100; background: var(--green); color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem;
-  padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); transition: opacity .22s ease; }
+/* Installed app: the launch screen (the sign-in photo, the badge logo with its outer ring spinning) while every page is made ready. */
+#launch { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; transition: opacity .22s ease;
+  background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-ground.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
 #launch.gone { opacity: 0; pointer-events: none; }
-#launch img { width: 96px; height: 96px; }
-#launch .launch-name { font-size: 1.4rem; font-weight: 700; letter-spacing: .01em; }
-#launch .launch-ring { width: 22px; height: 22px; border: 2.5px solid rgba(255,255,255,.35); border-top-color: #fff; border-radius: 50%; animation: tu-spin .8s linear infinite; margin-top: 1.5rem; }
-@media (prefers-reduced-motion: reduce) { #launch .launch-ring { animation-duration: 2s; } }
+#launch .launch-logo { position: relative; width: 104px; height: 104px; display: flex; align-items: center; justify-content: center; }
+#launch .launch-logo img { width: 84px; height: 84px; border-radius: 50%; box-shadow: 0 4px 18px rgba(0,0,0,.3); }
+#launch .launch-ring { position: absolute; inset: 0; border: 3px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: tu-spin .9s linear infinite; }
+@media (prefers-reduced-motion: reduce) { #launch .launch-ring { animation-duration: 2.4s; } }
 html.app #top .brand { pointer-events: none; -webkit-user-select: none; user-select: none; }      /* the name in the app's top bar is a title, not a button */
 
 /* Installed app: the top bar never moves, pull to refresh included. It is fixed, and the page starts below it;

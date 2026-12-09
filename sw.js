@@ -6,7 +6,7 @@
 // Writes, sign-in and anything else are never touched. Signing out clears the saved data.
 const BUILD = '__BUILD__';
 const APP = `tu-app-${BUILD}`, STATIC = 'tu-static-v1', DATA = 'tu-data-v1';
-const CORE = ['/', '/index.html', '/manifest.webmanifest', '/css/style.css', ...__FILES__, '/img/logo.svg', '/img/favicon.svg', '/fonts/GoogleSans-Medium.woff'];
+const CORE = ['/', '/index.html', '/manifest.webmanifest', '/css/style.css', ...__FILES__, '/img/logo.svg', '/img/favicon.svg', '/img/landing-ground.jpg', '/img/logo-badge.png', '/fonts/GoogleSans-Medium.woff'];
 
 self.addEventListener('install', e => {
   // Save what can be saved; a missing file must not stop the app installing.

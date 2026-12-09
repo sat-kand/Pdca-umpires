@@ -550,14 +550,13 @@ function askConflict({ lines }) {
 // Saved, and someone else's other changes came in with it: the page is drawn again to show both.
 function showMerged() { if (S.user && !typed) { pages.clear(); render(true); } }
 
-// The launch screen of the installed app: the logo on green, like a native app's, until its pages are ready.
+// The launch screen of the installed app: the sign-in photo with the badge logo, its outer ring spinning, until its pages are ready.
 let launching = false, launchCap = 0;
 function startLaunch() {
   if (launching || document.getElementById('launch')) return;
   launching = true;
   document.body.append(h('div', { id: 'launch', 'aria-hidden': 'true' },
-    h('img', { src: '/img/logo.svg', alt: '', width: 96, height: 96 }), h('div', { class: 'launch-name' }, CONFIG.appName || 'Third Umpire'),
-    h('span', { class: 'launch-ring' })));
+    h('span', { class: 'launch-logo' }, h('img', { src: '/img/logo-badge.png', alt: '', width: 96, height: 96 }), h('span', { class: 'launch-ring' }))));
   launchCap = setTimeout(endLaunch, 8000);           // whatever happens, the app appears
 }
 function endLaunch() {
