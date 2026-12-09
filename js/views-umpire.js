@@ -832,7 +832,8 @@ async function otherOrgCards(ctx, email, today, host) {
         .map(g => groupLine(g, comps.find(c => c.comp === g.key)));
       const pu = org.playerUmpire || {};
       const puOn = !!(org.flags && org.flags.player_umpire) && pu.enabled && (pu.groups || []).length > 0;
-      const nPicks = ((avail && avail.picks) || []).filter(p => (p.dates || []).some(d => d >= today)).length;
+      // Every game chosen this season, played or not: the same count the group shows once it is opened.
+      const nPicks = ((avail && avail.picks) || []).filter(p => (p.dates || []).length).length;
       if (puOn) items.push(line('player', (pu.title || '').trim() || 'Player Umpire', nPicks ? `${nPicks} game${nPicks === 1 ? '' : 's'} chosen` : '',
         chipOf(nPicks > 0, !nPicks && isNewFor({ key: '\u0000', addedAt: pu.addedAt }, avail))));
       if (host && season) await addOrgAppointments({ host, sv, org, groups, umpire, today, season,
