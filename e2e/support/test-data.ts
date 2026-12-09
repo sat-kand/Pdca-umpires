@@ -19,6 +19,9 @@ export const TEST_GRADES = [
 /** Made-up games: 2 a grade on each of the coming Saturdays. */
 export const GAMES_PER_GRADE_PER_ROUND = 2;
 export const UPCOMING_ROUNDS = 4;
+/** Each grade also has one Two Day game (Saturday and Sunday), in this round (0 = the first coming Saturday). */
+export const TWO_DAY_ROUND = 1;
+export const TWO_DAY_HOME = 'Home Two Day';
 
 // ---- played rounds (seeded): the umpires on them, and the games ----
 export type Umpire = { pid: string; name: string };

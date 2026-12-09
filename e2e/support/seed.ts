@@ -143,3 +143,11 @@ export async function turnReportsOn(officer: Page): Promise<void> {
   const r = await api(officer, 'PATCH', `associations?id=eq.${A}`, { config: cfg });
   expect(r.status, 'match reports turned on').toBeLessThan(300);
 }
+
+/** Put a round the test published back as it was: nothing allocated or published, and no pull-outs left. The officer does it. */
+export async function resetRound(officer: Page, roundId: string): Promise<void> {
+  const games = (await api<{ id: string }[]>(officer, 'GET', `games?select=id&association_id=eq.${A}&round_id=eq.${roundId}`)).body || [];
+  if (games.length) await api(officer, 'DELETE', `appointments?association_id=eq.${A}&game_id=in.(${games.map(g => g.id).join(',')})`);
+  await api(officer, 'PATCH', `rounds?association_id=eq.${A}&id=eq.${roundId}`, { published: false });
+  await api(officer, 'DELETE', `withdrawals?association_id=eq.${A}`);
+}

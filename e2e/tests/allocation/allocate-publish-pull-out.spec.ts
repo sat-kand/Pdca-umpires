@@ -5,13 +5,11 @@ import { RoundPage } from '../../pages/RoundPage';
 import { AppointmentsPage } from '../../pages/AppointmentsPage';
 import { MyAvailabilityPage } from '../../pages/MyAvailabilityPage';
 import { AvailabilitiesPage } from '../../pages/AvailabilitiesPage';
-import { api } from '../../support/api';
 import { rememberAvailability } from '../../support/availability';
 import { Given, When, Then, And, But } from '../../support/bdd';
 import { snap } from '../../support/snap';
+import { resetRound } from '../../support/seed';
 import { OFFICER_UMP, TEST_ORG, UMP1 } from '../../support/test-data';
-
-const A = TEST_ORG.id;
 
 test.describe('Feature: an umpire pulls out of a published appointment', () => {
   // As an appointments officer I want to hear when an umpire I have published can no longer do a game,
@@ -139,12 +137,7 @@ test.describe('Feature: an umpire pulls out of a published appointment', () => {
       } finally {
         // leave the association as the test found it: nothing published or allocated on the round, no pull-out left, availability as it was
         await test.step('clean up', async () => {
-          if (roundId) {
-            const games = (await api<{ id: string }[]>(officer, 'GET', `games?select=id&association_id=eq.${A}&round_id=eq.${roundId}`)).body || [];
-            if (games.length) await api(officer, 'DELETE', `appointments?association_id=eq.${A}&game_id=in.(${games.map(g => g.id).join(',')})`);
-            await api(officer, 'PATCH', `rounds?association_id=eq.${A}&id=eq.${roundId}`, { published: false });
-          }
-          await api(officer, 'DELETE', `withdrawals?association_id=eq.${A}`);
+          if (roundId) await resetRound(officer, roundId);
           await restoreAvailability();
         });
       }

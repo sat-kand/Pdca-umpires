@@ -23,7 +23,7 @@ setup('Background: the coming rounds have made-up fixtures synced and their grad
     await allocate.open();
     await expect(allocate.tiles.first()).toBeVisible({ timeout: 120_000 });
     expect(await page.evaluate(() => localStorage.getItem('pdca-org')), `the officer is in ${TEST_ORG.name}, not Parramatta`).toBe(TEST_ORG.id);
-    const want = UPCOMING_ROUNDS * TEST_GRADES.length * GAMES_PER_GRADE_PER_ROUND;
+    const want = UPCOMING_ROUNDS * TEST_GRADES.length * GAMES_PER_GRADE_PER_ROUND + TEST_GRADES.length;     // and a Two Day game a grade
     await expect.poll(async () => (await api<unknown[]>(page, 'GET', `games?select=id&association_id=eq.${TEST_ORG.id}`)).body?.length,
       { message: `all ${want} games saved (the rounds are saved a few at a time)`, timeout: 60_000 }).toBe(want);
   });

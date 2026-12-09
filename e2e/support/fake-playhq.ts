@@ -1,13 +1,25 @@
 import type { Route } from '@playwright/test';
-import { comingSaturdays } from './dates';
-import { GAMES_PER_GRADE_PER_ROUND, TEST_COMP, TEST_GRADES, TEST_ORG, TEST_SEASON, UPCOMING_ROUNDS } from './test-data';
+import { addDays, comingSaturdays } from './dates';
+import { GAMES_PER_GRADE_PER_ROUND, TWO_DAY_ROUND, TEST_COMP, TEST_GRADES, TEST_ORG, TEST_SEASON, UPCOMING_ROUNDS } from './test-data';
 
 const gradeKey = (grade: string) => `${TEST_SEASON}.${grade}`;
 const nameOf = (key: string) => TEST_GRADES.find(g => gradeKey(g.id) === key)?.name || '';
 
 function matches(key: string) {
   const grade = key.split('.').pop()!, name = nameOf(key);
-  return comingSaturdays(UPCOMING_ROUNDS).flatMap((day, r) => Array.from({ length: GAMES_PER_GRADE_PER_ROUND }, (_, i) => ({
+  const saturdays = comingSaturdays(UPCOMING_ROUNDS);
+  // one Two Day game a grade, on the Saturday and the Sunday of one round
+  const twoDay = {
+    id: `${grade}-${saturdays[TWO_DAY_ROUND]}-two-day`, matchType: 'Two Day', status: 'UPCOMING',
+    round: { name: `Round ${TWO_DAY_ROUND + 1}` },
+    matchSchedule: [1, 2].map(d => ({ matchDay: d, startDateTime: `${addDays(saturdays[TWO_DAY_ROUND], d - 1)}T08:30:00.000Z` })),
+    teams: [
+      { isHome: true, displayName: `${name} Home Two Day`, owningOrganisation: { name: 'Test Club' } },
+      { isHome: false, displayName: `${name} Away Two Day`, owningOrganisation: { name: 'Test Club' } },
+    ],
+    venue: { name: 'Test Oval', line1: '1 Test St', suburb: 'Parramatta', playingSurface: { name: 'Pitch 1', latitude: -33.8, longitude: 151.0 } },
+  };
+  return [...saturdays.flatMap((day, r) => Array.from({ length: GAMES_PER_GRADE_PER_ROUND }, (_, i) => ({
     id: `${grade}-${day}-${i + 1}`, matchType: 'One Day', status: 'UPCOMING',
     round: { name: `Round ${r + 1}` },
     matchSchedule: [{ matchDay: 1, startDateTime: `${day}T08:30:00.000Z` }],
@@ -16,7 +28,7 @@ function matches(key: string) {
       { isHome: false, displayName: `${name} Away ${i + 1}`, owningOrganisation: { name: 'Test Club' } },
     ],
     venue: { name: 'Test Oval', line1: '1 Test St', suburb: 'Parramatta', playingSurface: { name: 'Pitch 1', latitude: -33.8, longitude: 151.0 } },
-  })));
+  }))), twoDay];
 }
 
 /** Answers the app's PlayHQ requests for the test association, as the playhq Edge Function would, with made-up fixtures for the

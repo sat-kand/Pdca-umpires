@@ -121,7 +121,6 @@ After each game, every umpire on a published round fills in a short **match repo
 
 ```
 npm test                   # unit tests for the allocation logic, fixture import, PlayHQ function and Supabase mapping (Node 20+, no dependencies)
-python3 tests/e2e_demo.py  # browser test of the whole flow in demo mode (needs python playwright + Chrome)
 python3 tests/e2e_reports.py [shots-dir]   # match reports: questions, an umpire's report, list and Detailed View, on laptop and phone
 python3 tests/mobile_check.py   # every page at phone size (390px): saves screenshots and reports anything cut off or off screen
 supabase/tests/run-rls.sh  # the row-level security rules, against a local Postgres
