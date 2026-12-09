@@ -463,6 +463,39 @@ export async function viewBoard(ctx, rid) {
     return icon;
   }
 
+  // The umpire list for one slot on a phone: a sheet over the lower part of the screen, with a search box.
+  function pickerSheet({ title, sub, groups, opts, label, cur, sel }) {
+    const dlg = h('dialog', { class: 'pick-sheet', 'aria-label': title });
+    const close = () => { if (dlg.open) dlg.close(); dlg.remove(); };
+    const choose = pid => { close(); if ((sel.value || '') === pid) return; sel.value = pid; sel.dispatchEvent(new Event('change')); };
+    const q = h('input', { type: 'search', class: 'pick-q', placeholder: 'Search umpires', 'aria-label': 'Search umpires', autocomplete: 'off' });
+    const list = h('div', { class: 'pick-list' });
+    const row = (name, subText, pid, dim) => h('button', { type: 'button', class: 'pick-row' + (dim ? ' dim' : '') + ((cur ? cur.p : '') === pid ? ' on' : ''), onclick: () => choose(pid) },
+      h('span', {}, h('span', { class: 'pn' }, name), subText && h('span', { class: 'ps' }, subText)), h('span', { class: 'pr', 'aria-hidden': 'true' }));
+    const draw = () => {
+      const t = q.value.trim().toLowerCase(), kids = [];
+      if (!t) kids.push(row('\u2014 Unallocated \u2014', 'Clear this slot', '', false));
+      if (cur && !opts.some(o => o.umpire.pid === cur.p) && (!t || cur.n.toLowerCase().includes(t))) kids.push(row(`${cur.n} (inactive)`, '', cur.p, false));
+      for (const [k, name] of groups) {
+        const items = opts.filter(o => o.group === k && (!t || o.umpire.name.toLowerCase().includes(t)));
+        if (!items.length) continue;
+        kids.push(h('div', { class: 'pick-head' }, name));
+        items.forEach(o => kids.push(row(o.umpire.name, o.elsewhere ? 'Player umpire elsewhere' : '', o.umpire.pid, k === 'unavailable')));
+      }
+      if (!kids.length) kids.push(h('p', { class: 'muted pick-none' }, 'No umpire matches'));
+      setChildren(list, ...kids);
+    };
+    q.addEventListener('input', draw);
+    dlg.append(h('span', { class: 'pick-grip', 'aria-hidden': 'true' }),
+      h('div', { class: 'pick-top' }, h('div', {}, h('strong', {}, title), h('div', { class: 'muted' }, sub)),
+        h('button', { type: 'button', class: 'pick-x', 'aria-label': 'Close', onclick: close }, '\u2715')),
+      h('div', { class: 'pick-qwrap' }, q), list);
+    dlg.addEventListener('click', e => { if (e.target === dlg) close(); });         // the dimmed area above the sheet
+    dlg.addEventListener('close', () => dlg.remove());
+    draw(); document.body.append(dlg); dlg.showModal();
+    const on = list.querySelector('.pick-row.on'); if (on) on.scrollIntoView({ block: 'center' });
+  }
+
   function slotSelect(g, date, i, busyMap, loads) {
     const cur = allocFor(g, date)[i];
     const opts = slotOptions({ game: g, date, slotIndex: i, umpires: B.umpires, availByEmail: B.availByEmail, busy: busyMap, loads, claimOf });
@@ -505,10 +538,16 @@ export async function viewBoard(ctx, rid) {
     // What shows is a plain field with the person's initials and name; the phone's own list still opens on a tap,
     // because the real picker lies invisibly over it.
     const ini = cur ? (cur.n || '').split(/\s+/).filter(Boolean).map(w => w[0]).slice(0, 2).join('').toUpperCase() : '';
-    const face = h('div', { class: 'slot-face' + (cur ? '' : ' empty') + (warn.length ? ' warned' : '') },
+    // On a phone the phone's own list would fill the screen with no way out but picking someone, so a sheet of ours opens
+    // instead: it can be closed (the X, a tap above it, or the back swipe) and searched. It hands the choice to the same <select>.
+    const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
+    const hit = phone && h('button', { type: 'button', class: 'slot-hit', 'aria-label': sel.getAttribute('aria-label') + (cur ? ': ' + cur.n : ': unallocated'),
+      onclick: () => pickerSheet({ title: `Umpire ${i + 1}`, sub: `${gradeShort(g.grade)} ${g.home.name} \u00b7 ${fmtDay(date)}`, groups: GROUPS, opts, label, cur, sel }) });
+    if (phone) sel.tabIndex = -1;
+    const face = h('div', { class: 'slot-face' + (phone ? ' sheet' : '') + (cur ? '' : ' empty') + (warn.length ? ' warned' : '') },
       cur && h('span', { class: 'ini', 'aria-hidden': 'true' }, ini),
       h('span', { class: 'nm', 'aria-hidden': 'true' }, cur ? cur.n : 'Unallocated'),
-      h('span', { class: 'caret', 'aria-hidden': 'true' }, '\u25be'), sel);
+      h('span', { class: 'caret', 'aria-hidden': 'true' }, '\u25be'), sel, hit);
     return h('div', { class: 'slot-wrap' }, face,
       // The tag follows the person, not the entry: it shows whenever the one who chose this game is in it.
       cur && (cur.pu || claimOf(cur.p, date, compKeyOf(g)) === g.id) && h('span', { class: 'chip pu', title: 'Chose this game themselves' }, 'Player Umpire'),

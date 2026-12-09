@@ -1686,3 +1686,27 @@ html.app .stats-filter-btn, .stats-filter-btn.btn { border-radius: 999px; min-he
 .tl-trust a, .tl-landing .legal-agree a { color: #fff; font-weight: 600; }
 .tl-test { margin-top: 1rem; color: var(--ink); }
 .tl-landing .env-chip { margin-left: .2rem; }
+
+/* The umpire list on a phone: a sheet over the lower part of the screen (closable, searchable) instead of the phone's full-screen list. */
+.assign-board .slot-face.sheet select.slot { pointer-events: none; }
+.slot-hit { position: absolute; inset: 0; width: 100%; border: 0; background: transparent; padding: 0; cursor: pointer; }
+dialog.pick-sheet { position: fixed; inset: auto 0 0 0; margin: 0; width: 100%; max-width: none; height: min(78vh, 640px); max-height: 78vh; padding: 0; border: 0; border-radius: 22px 22px 0 0; background: #fff; color: #0F172A; display: none; flex-direction: column; overflow: hidden; box-shadow: 0 -6px 24px rgba(0,0,0,.25); }
+dialog.pick-sheet[open] { display: flex; animation: pick-up .2s ease-out; }
+dialog.pick-sheet::backdrop { background: rgba(15,23,42,.5); }
+@keyframes pick-up { from { transform: translateY(40px); opacity: .6; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { dialog.pick-sheet[open] { animation: none; } }
+.pick-grip { align-self: center; width: 40px; height: 5px; border-radius: 3px; background: #C5CCDA; margin: 10px 0 2px; flex: none; }
+.pick-top { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .2rem .5rem .2rem 1.2rem; flex: none; }
+.pick-top strong { font-size: 1.05rem; } .pick-top .muted { font-size: .8rem; }
+.pick-x { width: 48px; height: 48px; border: 0; border-radius: 24px; background: #EEF1F7; font-size: 1.3rem; line-height: 1; color: #0F172A; cursor: pointer; flex: none; }
+.pick-qwrap { padding: .35rem 1rem .6rem; flex: none; }
+.pick-q { box-sizing: border-box; width: 100%; height: 44px; margin: 0; border-radius: 12px; border: 1px solid #C5CCDA; padding: 0 .9rem; font-size: 16px; }
+.pick-list { flex: 1; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid #E3E7EF; padding-bottom: env(safe-area-inset-bottom); }
+.pick-head { padding: .75rem 1.2rem .35rem; font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: #4B5565; background: #F7F8FB; }
+.pick-row { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: .6rem; min-height: 56px; padding: .4rem 1.2rem; border: 0; border-bottom: 1px solid #EEF0F5; background: #fff; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.pick-row .pn { display: block; font-size: 1rem; } .pick-row .ps { display: block; font-size: .75rem; color: #6B7385; }
+.pick-row.dim { opacity: .55; } .pick-row.on { background: #EAF1FF; } .pick-row.on .pn { font-weight: 700; }
+.pick-row .pr { flex: none; width: 22px; height: 22px; border-radius: 50%; box-sizing: border-box; border: 2px solid #9AA3B2; }
+.pick-row.on .pr { border-color: #1E40AF; background: #1E40AF; box-shadow: inset 0 0 0 4px #fff; }
+.pick-none { padding: 1.2rem; text-align: center; }
+html:has(dialog.pick-sheet[open]) { overflow: hidden; }
