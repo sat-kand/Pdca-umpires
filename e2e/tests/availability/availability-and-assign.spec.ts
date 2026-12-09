@@ -7,28 +7,23 @@ import { AvailabilitiesPage } from '../../pages/AvailabilitiesPage';
 import { AllocatePage } from '../../pages/AllocatePage';
 import { RoundPage } from '../../pages/RoundPage';
 import { api } from '../../support/api';
-import { ACCOUNTS } from '../../support/env';
+import { rememberAvailability } from '../../support/availability';
 import { sydneyToday } from '../../support/dates';
 import { snap } from '../../support/snap';
 import { TEST_ORG } from '../../support/test-data';
-
-type AvailRow = { season_id: string; data: unknown };
 
 // An umpire answers a group (a mix of Available and Not Available) and saves it. The officer sees the same answers on
 // Availabilities, and on the Assign board the umpire is under Available on the dates answered Available and under Unavailable on
 // the others. The umpire's saved answers are then put back as they were, so the test can run again with the same umpire and dates.
 test('an umpire\'s answers show on Availabilities and put them under the right heading on the Assign board', async ({ testUmpirePage: page, testOfficerPage: officer }) => {
   test.setTimeout(300_000);
-  const email = ACCOUNTS.umpire.email;
-  const mine = `availability?select=*&association_id=eq.${TEST_ORG.id}&email=eq.${email}`;
   await new AppShell(page).start();
 
   const profile = new ProfilePage(page);
   await profile.open();
   const name = await profile.name();
   expect(name && !name.includes('@'), `the umpire's name, as the officer's pages show it (${name})`).toBeTruthy();
-  const before = await api<AvailRow[]>(page, 'GET', mine);           // to put back at the end (availability has no delete rule)
-  expect(before.status, 'the umpire\'s saved availability can be read').toBe(200);
+  const restore = await rememberAvailability(page);                  // to put back at the end
 
   try {
     // dates they are appointed on are always answered Available, so the test never pulls them out of a published game
@@ -115,13 +110,6 @@ test('an umpire\'s answers show on Availabilities and put them under the right h
       expect(verified.no, `slots checked where the umpire is under Unavailable (${skipped} skipped: already allocated)`).toBeGreaterThan(0);
     });
   } finally {
-    await test.step('the umpire\'s saved answers are put back as they were', async () => {
-      const was = new Map((before.body || []).map(r => [r.season_id, r.data]));
-      for (const r of (await api<AvailRow[]>(page, 'GET', mine)).body || []) {
-        await api(page, 'PATCH', `availability?association_id=eq.${TEST_ORG.id}&season_id=eq.${r.season_id}&email=eq.${email}`, { data: was.get(r.season_id) ?? {} });
-      }
-      const after = (await api<AvailRow[]>(page, 'GET', mine)).body || [];
-      for (const r of after) expect(r.data, `season ${r.season_id} as it was`).toEqual(was.get(r.season_id) ?? {});
-    });
+    await test.step('the umpire\'s saved answers are put back as they were', restore);
   }
 });

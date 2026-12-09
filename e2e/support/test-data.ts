@@ -32,6 +32,9 @@ export const EXTRA_UMPIRES = [
   { pid: UMP3.pid, email: 'e2e-jo.carter@thirdumpire.test', first: 'Jo', last: 'Carter' },
 ];
 
+/** The test officer is also a member (an umpire), so one test can have a second person signed in as an umpire. */
+export const OFFICER_UMP: Umpire = { pid: 'p-e2e-officer', name: 'Test Officer' };
+
 export type Format = 'One Day' | 'Two Day' | 'T20';
 /** A played game: which past round (0 = oldest), format, days (0 = the Saturday, 1 = the Sunday), grade index, umpires on every day. */
 export type PastGame = { id: string; round: number; format: Format; days: number[]; grade: number; umpires: Umpire[] };

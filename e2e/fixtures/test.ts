@@ -11,14 +11,16 @@ type Pages = {
   officerPage: Page; umpirePage: Page; applicantPage: Page;
   /** Signed in and opened in the test association, whose PlayHQ is faked. */
   testOfficerPage: Page; testUmpirePage: Page;
+  /** The officer's account on a phone, as the umpire they also are in the test association. */
+  testOfficerAsUmpirePage: Page;
 };
 
 /** A page signed in as one test account, in its own browser (so one test can have several people). Officers are on a desktop,
  *  everyone else on a phone, as they mostly are. Any uncaught script error on the page fails the test. */
-const person = (who: Who, inTestAssociation = false) =>
+const person = (who: Who, inTestAssociation = false, screen?: ViewportSize) =>
   async ({ browser, baseURL }: { browser: Browser; baseURL: string | undefined }, use: (page: Page) => Promise<void>) => {
     const context = await browser.newContext({
-      storageState: authFile(who), baseURL, viewport: who === 'officer' ? DESKTOP : PHONE,
+      storageState: authFile(who), baseURL, viewport: screen ?? (who === 'officer' ? DESKTOP : PHONE),
       // The test association: Sydney time, no service worker (so the fake PlayHQ sees the requests), and opened in it.
       ...(inTestAssociation ? { timezoneId: 'Australia/Sydney', serviceWorkers: 'block' as const } : {}),
     });
@@ -42,6 +44,7 @@ export const test = base.extend<Pages>({
   applicantPage: person('applicant'),
   testOfficerPage: person('officer', true),
   testUmpirePage: person('umpire', true),
+  testOfficerAsUmpirePage: person('officer', true, PHONE),
 });
 
 export { expect };

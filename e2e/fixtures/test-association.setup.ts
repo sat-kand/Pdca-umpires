@@ -4,7 +4,7 @@ import { snap } from '../support/snap';
 import { AllocatePage } from '../pages/AllocatePage';
 import { RoundPage } from '../pages/RoundPage';
 import { AppShell } from '../pages/AppShell';
-import { seedPastRounds, sendMatchReports, turnReportsOn, wipeTestAssociation } from '../support/seed';
+import { addOfficerAsUmpire, seedPastRounds, sendMatchReports, turnReportsOn, wipeTestAssociation } from '../support/seed';
 import { GAMES_PER_GRADE_PER_ROUND, TEST_GRADES, TEST_ORG, UPCOMING_ROUNDS } from '../support/test-data';
 
 // Gets the test association ready for the tests, the same way on every run: everything from earlier runs is cleared,
@@ -45,6 +45,7 @@ setup('the played rounds: One Day, Two Day and T20 games, some with two umpires,
   setup.setTimeout(180_000);
   await new AppShell(officer).start();
   await new AppShell(umpire).start();
+  await setup.step('the officer is also a member, so a test can sign them in as a second umpire', () => addOfficerAsUmpire(officer));
   const comp = await setup.step('three played, published rounds', () => seedPastRounds(officer));
   await setup.step('match reports turned on', () => turnReportsOn(officer));
   await setup.step('the umpire sends match reports for four of their games', () => sendMatchReports(officer, umpire, comp));

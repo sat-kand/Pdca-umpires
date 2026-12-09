@@ -2,13 +2,13 @@ import { expect, type Page } from '@playwright/test';
 import { api } from './api';
 import { ACCOUNTS } from './env';
 import { addDays, pastSaturdays, sydneyToday } from './dates';
-import { EXTRA_UMPIRES, PAST_GAMES, SENT_REPORTS, TEST_ORG, UMP1, type Format, type PastGame } from './test-data';
+import { EXTRA_UMPIRES, OFFICER_UMP, PAST_GAMES, SENT_REPORTS, TEST_ORG, UMP1, type Format, type PastGame } from './test-data';
 
 const A = TEST_ORG.id;
 
 /** Remove everything an earlier run left in the test association (its dates are in the past now). The officer does it. */
 export async function wipeTestAssociation(officer: Page): Promise<void> {
-  for (const t of ['match_reports', 'report_reopens', 'appointments', 'game_days', 'games', 'rounds', 'seasons']) {
+  for (const t of ['match_reports', 'report_reopens', 'withdrawals', 'appointments', 'game_days', 'games', 'rounds', 'seasons']) {
     const r = await api(officer, 'DELETE', `${t}?association_id=eq.${A}`);
     expect(r.status, `cleared ${t}`).toBeLessThan(300);
   }
@@ -27,6 +27,18 @@ export async function addExtraUmpires(officer: Page): Promise<void> {
       { association_id: A, email: u.email, pid: u.pid, active: true, approved: true, membership: 'Ordinary member', member_since: sydneyToday() });
     expect([200, 201], `${u.first} ${u.last} is a member`).toContain(member.status);
   }
+}
+
+/** The officer's own account as a member too (a person and a membership, as the extra umpires have), so it can sign in as an umpire. */
+export async function addOfficerAsUmpire(officer: Page): Promise<void> {
+  const email = ACCOUNTS.officer.email.toLowerCase();
+  const have = await api<unknown[]>(officer, 'GET', `memberships?select=pid&association_id=eq.${A}&email=eq.${email}`);
+  if (have.body?.length) return;
+  const person = await api(officer, 'POST', 'rpc/officer_add_person', { aid: A, p: { email, first_name: 'Test', last_name: 'Officer', name: OFFICER_UMP.name } });   // kept as it is when the person exists
+  expect([200, 204], 'the officer is a person').toContain(person.status);
+  const member = await api(officer, 'POST', 'memberships',
+    { association_id: A, email, pid: OFFICER_UMP.pid, active: true, approved: true, membership: 'Ordinary member', member_since: sydneyToday() });
+  expect([200, 201], 'the officer is a member').toContain(member.status);
 }
 
 const gameDates = (sat: string, g: PastGame) => g.days.map(d => addDays(sat, d));

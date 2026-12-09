@@ -17,4 +17,12 @@ export class AllocatePage extends AppShell {
     return this.page.locator(`.comp-tile:has(h2:text-is("${group}")):has(.tile-count) a.tile-body`)
       .evaluateAll(els => els.map(e => e.getAttribute('href') || ''));
   }
+
+  /** The red banner on Allocate when umpires have pulled out of published games. */
+  readonly pullOuts = this.page.locator('section.dropouts');
+
+  async openPullOuts(): Promise<string> {
+    await this.pullOuts.locator('button.alert-head').click();
+    return this.pullOuts.innerText();
+  }
 }
