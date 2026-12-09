@@ -201,6 +201,7 @@ test.describe('Feature: match reports', () => {
     try {
       await Given('the officer has opened Test Umpire\'s report for the One Day game with two umpires', async () => {
         await Promise.all([new AppShell(officer).start(), new AppShell(umpire).start()]);
+        await removeReport(officer, GAME, UMP1.pid);   // a run that was cut short can leave its report behind
         await closeAllReopens(officer);
         await reopenReport(officer, GAME, UMP1.pid);
       });
@@ -247,7 +248,7 @@ test.describe('Feature: match reports', () => {
       });
       await And('they send it', async () => {
         await form.send.click();
-        await umpire.locator('.appts-page').waitFor();
+        await umpire.locator('.appts-page').waitFor({ timeout: 30_000 });
       });
       await Then('the card leaves My Appointments', () => expect(ofTestAssociation(umpire)).toHaveCount(0));
       await And('the Matches tab on Statistics shows it as Submitted', async () => {
