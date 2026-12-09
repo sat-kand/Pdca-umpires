@@ -145,7 +145,7 @@ function pullToRefresh(onRefresh) {
   const reset = () => { y0 = null; dy = 0; if (ind) { ind.style.transform = ''; ind.classList.remove('ready', 'pulling'); } };
   addEventListener('touchstart', e => {
     if (busy || !document.documentElement.classList.contains('app') || scrollY > 0 || e.touches.length !== 1) return;
-    if (e.target.closest('input, textarea, select, .tabbar, details[open], .install-sheet, .col-pop')) return;
+    if (e.target.closest('input, textarea, select, .tabbar, details[open], .install-sheet, .col-pop, dialog')) return;
     y0 = e.touches[0].clientY;
     if (!ind) { ind = h('div', { class: 'ptr', 'aria-hidden': 'true' }, h('span', { class: 'ptr-ring' })); document.body.append(ind); }
     const bar = document.getElementById('top'); if (bar) ind.style.top = bar.getBoundingClientRect().bottom + 'px';    // comes out from under the top bar

@@ -489,7 +489,7 @@ export async function viewBoard(ctx, rid) {
         const items = opts.filter(o => o.group === k && (!t || o.umpire.name.toLowerCase().includes(t)));
         if (!items.length) continue;
         kids.push(h('div', { class: 'pick-head' }, name));
-        items.forEach(o => kids.push(row(o.umpire.name, o.elsewhere ? 'Player umpire elsewhere' : '', o.umpire.pid, k === 'unavailable')));
+        items.forEach(o => kids.push(row(o.umpire.name, o.elsewhere ? 'Player umpire elsewhere' : '', o.umpire.pid, k === 'unavailable' || k === 'allocated' || k === 'none')));
       }
       if (!kids.length) kids.push(h('p', { class: 'muted pick-none' }, 'No umpire matches'));
       setChildren(list, ...kids);
@@ -683,7 +683,9 @@ export async function viewBoard(ctx, rid) {
       const games = visible().filter(g => !g.removed);
       const dates = [...new Set(games.flatMap(g => g.days.map(d => d.date)))].sort();
       const comps = [...new Set(games.map(g => compKeyOf(g)))];
-      const free = (u, d) => comps.some(c => availStatus(B.availByEmail, u, c, d) === 'yes' || claimOf(u.pid, d, c));      // said yes, or chose a game as a player umpire
+      const heldOver = buildBusyMap(carried);            // already on a game of an earlier round that runs into these days
+      const held = (u, d, c) => ((heldOver[availKey(c, d)] || {})[u.pid] || []).length > 0;
+      const free = (u, d) => comps.some(c => (availStatus(B.availByEmail, u, c, d) === 'yes' || claimOf(u.pid, d, c)) && !held(u, d, c));      // said yes, or chose a game as a player umpire, and is not already on an earlier round's game that day
       const onDays = new Map();               // umpire -> the days they have a game on
       for (const g of games) for (const [d, arr] of Object.entries(g.alloc || {})) for (const x of (arr || [])) if (x) (onDays.get(x.p) || onDays.set(x.p, new Set()).get(x.p)).add(d);
       const who = B.umpires.map(u => ({ u, days: dates.filter(d => free(u, d)).length })).filter(x => x.days > 0);
