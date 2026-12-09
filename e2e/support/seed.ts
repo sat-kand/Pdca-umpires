@@ -151,3 +151,30 @@ export async function resetRound(officer: Page, roundId: string): Promise<void> 
   await api(officer, 'PATCH', `rounds?association_id=eq.${A}&id=eq.${roundId}`, { published: false });
   await api(officer, 'DELETE', `withdrawals?association_id=eq.${A}`);
 }
+
+/** The association's settings now (the match report questions and due date live there), and a way to put them back exactly as they were. */
+export async function rememberConfig(officer: Page): Promise<() => Promise<void>> {
+  const was = (await api(officer, 'GET', `associations?select=config&id=eq.${A}`)).body?.[0]?.config ?? {};
+  return async () => {
+    const r = await api(officer, 'PATCH', `associations?id=eq.${A}`, { config: was });
+    expect(r.status, 'the association\'s settings put back').toBeLessThan(300);
+  };
+}
+
+/** Nothing is open for edit any more: the officer clears every "open for 24 hours" the setup and tests added. */
+export async function closeAllReopens(officer: Page): Promise<void> {
+  const r = await api(officer, 'DELETE', `report_reopens?association_id=eq.${A}`);
+  expect(r.status, 'reopened reports closed again').toBeLessThan(300);
+}
+
+/** The officer opens a played game's report again for the umpire for 20 hours, as "Allow edit for 24 hours" does. */
+export async function reopenReport(officer: Page, gameId: string, pid: string): Promise<void> {
+  const until = new Date(Date.now() + 20 * 3600_000).toISOString();
+  const r = await api(officer, 'POST', 'report_reopens', { association_id: A, game_id: gameId, pid, until, by_email: ACCOUNTS.officer.email });
+  expect(r.status, 'the report opened again').toBeLessThan(300);
+}
+
+/** Remove a report an umpire sent in a test. */
+export async function removeReport(officer: Page, gameId: string, pid: string): Promise<void> {
+  await api(officer, 'DELETE', `match_reports?association_id=eq.${A}&game_id=eq.${gameId}&pid=eq.${pid}`);
+}

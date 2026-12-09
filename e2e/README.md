@@ -46,6 +46,7 @@ npx playwright show-report playwright-report
 | `tests/smoke/umpire.spec.ts` | Parramatta umpire on a phone: landing page, My availability, profile, editing their mobile |
 | `tests/allocation/allocate-publish-pull-out.spec.ts` | Given/When/Then scenario: the officer publishes an umpire, the umpire sees the card and pulls out, the officer is told and the board is ready to Re-publish, another umpire is published and sees the card |
 | `tests/allocation/two-day-pull-out.spec.ts` | The same, for a Two Day game: the umpire pulls out of day 2 only, stays on day 1, and another umpire takes day 2 |
+| `tests/reports/match-reports.spec.ts` | Match reports: the officer previews the form and edits the questions; a closed report is opened for 24 hours and closed again; an umpire sends and edits a report and the officer sees it (list, Filter, Detailed View); reports turned off keep the past ones |
 | `tests/availability/availability-and-assign.spec.ts` | An umpire's answers show on Availabilities and on the Assign board under Available / Unavailable |
 | `tests/membership/apply-approve-member.spec.ts` | A new person asks to join, the officer approves, they get the availability form |
 | `tests/past-rounds/past-rounds.spec.ts` | Past Allocations, Match Reports, Active status from played games, the umpire's Statistics |
