@@ -26,8 +26,9 @@ begin
       select jsonb_build_object('name', name, 'total', count(*), 'people', count(distinct who), 'associations', count(distinct association_id)) r
       from events where at > now() - make_interval(days => least(greatest(days, 1), 400)) group by name) x), '[]'::jsonb),
     'daily', coalesce((select jsonb_agg(r order by r->>'day') from (
-      select jsonb_build_object('day', (at at time zone 'Australia/Sydney')::date, 'people', count(distinct who), 'opens', count(*) filter (where name = 'app_open')) r
-      from events where at > now() - make_interval(days => least(greatest(days, 1), 400)) group by 1) y), '[]'::jsonb),
+      select jsonb_build_object('day', d, 'people', count(distinct who), 'opens', count(*) filter (where name = 'app_open')) r
+      from (select (at at time zone 'Australia/Sydney')::date d, who, name from events where at > now() - make_interval(days => least(greatest(days, 1), 400))) e
+      group by d) y), '[]'::jsonb),
     'devices', coalesce((select jsonb_agg(r) from (
       select jsonb_build_object('device', device, 'people', count(distinct who)) r
       from events where name = 'app_open' and at > now() - make_interval(days => least(greatest(days, 1), 400)) group by device) z), '[]'::jsonb)
