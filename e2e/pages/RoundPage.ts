@@ -26,8 +26,8 @@ export class RoundPage extends AppShell {
 
   /** Every slot on the Assign board, with who is listed under each heading of its picker. Empty when the round has no board. */
   async slots(): Promise<BoardSlot[]> {
-    try { await this.board.first().waitFor({ timeout: 15_000 }); }       // a round with several formats has a table for each
-     catch { return []; }      // a round with no grades chosen has no board
+    // a round with several formats has a table for each; one with no grades chosen has none
+    try { await this.board.first().waitFor({ timeout: 15_000 }); } catch { return []; }
     await this.page.waitForTimeout(1000);
     const slots = await this.page.locator('select.slot').evaluateAll(sels => sels.map(s => ({
       label: s.getAttribute('aria-label') || '',
