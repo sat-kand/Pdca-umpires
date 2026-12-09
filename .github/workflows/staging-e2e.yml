@@ -1,5 +1,5 @@
 # After every push to the staging branch: wait for Cloudflare Pages to deploy that commit, then sign in to the
-# real staging site with the three test accounts and check it with real data.
+# real staging site with the three test accounts and check it with real data (the Playwright + TypeScript tests in e2e/).
 # The passwords are GitHub Actions secrets (Settings -> Secrets and variables -> Actions); they are not in the repo.
 name: Staging end-to-end
 
@@ -29,23 +29,26 @@ jobs:
     needs: unit
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: e2e
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-python@v5
-        with: { python-version: '3.12' }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
 
-      - name: Install the browser
+      - name: Install the tests and the browser
         run: |
-          pip install playwright
-          playwright install --with-deps chromium
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          npm run typecheck
 
       - name: Wait for the staging deploy of this commit
-        id: deployed
         run: |
           want="${{ github.sha }}"
           for i in $(seq 1 60); do
-            got=$(curl -fsS "$STAGING_URL/version.json?t=$RANDOM" 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin).get('sha',''))" 2>/dev/null || true)
+            got=$(curl -fsS "$STAGING_URL/version.json?t=$RANDOM" 2>/dev/null | jq -r '.sha // empty' 2>/dev/null || true)
             echo "attempt $i: staging is on '${got:-?}', want '$want'"
             if [ "$got" = "$want" ]; then exit 0; fi
             sleep 15
@@ -58,57 +61,13 @@ jobs:
           TEST_OFFICER_PASSWORD: ${{ secrets.TEST_OFFICER_PASSWORD }}
           TEST_UMPIRE_PASSWORD: ${{ secrets.TEST_UMPIRE_PASSWORD }}
           TEST_APPLICANT_PASSWORD: ${{ secrets.TEST_APPLICANT_PASSWORD }}
-        run: python tests/e2e_staging.py
-
-      - name: Keep screenshots of any failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: staging-failures
-          path: staging-failures/
-          if-no-files-found: ignore
-
-      - name: Build the report
-        if: always()
-        run: python tests/make_report.py staging-report
-
-      - name: Keep the report (click report.html under the run's Artifacts to open it in the browser, any time in the next 30 days)
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          path: staging-report/report.html
-          archive: false
-          retention-days: 30
-
-      # ---- The new Playwright + TypeScript suite (e2e/). It runs after the Python one, never at the same time: both use the same staging data.
-      - uses: actions/setup-node@v4
-        if: ${{ !cancelled() && steps.deployed.outcome == 'success' }}
-        with: { node-version: 22 }
-
-      - name: Install the TypeScript tests
-        if: ${{ !cancelled() && steps.deployed.outcome == 'success' }}
-        working-directory: e2e
-        run: |
-          npm install --no-audit --no-fund
-          npx playwright install --with-deps chromium
-          npm run typecheck
-
-      - name: Test the staging site (Playwright + TypeScript)
-        if: ${{ !cancelled() && steps.deployed.outcome == 'success' }}
-        working-directory: e2e
-        env:
-          STAGING_URL: ${{ env.STAGING_URL }}
-          TEST_OFFICER_PASSWORD: ${{ secrets.TEST_OFFICER_PASSWORD }}
-          TEST_UMPIRE_PASSWORD: ${{ secrets.TEST_UMPIRE_PASSWORD }}
-          TEST_APPLICANT_PASSWORD: ${{ secrets.TEST_APPLICANT_PASSWORD }}
         run: npx playwright test
 
-      - name: Build the one-file Playwright report
+      - name: Build the one-file report
         if: ${{ always() && hashFiles('e2e/playwright-report/index.html') != '' }}
-        working-directory: e2e
         run: npm run report
 
-      - name: Keep the Playwright report (click playwright-report.html under the run's Artifacts to open it)
+      - name: Keep the report (click playwright-report.html under the run's Artifacts to open it in the browser, any time in the next 30 days)
         if: ${{ always() && hashFiles('e2e/playwright-report.html') != '' }}
         uses: actions/upload-artifact@v7
         with:
@@ -116,7 +75,7 @@ jobs:
           archive: false
           retention-days: 30
 
-      - name: Keep the full Playwright report, with traces and videos of failures (zip)
+      - name: Keep the full report, with traces and videos of failures (zip)
         if: ${{ always() && hashFiles('e2e/playwright-report/index.html') != '' }}
         uses: actions/upload-artifact@v7
         with:

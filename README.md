@@ -167,10 +167,10 @@ One Pages project per environment, each watching one branch (`dev`, `staging`, `
 ## Staging tests (real data, after every deploy)
 
 Every push to `staging` runs `.github/workflows/staging-e2e.yml`: it waits until Cloudflare Pages is serving that commit
-(`/version.json` carries the commit), then signs in to the real staging site as three test accounts in the Parramatta District
-association and checks it with real data (`tests/e2e_staging.py`): the officer's board, **Update from PlayHQ** and the grade list,
-the Members table; an umpire's My availability and Associations list on a phone; an applicant asking to join, the officer seeing
-the request, and the request being taken back so the test leaves nothing behind.
+(`/version.json` carries the commit), then signs in to the real staging site as three test accounts and checks it with real data. The tests are Playwright + TypeScript,
+in `e2e/` (see `e2e/README.md` for the folders and how to run them on your own computer): the officer and an umpire in Parramatta,
+and, in the staging-only test association (made-up fixtures from a faked PlayHQ, dated from today), availability and the Assign
+board, a new person joining and being approved, and past rounds, match reports and statistics. Every test leaves the data as it found it.
 
 One-time setup (staging only):
 1. **Cloudflare Pages -> `third-umpire-staging` -> Settings -> Variables and secrets (the Production environment: that project's production branch is `staging`):** add `PASSWORD_LOGIN` = `1`, then redeploy.
@@ -181,4 +181,5 @@ One-time setup (staging only):
    Migrations `0006` and `0007` must already be run (the test takes the applicant's request back under the 0007 rule).
 4. **GitHub -> Settings -> Secrets and variables -> Actions:** add `TEST_OFFICER_PASSWORD`, `TEST_UMPIRE_PASSWORD`, `TEST_APPLICANT_PASSWORD`.
 
-Run it by hand any time from the Actions tab (Run workflow). A failing run keeps screenshots as the `staging-failures` artifact.
+Run it by hand any time from the Actions tab (Run workflow). Under the run's Artifacts, click `playwright-report.html` to open the report
+(every test's steps and screenshots); `playwright-report-full` (zip) adds traces and videos of failures.

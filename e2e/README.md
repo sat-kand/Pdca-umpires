@@ -1,7 +1,11 @@
 # End-to-end tests (Playwright + TypeScript)
 
 Tests of the deployed **staging** site with real Supabase data. They run in GitHub Actions after every push to `staging`
-(`.github/workflows/staging-e2e.yml`), after the older Python suite (`tests/e2e_staging.py`), which is being moved here one scenario at a time.
+(`.github/workflows/staging-e2e.yml`).
+
+The run starts with two setup steps (projects in `playwright.config.ts`): **sign in** (each account once), then **test association**,
+which clears the staging-only test association and fills it again: coming rounds synced from a faked PlayHQ with their grades chosen,
+and three played rounds (One Day, Two Day, T20, some with two umpires) with match reports. The tests then run one at a time.
 
 ## Folders
 
@@ -9,9 +13,10 @@ Tests of the deployed **staging** site with real Supabase data. They run in GitH
 |---|---|
 | `playwright.config.ts` | Site address, projects (`setup`, `phone`, `desktop`), screenshots, traces, reports |
 | `fixtures/auth.setup.ts` | Signs each test account in once per run and keeps the session in `.auth/` |
-| `fixtures/test.ts` | Our `test`: `officerPage`, `umpirePage`, `applicantPage`, each signed in, in its own browser; a script error on a page fails the test |
+| `fixtures/test-association.setup.ts` | Clears and fills the test association before its tests |
+| `fixtures/test.ts` | Our `test`: `officerPage` (desktop), `umpirePage`, `applicantPage` (phone), and `testOfficerPage`, `testUmpirePage` opened in the test association; each signed in, in its own browser; a script error on a page fails the test |
 | `pages/` | Page objects: what a person can do on each screen, and how to find things on it |
-| `support/` | Helpers: `env` (accounts, site), `api` (Supabase with the user's own session), `app` (moving between pages), `snap` (named screenshots), `test-data` |
+| `support/` | Helpers: `env` (accounts, site), `api` (Supabase with the user's own session), `app` (moving between pages), `dates`, `fake-playhq`, `seed` (test association data), `snap` (named screenshots), `test-data` |
 | `tests/<area>/*.spec.ts` | The tests, one file per scenario |
 | `scripts/single-file-report.mjs` | Turns Playwright's report into one `playwright-report.html` with the screenshots inside |
 
@@ -33,11 +38,12 @@ npx playwright show-report playwright-report
 
 `STAGING_URL` changes the site (default https://third-umpire-staging.pages.dev).
 
-## Moved from the Python suite
+## Tests
 
-- [x] Umpire (`tests/smoke/umpire.spec.ts`)
-- [ ] Officer
-- [ ] Test association setup (faked PlayHQ fixtures)
-- [ ] Availability and the Assign board
-- [ ] Applicant: join, approve, member
-- [ ] Past rounds: past allocations, statistics, match reports
+| File | What it checks |
+|---|---|
+| `tests/smoke/officer.spec.ts` | Parramatta officer: menu, Staging header, Allocate, installable app, Settings grades, Members |
+| `tests/smoke/umpire.spec.ts` | Parramatta umpire on a phone: landing page, My availability, profile, editing their mobile |
+| `tests/availability/availability-and-assign.spec.ts` | An umpire's answers show on Availabilities and on the Assign board under Available / Unavailable |
+| `tests/membership/apply-approve-member.spec.ts` | A new person asks to join, the officer approves, they get the availability form |
+| `tests/past-rounds/past-rounds.spec.ts` | Past Allocations, Match Reports, Active status from played games, the umpire's Statistics |
