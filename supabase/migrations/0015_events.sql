@@ -15,23 +15,16 @@ create policy ev_insert on events for insert to authenticated with check (who = 
 create policy ev_read on events for select to authenticated using (is_platform_admin());
 grant insert, select on events to authenticated;
 
--- The summary page: counts per action per day, plus how many different accounts, for the last `days` days.
-create or replace function usage_summary(days int default 30) returns jsonb
-language plpgsql stable security definer set search_path = public
-as $$
-begin
-  if not is_platform_admin() then raise exception 'not allowed'; end if;
-  return jsonb_build_object(
-    'actions', coalesce((select jsonb_agg(r order by r->>'name') from (
-      select jsonb_build_object('name', name, 'total', count(*), 'people', count(distinct who), 'associations', count(distinct association_id)) r
-      from events where at > now() - make_interval(days => least(greatest(days, 1), 400)) group by name) x), '[]'::jsonb),
-    'daily', coalesce((select jsonb_agg(r order by r->>'day') from (
-      select jsonb_build_object('day', d, 'people', count(distinct who), 'opens', count(*) filter (where name = 'app_open')) r
-      from (select (at at time zone 'Australia/Sydney')::date d, who, name from events where at > now() - make_interval(days => least(greatest(days, 1), 400))) e
-      group by d) y), '[]'::jsonb),
-    'devices', coalesce((select jsonb_agg(r) from (
-      select jsonb_build_object('device', device, 'people', count(distinct who)) r
-      from events where name = 'app_open' and at > now() - make_interval(days => least(greatest(days, 1), 400)) group by device) z), '[]'::jsonb)
-  );
-end $$;
-grant execute on function usage_summary(int) to authenticated;
+-- To read them: Supabase -> Table Editor (or SQL Editor) -> these three views. They follow the table's row-level rules
+-- (security_invoker), so through the app's own connection only the platform owner would see anything.
+create or replace view usage_actions with (security_invoker = true) as
+  select name as action, count(*) as times, count(distinct who) as accounts, count(distinct association_id) as associations,
+         min(at) as first_seen, max(at) as last_seen
+  from events where at > now() - interval '30 days' group by name order by times desc;
+create or replace view usage_daily with (security_invoker = true) as
+  select (at at time zone 'Australia/Sydney')::date as day, count(distinct who) as accounts, count(*) filter (where name = 'app_open') as app_opens
+  from events group by 1 order by 1 desc;
+create or replace view usage_devices with (security_invoker = true) as
+  select coalesce(device, 'unknown') as device, count(distinct who) as accounts
+  from events where name = 'app_open' and at > now() - interval '30 days' group by device order by accounts desc;
+grant select on usage_actions, usage_daily, usage_devices to authenticated;

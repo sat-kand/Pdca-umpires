@@ -11,7 +11,6 @@ import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
 import { viewStats, warmStats } from './views-stats.js';
-import { viewUsage } from './views-usage.js';
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { membershipOf } from './logic.js';
@@ -216,7 +215,6 @@ const ROUTES = [
   }],
   [/^\/appointments$/, () => viewAppointments(ctx)],
   [/^\/stats$/, () => viewStats(ctx)],
-  [/^\/usage$/, () => viewUsage(ctx)],
   [/^\/my$/, () => viewMy(ctx)],
   [/^\/profile$/, () => (S.umpire ? viewMyProfile(ctx) : viewProfile(ctx))],
   [/^\/profile\/edit$/, () => viewProfile(ctx)],

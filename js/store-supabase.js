@@ -235,7 +235,6 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       me = '';
     },
     track,
-    async usageSummary(days) { return ok(sb.rpc('usage_summary', { days })); },
     async isPlatformAdmin(email) { return !!(await one(sb.from('platform_admins').select('email').eq('email', email))); },
 
     // ----- associations -----
