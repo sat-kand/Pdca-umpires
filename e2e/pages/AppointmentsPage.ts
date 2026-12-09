@@ -28,9 +28,8 @@ export class AppointmentsPage extends AppShell {
   /** A day on a card, by the date as the page writes it ("Sat, 13 Dec"). */
   day(fixture: string, date: string): Locator { return this.card(fixture).locator('.appt', { hasText: date }); }
 
-  /** "I can't do this" on a day, confirmed. The app asks in its own sheet, or in the browser's dialog when it is not installed. */
+  /** "I can't do this" on a day, confirmed. The app asks in its own sheet, or in the browser's box when it is not installed (the test's pages accept that). */
   async pullOut(fixture: string, date: string): Promise<string> {
-    this.page.once('dialog', d => void d.accept());
     await this.day(fixture, date).getByRole('button', { name: "I can't do this" }).click();
     const sheet = this.page.locator('.ask-ok');
     if (await sheet.isVisible({ timeout: 3000 }).catch(() => false)) await sheet.click();

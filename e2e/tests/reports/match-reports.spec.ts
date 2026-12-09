@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from '../../fixtures/test';
 import { AppShell } from '../../pages/AppShell';
 import { AppointmentsPage } from '../../pages/AppointmentsPage';
@@ -8,7 +9,10 @@ import { StatisticsPage } from '../../pages/StatisticsPage';
 import { Given, When, Then, And, But } from '../../support/bdd';
 import { closeAllReopens, removeReport, reopenReport, rememberConfig } from '../../support/seed';
 import { snap } from '../../support/snap';
-import { UMP1 } from '../../support/test-data';
+import { ORG_NAME, UMP1 } from '../../support/test-data';
+
+// Test Umpire is also an umpire in Parramatta, whose own report cards show on the same page: the cards of the test association are the ones without its name.
+const ofTestAssociation = (page: Page) => page.locator('.rep-due:not(.sent)').filter({ hasNotText: ORG_NAME });
 
 // The played rounds seeded by the test association setup: the latest week has a Two Day game with a report sent (e2e-past-7), a One Day
 // game with two umpires and no reports (e2e-past-8), and a T20 game (e2e-past-6). Reports are due 2 days after a game, so all of them are closed.
@@ -137,7 +141,7 @@ test.describe('Feature: match reports', () => {
       await Then('no card asks for a report, and the Matches tab shows the report as Closed', async () => {
         await expect(umpire.locator('.stats-matches .chip', { hasText: 'Report Closed' }).first()).toBeVisible();
         await appointments.reload();
-        await expect(umpire.locator('.rep-due:not(.sent)')).toHaveCount(0);
+        await expect(ofTestAssociation(umpire)).toHaveCount(0);
         await snap(umpire, 'no report card past the due date');
       });
 
@@ -162,7 +166,7 @@ test.describe('Feature: match reports', () => {
       await Then('Test Umpire\'s card says it is open for edit, and the form says until when', async () => {
         await appointments.reload();
         await expect(umpire.locator('.rep-due .chip', { hasText: 'Open until' })).toHaveCount(1);
-        await umpire.locator('.rep-due a', { hasText: 'Submit match report' }).first().click();
+        await ofTestAssociation(umpire).locator('a', { hasText: 'Submit match report' }).first().click();
         await form.waitForForm();
         await expect(umpire.locator('.rep-game .chip', { hasText: 'Open for edits until' })).toHaveCount(1);
         await snap(umpire, 'open for edit');
@@ -203,14 +207,14 @@ test.describe('Feature: match reports', () => {
 
       await When('Test Umpire opens My Appointments', () => appointments.reload());
       await Then('it asks for a report, on a card with padding inside it', async () => {
-        const due = umpire.locator('.rep-due:not(.sent)');
+        const due = ofTestAssociation(umpire);
         await expect(due.first()).toBeVisible();
         expect(await due.first().evaluate(e => parseFloat(getComputedStyle(e).paddingLeft))).toBeGreaterThanOrEqual(12);
         await snap(umpire, 'the report card');
       });
 
       await When('they open the form and send it with nothing filled in', async () => {
-        await umpire.locator('.rep-due:not(.sent) a', { hasText: 'Submit match report' }).first().click();
+        await ofTestAssociation(umpire).locator('a', { hasText: 'Submit match report' }).first().click();
         await form.waitForForm();
         await form.send.click();
       });
@@ -245,7 +249,7 @@ test.describe('Feature: match reports', () => {
         await form.send.click();
         await umpire.locator('.appts-page').waitFor();
       });
-      await Then('the card leaves My Appointments', () => expect(umpire.locator('.rep-due:not(.sent)')).toHaveCount(0));
+      await Then('the card leaves My Appointments', () => expect(ofTestAssociation(umpire)).toHaveCount(0));
       await And('the Matches tab on Statistics shows it as Submitted', async () => {
         await stats.open();
         await stats.openTab('Matches');
@@ -377,7 +381,7 @@ test.describe('Feature: match reports', () => {
       });
       await And('Test Umpire is not asked for reports', async () => {
         await appointments.reload();
-        await expect(umpire.locator('.rep-due')).toHaveCount(0);
+        await expect(umpire.locator('.rep-due').filter({ hasNotText: ORG_NAME })).toHaveCount(0);
       });
     } finally {
       await And('match reports are put back as they were', restore);

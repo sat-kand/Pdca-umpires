@@ -33,6 +33,7 @@ const person = (who: Who, inTestAssociation = false, screen?: ViewportSize) =>
     const page = await context.newPage();
     const errors: string[] = [];
     page.on('pageerror', e => errors.push(String(e)));
+    page.on('dialog', d => void d.accept());              // the app asks with the browser's own box when it is not installed (Remove, Clear all, I can't do this)
     await use(page);
     await context.close();
     expect(errors, `no script errors on the ${who}'s pages`).toEqual([]);
