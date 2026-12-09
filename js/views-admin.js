@@ -322,6 +322,15 @@ export async function viewBoard(ctx, rid) {
   };
   overlay(games);
   const hadDrafts = unsaved() > 0;
+  // An umpire who has a later day of an earlier round's multi-day game (a Two Day game's second day lands in this round's week) is
+  // busy that day here too, even if this round's game that day lasts one day: those earlier games count towards who is free.
+  const myDates = new Set(games.flatMap(g => (g.days || []).map(d => d.date)));
+  const carried = [];
+  for (const r of rounds) {
+    if (r.id === rid || !r.season || !round.season || r.season.id !== round.season.id) continue;
+    if (!(r.starts || []).some(x => (x.later || []).some(d => myDates.has(d)))) continue;
+    try { carried.push(...(await store.listGames(r.id)).filter(g => !g.removed && (g.days || []).some(d => myDates.has(d.date)))); } catch (e) { console.error('earlier round', e); }
+  }
   const otherStats = rounds.filter(r => r.id !== rid && r.season && round.season && r.season.id === round.season.id).map(r => r.stats);
   const wrap = h('div', { class: 'assign-board' });
   const FIXTURE_NOTE = /^(Teams changed|Ground:|Date\/time:)/, seenNotes = new Map(), seenSave = [];
@@ -420,7 +429,7 @@ export async function viewBoard(ctx, rid) {
 
 
   function collectWarnings() {
-    const busy = buildBusyMap(B.games), out = [];
+    const busy = buildBusyMap([...B.games, ...carried]), out = [];
     for (const g of visible()) {
       if (g.removed) continue;
       for (const d of g.days) {
@@ -600,7 +609,7 @@ export async function viewBoard(ctx, rid) {
 
   function build() {
     const loads = seasonLoads([...otherStats, recount(B.games)]);
-    const busyMap = buildBusyMap(B.games);
+    const busyMap = buildBusyMap([...B.games, ...carried]);
     const st = recount(B.games);
     const warnings = collectWarnings();
     const sections = groupSections(visible());
