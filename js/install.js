@@ -22,12 +22,18 @@ export const canInstall = () => !isInstalled() && isMobileDevice() && (!!deferre
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); deferred = e; changed(); });   // our own button instead of the browser's bar
 window.addEventListener('appinstalled', () => { deferred = null; changed(); });
 
+// True once the check below has found a newer version being saved (the app then reloads itself onto it).
+let checked = Promise.resolve(false);
+export const newVersionComing = () => checked;
+
 export function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-  // After the first screen is up, so it never slows the first visit.
-  addEventListener('load', () => setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), 1500));
-  // A newer version arrives while the app is still starting up: start again on it. Later on it waits for the next launch.
   const had = !!navigator.serviceWorker.controller, openedAt = Date.now();
+  // Opened before (so it has a saved copy): look for a newer version at once, while the launch screen is still showing, so the
+  // switch to it happens behind that screen. A first visit registers after the first screen is up, so it never slows it.
+  if (had) checked = navigator.serviceWorker.register('/sw.js').then(reg => !!(reg.installing || reg.waiting), () => false);
+  else addEventListener('load', () => setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), 1500));
+  // A newer version arrives while the app is still starting up: start again on it. Later on it waits for the next launch.
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && Date.now() - openedAt < 20000) location.reload(); });
 }
 

@@ -1,7 +1,7 @@
 import { viewLegal } from './legal.js';
 import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
-import { registerServiceWorker, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
+import { registerServiceWorker, newVersionComing, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
 import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
@@ -643,6 +643,9 @@ async function boot() {
       // Installed app: the logo goes once the first page is drawn; the other tabs are made ready behind it, and
       // a tab tapped before then simply loads. A short grace (never longer) lets the quick ones be ready.
       await Promise.race([prewarmTabs(), new Promise(r => setTimeout(r, 1200))]);
+      // A newer version is being saved: keep the launch screen up until the app has switched to it (the page then restarts on
+      // it, behind the same screen), instead of landing and being thrown back to the launch screen a moment later.
+      if (await Promise.race([newVersionComing(), new Promise(r => setTimeout(() => r(false), 1500))])) await new Promise(r => setTimeout(r, 6000));
       endLaunch();
       setTimeout(prewarmTabs, 400);                   // anything a save during the launch left out
     }
