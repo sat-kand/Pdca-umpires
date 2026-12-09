@@ -99,12 +99,41 @@ export function viewLogin(ctx) {
     setTimeout(() => code.focus(), 0);
   };
 
-  const card = h('div', { class: 'card narrow signin-card' },
+  // A phone (installed app or mobile browser): one screen over the ground photo, where only the frosted panel changes
+  // (start → email → code), so signing in never feels like moving to another page. Wider screens keep the card.
+  const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
+  let card;
+  if (phone) {
+    const panel = h('div', { class: 'tl-panel' });
+    const show = step => { setChildren(panel, step); step.classList.remove('tl-in'); void step.offsetWidth; step.classList.add('tl-in'); };
+    const back = h('button', { class: 'tl-back', type: 'button' }, '\u2039 Back');
+    const emailStep = h('div', { class: 'tl-step' }, back, step1, msg);
+    const start = h('div', { class: 'tl-step' },
+      google, googleSlot,
+      live && h('button', { class: 'btn wide tl-ghost', type: 'button', onclick: () => { show(emailStep); setTimeout(() => email.focus(), 250); } }, 'Sign in with my email'),
+      !live && step1);
+    back.onclick = () => { const change = step2.isConnected && step2.querySelector('.code-links .link:last-child'); if (change) change.click(); else show(start); };
+    // While the code is being typed, Back goes back to the email (the code screen's own "use a different email").
+    const envLabel = { staging: 'Staging', dev: 'Dev' }[CONFIG.env];
+    card = h('div', { class: 'tl-landing' },
+      h('div', { class: 'tl-top' },
+        h('div', { class: 'tl-brand' }, h('img', { src: '/img/logo-badge.png', alt: '', width: 60, height: 60 }), h('strong', {}, CONFIG.appName),
+          envLabel && h('span', { class: `env-chip env-${CONFIG.env}` }, envLabel)),
+        h('h1', {}, 'Your umpiring, in one place'),
+        h('p', {}, 'Availability, appointments and match reports for your association.')),
+      h('div', { class: 'tl-bottom' }, problem, panel,
+        h('p', { class: 'tl-trust' }, 'No password stored · Never sold · ', h('a', { href: '/privacy' }, 'How we keep it safe')),
+        agreeLine()));
+    show(pending && live ? emailStep : start);
+    if (!live) panel.prepend(h('p', { class: 'tl-demo' }, 'Demo mode: no email is sent. Use admin@demo.test, or umpire1@demo.test … umpire10@demo.test.'));
+  } else {
+    card = h('div', { class: 'card narrow signin-card' },
     h('h1', {}, 'Sign in'),
     problem,
     !live && h('p', { class: 'muted' }, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.'),
     google ? googleBlock : live && h('p', { class: 'muted' }, 'Enter your email address and we will email you a code to sign in.'),
     step1, msg, agreeLine());
+  }
   if (pending && live) showCode();
   const formOut = card;
   if (!(CONFIG.passwordLogin && store.signInPassword)) return formOut;
@@ -116,6 +145,7 @@ export function viewLogin(ctx) {
     h('h2', {}, 'Test Accounts (staging only)'),
     h('p', { class: 'muted small' }, 'For the automated tests. Real sign-in is by email link or Google, above.'),
     h('label', {}, 'Email', pwEmail), h('label', {}, 'Password', pwPass), pwBtn);
+  if (phone) { card.append(h('div', { class: 'tl-test' }, pwForm)); return card; }      // inside the landing, below the fold
   return h('div', {}, formOut, pwForm);
 }
 
