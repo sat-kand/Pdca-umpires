@@ -17,6 +17,9 @@ const PAGE = 1000;
 const rowToReport = r => ({ ...(r.data || {}), gameId: r.game_id, pid: r.pid, email: r.email, roundId: r.round_id || '', date: r.game_date || '', submittedAt: r.submitted_at, updatedAt: r.updated_at });
 const rowToReopen = r => ({ gameId: r.game_id, pid: r.pid, until: r.until });
 const reportRow = (aid, r) => { const { gameId, pid, email, roundId, date, submittedAt, updatedAt, ...data } = r; return { association_id: aid, game_id: gameId, pid: String(pid), email: String(email).toLowerCase(), round_id: roundId || null, game_date: date || null, data, submitted_at: submittedAt || new Date().toISOString(), updated_at: new Date().toISOString() }; };                                              // PostgREST returns at most 1000 rows a call
+// Usage counts (migration 0015): one small row per key action, sent in the background. It never waits, never throws and
+// never carries a name or an email: a missing table or a lost connection simply means one count is not kept.
+const deviceKind = () => (typeof matchMedia !== 'function' ? 'desktop' : matchMedia('(display-mode: standalone)').matches ? 'app' : matchMedia('(max-width: 640px)').matches ? 'phone' : 'desktop');
 const fail = ({ error }) => { if (error) throw Object.assign(new Error(error.message), { code: error.code }); };
 
 const LINK_MESSAGE = 'This sign-in link cannot be used. It may have been used already, be more than an hour old, or have been opened in a different browser from the one you asked for it in. Get a new link below and open it in this same browser.';
@@ -35,6 +38,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
   let me = '';
   const A = () => { if (!org) throw new Error('No association selected'); return org.id; };
   const ok = async q => { const r = await q; fail(r); return r.data; };
+  const track = (name, association_id) => { try { Promise.resolve(sb.from('events').insert({ name, association_id: association_id || null, device: deviceKind() })).catch(() => {}); } catch { /* not counted */ } };
   // Every row of a query, a page at a time. `make` builds a fresh query each call.
   const all = async make => {
     const out = [];
@@ -116,12 +120,12 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     },
     async getAvailability(seasonId, email) { const r = await one(sb.from('availability').select('data').eq('association_id', id).eq('season_id', seasonId).eq('email', email)); return r ? r.data : null; },
     // Answering from another association's card on My availability, without opening that association.
-    async saveAvailability(a) { await ok(sb.from('availability').upsert({ association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() })); },
-    async saveWithdrawal(w) { await ok(sb.from('withdrawals').insert(withdrawalToRow(id, w))); },
+    async saveAvailability(a) { await ok(sb.from('availability').upsert({ association_id: id, season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() })); track('availability_saved', id); },
+    async saveWithdrawal(w) { await ok(sb.from('withdrawals').insert(withdrawalToRow(id, w))); track('pulled_out', id); },
     async queueMail(m) { await ok(sb.from('mail_queue').insert({ association_id: id, to_email: m.to, message: m.message })); },
     // Their own match reports there, and sending one (the database checks it is theirs and they were on the game).
     async listMyReports(email) { return (await ok(sb.from('match_reports').select('*').eq('association_id', id).eq('email', email))).map(rowToReport); },
-    async saveReport(r) { await ok(sb.from('match_reports').upsert(reportRow(id, r))); },
+    async saveReport(r) { await ok(sb.from('match_reports').upsert(reportRow(id, r))); track('report_sent', id); },
     // Reports an admin has opened again for 24 hours (migration 0012).
     async listMyReopens() { return (await ok(sb.from('report_reopens').select('*').eq('association_id', id))).map(rowToReopen); },
   });
@@ -230,6 +234,8 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       try { Object.keys(localStorage).filter(k => /^sb-.+-auth-token(-code-verifier)?$/.test(k)).forEach(k => localStorage.removeItem(k)); } catch { /* no storage */ }
       me = '';
     },
+    track,
+    async usageSummary(days) { return ok(sb.rpc('usage_summary', { days })); },
     async isPlatformAdmin(email) { return !!(await one(sb.from('platform_admins').select('email').eq('email', email))); },
 
     // ----- associations -----
@@ -301,6 +307,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       }
       const pid = newPid();
       await ok(sb.from('memberships').insert(membershipRow(orgId, { email, pid, active: false, ...answers })));
+      track('join_requested', orgId);
       return pid;
     },
     // Take back a request that is still waiting (the database refuses once an officer has decided).
@@ -312,6 +319,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       const row = orgToRow({ ...o, createdBy: email });
       await ok(sb.from('associations').insert(row));
       await ok(sb.from('officers').insert({ association_id: o.id, email }));
+      track('association_created', o.id);
       return rowToOrg(row);
     },
     async saveOrg(patch) {
@@ -362,6 +370,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     async saveRound(r) {
       const old = await this.getRound(r.id);
       await ok(sb.from('rounds').upsert(roundToRow(A(), { ...(old || {}), ...r })));
+      if (r.published && !(old && old.published)) track('round_published', A());
     },
     listGames(rid) { return gamesOf(A(), rid); },
     // Every round's games in two queries (not two per round), each round's list by its id.
@@ -394,6 +403,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
     getAvailability: (seasonId, email) => view(A()).getAvailability(seasonId, email),
     async saveAvailability(a) {
       await ok(sb.from('availability').upsert({ association_id: A(), season_id: a.seasonId, email: a.email, data: a, updated_at: new Date().toISOString() }));
+      track('availability_saved', A());
     },
     async listAvailability(seasonId) { return (await all(() => sb.from('availability').select('data').eq('association_id', A()).eq('season_id', seasonId))).map(r => r.data); },
 
@@ -405,7 +415,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       // An upsert is checked as an insert first, and only an umpire recording their own pull-out may insert: the officer
       // marking it handled has to be a plain update.
       if (old) await ok(sb.from('withdrawals').update(row).eq('association_id', A()).eq('id', w.id));
-      else await ok(sb.from('withdrawals').insert(row));
+      else { await ok(sb.from('withdrawals').insert(row)); track('pulled_out', A()); }
     },
     async queueMail(m) { await ok(sb.from('mail_queue').insert({ association_id: A(), to_email: m.to, message: m.message })); },
     // ----- match reports (migration 0011): every umpire's, for the games that finished between two dates -----

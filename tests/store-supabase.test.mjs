@@ -209,3 +209,15 @@ test('the same read asked for twice at once goes out once; a save, or time, make
   await f(u); assert.equal(n, 2 + 1);                           // read again after the save
   t = 4000; await f(u); assert.equal(n, 4);                     // and after the few seconds
 });
+
+test('a key action adds a usage count with no name or email, and a failing count never breaks the action', async () => {
+  const { c, s } = await mk({ associations: [{ id: 'pdca', name: 'P', plan: 'trial', config: {} }] });
+  await s.useOrg('pdca');
+  await s.saveAvailability({ seasonId: 's1', email: 'a@x.test', picks: [] });
+  const ev = c.calls.filter(x => x.table === 'events' && x.op === 'insert');
+  assert.equal(ev.length, 1);
+  assert.deepEqual(Object.keys(ev[0].payload).sort(), ['association_id', 'device', 'name']);
+  assert.equal(ev[0].payload.name, 'availability_saved');
+  const orig = c.from; c.from = t => { if (t === 'events') throw new Error('table missing'); return orig(t); };
+  await s.saveAvailability({ seasonId: 's1', email: 'a@x.test', picks: [] });       // must still save
+});

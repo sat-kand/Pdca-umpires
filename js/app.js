@@ -11,6 +11,7 @@ import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
 import { viewLogin, viewProfile, viewMy, viewAppointments } from './views-umpire.js';
 import { viewStats, warmStats } from './views-stats.js';
+import { viewUsage } from './views-usage.js';
 import { viewOrgSettings } from './views-org.js';
 import { viewAssociations, viewJoin } from './views-join.js';
 import { membershipOf } from './logic.js';
@@ -215,6 +216,7 @@ const ROUTES = [
   }],
   [/^\/appointments$/, () => viewAppointments(ctx)],
   [/^\/stats$/, () => viewStats(ctx)],
+  [/^\/usage$/, () => viewUsage(ctx)],
   [/^\/my$/, () => viewMy(ctx)],
   [/^\/profile$/, () => (S.umpire ? viewMyProfile(ctx) : viewProfile(ctx))],
   [/^\/profile\/edit$/, () => viewProfile(ctx)],
@@ -624,7 +626,7 @@ async function boot() {
       h('p', {}, h('button', { class: 'btn primary', type: 'button', onclick: () => location.reload() }, 'Try again'), ' ',
         h('button', { class: 'btn', type: 'button', onclick: async () => { clearOfflineData(); try { await S.store.signOut(); } catch { /* signed out locally anyway */ } location.replace('/'); } }, 'Sign out'))));
   }, 20000);
-  let loading = null, authSeen = false, lastWho = null;
+  let loading = null, authSeen = false, lastWho = null, opened = false;
   S.store.onAuth(async user => {
     // The auth library re-announces the same person when the tab regains focus: reloading then would blank the association mid-draw.
     if (user && S.user && S.user.email === user.email && (S.org || S.isAdmin || S.umpire)) return;
@@ -637,6 +639,7 @@ async function boot() {
     if (S.store.endStart) S.store.endStart();
     if (mine !== loading) return;                     // a newer sign-in or sign-out has taken over
     started = true; clearTimeout(slow);
+    if (S.user && !opened) { opened = true; if (S.store.track) S.store.track('app_open', S.org ? S.org.id : null); }      // one count per start
     await render();                                   // always draw a page, even if part of the account failed to load
     if (launching) {
       // Installed app: the logo goes once the first page is drawn; the other tabs are made ready behind it, and
