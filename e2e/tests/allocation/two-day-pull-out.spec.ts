@@ -47,7 +47,10 @@ test.describe('Feature: an umpire pulls out of one day of a two-day game', () =>
         await allocate.open();
         expect((await allocate.roundLinks(group)).length, `Allocate has a ${group} tile with grades chosen`).toBeGreaterThan(0);
         await board.open(`round/${roundId}`);
-        const slots = (await board.slots()).filter(s => s.label.includes(TWO_DAY_HOME) && s.date);
+        const all = await board.slots();
+        await snap(officer, 'the board of the round with the Two Day game');
+        const slots = all.filter(s => s.label.includes(TWO_DAY_HOME) && s.date);
+        expect(slots.length, `slots with a Two Day game on round ${roundId}; the board has ${all.length} slots: ${all.slice(0, 6).map(s => s.label).join(' | ')}`).toBeGreaterThan(0);
         const first = slots[0];                                                     // the first grade's game, day 1 then day 2
         const game = (s: { label: string; date: string | null }) => s.label.replace(s.date!, '');          // the label without its date
         const mine = slots.filter(s => game(s) === game(first));
