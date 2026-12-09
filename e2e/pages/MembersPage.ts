@@ -10,7 +10,7 @@ export class MembersPage extends AppShell {
 
   async open(): Promise<void> {
     await this.page.goto('/members');
-    await this.page.locator('table.members, .join-requests, .muted').first().waitFor({ timeout: 30_000 });
+    await this.page.locator('main table.members, main .join-requests, main .muted').first().waitFor({ timeout: 30_000 });
     await this.page.waitForTimeout(1500);
   }
 
