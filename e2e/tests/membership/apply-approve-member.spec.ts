@@ -6,6 +6,7 @@ import { MembersPage } from '../../pages/MembersPage';
 import { MyAvailabilityPage } from '../../pages/MyAvailabilityPage';
 import { api } from '../../support/api';
 import { ACCOUNTS } from '../../support/env';
+import { Given, When, Then, And } from '../../support/bdd';
 import { snap } from '../../support/snap';
 import { TEST_ORG } from '../../support/test-data';
 import type { Page } from '@playwright/test';
@@ -21,17 +22,19 @@ async function removeApplicant(officer: Page): Promise<boolean> {
   return left.status === 200 && left.body?.length === 0;
 }
 
-// A new person asks to join, the officer sees the request and approves it, and they become a member who sees the
-// association's availability form. The membership is removed again at the end.
-test('a new person asks to join, the officer approves them, and they become a member with the availability form', async ({ applicantPage: page, testOfficerPage: officer }) => {
+test.describe('Feature: joining an association', () => {
+// As a new umpire I ask to join, and once the officer approves me I am a member who can answer availability.
+test('Scenario: a new person asks to join, the officer approves them, and they become a member with the availability form', async ({ applicantPage: page, testOfficerPage: officer }) => {
   test.setTimeout(240_000);
   const app = new AppShell(page);
-  await app.start();
-  await new AppShell(officer).start();
-  expect(await removeApplicant(officer), 'start clean, even after an earlier run that stopped half way').toBe(true);
+  await Given('a new sign-up and the officer are signed in, and the applicant is not a member yet', async () => {
+    await app.start();
+    await new AppShell(officer).start();
+    expect(await removeApplicant(officer), 'start clean, even after an earlier run that stopped half way').toBe(true);
+  });
 
   try {
-    await test.step('a new sign-up\'s profile shows every detail an association can ask for', async () => {
+    await And('their profile shows every detail an association can ask for', async () => {
       const profile = new ProfilePage(page);
       await profile.open();
       const text = await profile.details.innerText();
@@ -39,7 +42,7 @@ test('a new person asks to join, the officer approves them, and they become a me
     });
 
     let waiting = false;
-    await test.step('they ask to join the test association', async () => {
+    await When('they ask to join the test association', async () => {
       const orgs = new AssociationsPage(page);
       await orgs.open();
       await expect(orgs.joinLink(TEST_ORG.name)).toHaveCount(1);
@@ -51,15 +54,17 @@ test('a new person asks to join, the officer approves them, and they become a me
     });
 
     const members = new MembersPage(officer);
-    await test.step('the officer sees the request', async () => {
+    await Then('the officer sees the request in the Join requests card', async () => {
       await members.open();
       await expect(members.request(email), 'in the Join requests card').toHaveCount(1);
       await snap(officer, 'the join request');
     });
     test.skip(!waiting, 'The test association takes new people in at once, so there is nothing to approve');
 
-    await test.step('the officer approves it, and the Members list has them as a Member', async () => {
+    await When('the officer approves the request', async () => {
       await members.approve(email);
+    });
+    await Then('the Members list has them as a Member', async () => {
       await members.open();                                                  // read again from the database, not just the screen
       await members.search(email);
       await expect(members.rows).toHaveCount(1);
@@ -67,7 +72,7 @@ test('a new person asks to join, the officer approves them, and they become a me
       await expect(members.rows.first()).not.toContainText('Waiting for Approval');
     });
 
-    await test.step('the new member sees the membership and the availability form', async () => {
+    await Then('the new member sees their membership and the availability form', async () => {
       await app.start();
       await page.locator('.appts-page, .avail-card, .pending-card').first().waitFor({ timeout: 60_000 });
       expect(['/appointments', '/my']).toContain(app.path());
@@ -89,8 +94,9 @@ test('a new person asks to join, the officer approves them, and they become a me
       await snap(page, 'the new member\'s availability form');
     });
   } finally {
-    await test.step('the test membership is removed again (by the officer)', async () => {
+    await And('the test membership is removed again by the officer', async () => {
       expect(await removeApplicant(officer)).toBe(true);
     });
   }
+});
 });

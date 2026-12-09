@@ -9,49 +9,55 @@ import { RoundPage } from '../../pages/RoundPage';
 import { api } from '../../support/api';
 import { rememberAvailability } from '../../support/availability';
 import { sydneyToday } from '../../support/dates';
+import { Given, When, Then, And } from '../../support/bdd';
 import { snap } from '../../support/snap';
 import { TEST_ORG } from '../../support/test-data';
 
 // An umpire answers a group (a mix of Available and Not Available) and saves it. The officer sees the same answers on
 // Availabilities, and on the Assign board the umpire is under Available on the dates answered Available and under Unavailable on
 // the others. The umpire's saved answers are then put back as they were, so the test can run again with the same umpire and dates.
-test('an umpire\'s answers show on Availabilities and put them under the right heading on the Assign board', async ({ testUmpirePage: page, testOfficerPage: officer }) => {
+test.describe('Feature: an umpire\'s availability', () => {
+test('Scenario: an umpire\'s answers show on Availabilities and put them under the right heading on the Assign board', async ({ testUmpirePage: page, testOfficerPage: officer }) => {
   test.setTimeout(300_000);
-  await new AppShell(page).start();
-
-  const profile = new ProfilePage(page);
-  await profile.open();
-  const name = await profile.name();
-  expect(name && !name.includes('@'), `the umpire's name, as the officer's pages show it (${name})`).toBeTruthy();
-  const restore = await rememberAvailability(page);                  // to put back at the end
+  const { name, restore } = await Given('the umpire is signed in to the test association', async () => {
+    await new AppShell(page).start();
+    const profile = new ProfilePage(page);
+    await profile.open();
+    const name = await profile.name();
+    expect(name && !name.includes('@'), `the umpire's name, as the officer's pages show it (${name})`).toBeTruthy();
+    return { name, restore: await rememberAvailability(page) };                  // to put back at the end
+  });
 
   try {
-    // dates they are appointed on are always answered Available, so the test never pulls them out of a published game
-    const appointments = new AppointmentsPage(page);
-    await appointments.open();
-    const appointed = await appointments.dates();
+    const { group, label, key, dates, want } = await And('they have a group of dates to answer, and a mix of answers that is a change', async () => {
+      // dates they are appointed on are always answered Available, so the test never pulls them out of a published game
+      const appointments = new AppointmentsPage(page);
+      await appointments.open();
+      const appointed = await appointments.dates();
 
-    const my = new MyAvailabilityPage(page);
-    await my.open();
-    const card = my.orgCard(TEST_ORG.name);
-    await expect(card, `My availability has ${TEST_ORG.name}'s card`).toHaveCount(1);
-    const group = await my.openGroupWithDates(card, 2);
-    const label = await group.title();
-    const key = await group.key();
-    const dates = await group.dates();
-    expect(dates.every(Boolean) && new Set(dates).size === dates.length, `${label}: the dates to answer are ${dates}`).toBe(true);
+      const my = new MyAvailabilityPage(page);
+      await my.open();
+      const card = my.orgCard(TEST_ORG.name);
+      await expect(card, `My availability has ${TEST_ORG.name}'s card`).toHaveCount(1);
+      const group = await my.openGroupWithDates(card, 2);
+      const label = await group.title();
+      const key = await group.key();
+      const dates = await group.dates();
+      expect(dates.every(Boolean) && new Set(dates).size === dates.length, `${label}: the dates to answer are ${dates}`).toBe(true);
 
-    // a mix of answers that differs from what is saved (else Save stays off): try one mix, then the other
-    const mix = (flip: boolean) => Object.fromEntries(dates.map((d, i) => [d, appointed.has(d) || (i % 2 === 0) !== flip ? 'yes' : 'no'])) as Record<string, Answer>;
-    let want = mix(false);
-    for (const flip of [false, true]) {
-      want = mix(flip);
-      await group.answer(want, dates);
-      await page.waitForTimeout(300);
-      if (await group.canSave()) break;
-    }
+      // a mix of answers that differs from what is saved (else Save stays off): try one mix, then the other
+      const mix = (flip: boolean) => Object.fromEntries(dates.map((d, i) => [d, appointed.has(d) || (i % 2 === 0) !== flip ? 'yes' : 'no'])) as Record<string, Answer>;
+      let want = mix(false);
+      for (const flip of [false, true]) {
+        want = mix(flip);
+        await group.answer(want, dates);
+        await page.waitForTimeout(300);
+        if (await group.canSave()) break;
+      }
+      return { group, label, key, dates, want };
+    });
     const yes = dates.filter(d => want[d] === 'yes'), no = dates.filter(d => want[d] === 'no');
-    await test.step(`the umpire answers ${label}: Available ${yes.join(', ')}; Not Available ${no.join(', ')}`, async () => {
+    await When(`the umpire answers ${label}: Available ${yes.join(', ')}; Not Available ${no.join(', ')}`, async () => {
       expect(yes.length && no.length, 'the answers are a mix').toBeTruthy();
       expect(await group.canSave(), 'the mix is a change, so it can be saved').toBe(true);
       const msg = await group.save();
@@ -61,7 +67,7 @@ test('an umpire\'s answers show on Availabilities and put them under the right h
       await snap(page, 'the umpire\'s answers saved');
     });
 
-    await test.step('the officer sees the same answers on Availabilities', async () => {
+    await Then('the officer sees the same answers on Availabilities', async () => {
       const board = new AvailabilitiesPage(officer);
       await board.open(label);
       await board.search(name);
@@ -71,7 +77,7 @@ test('an umpire\'s answers show on Availabilities and put them under the right h
       await snap(officer, 'Availabilities');
     });
 
-    await test.step('on the Assign board the umpire is under Available or Unavailable as answered', async () => {
+    await And('on the Assign board the umpire is under Available or Unavailable as answered', async () => {
       const verified = { yes: 0, no: 0 }, wrong: string[] = [], visited = new Set<string>();
       let skipped = 0;
       const round = new RoundPage(officer);
@@ -110,6 +116,7 @@ test('an umpire\'s answers show on Availabilities and put them under the right h
       expect(verified.no, `slots checked where the umpire is under Unavailable (${skipped} skipped: already allocated)`).toBeGreaterThan(0);
     });
   } finally {
-    await test.step('the umpire\'s saved answers are put back as they were', restore);
+    await And('the umpire\'s saved answers are put back as they were', restore);
   }
+});
 });

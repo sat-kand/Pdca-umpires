@@ -49,4 +49,4 @@ npx playwright show-report playwright-report
 | `tests/membership/apply-approve-member.spec.ts` | A new person asks to join, the officer approves, they get the availability form |
 | `tests/past-rounds/past-rounds.spec.ts` | Past Allocations, Match Reports, Active status from played games, the umpire's Statistics |
 
-Scenario tests are written with `Given` / `When` / `Then` / `And` / `But` from `support/bdd.ts`: each is a named step, so the report reads as the scenario.
+Every test is a BDD scenario: a `Feature:` (`test.describe`) with `Scenario:` tests, written with `Given` / `When` / `Then` / `And` / `But` from `support/bdd.ts`. Each is a named step, so the report reads as the scenario. The setup (`fixtures/*.setup.ts`) is written as `Background:` scenarios the same way.

@@ -4,6 +4,7 @@ import { snap } from '../support/snap';
 import { AllocatePage } from '../pages/AllocatePage';
 import { RoundPage } from '../pages/RoundPage';
 import { AppShell } from '../pages/AppShell';
+import { Given, When, And } from '../support/bdd';
 import { addOfficerAsUmpire, seedPastRounds, sendMatchReports, turnReportsOn, wipeTestAssociation } from '../support/seed';
 import { GAMES_PER_GRADE_PER_ROUND, TEST_GRADES, TEST_ORG, UPCOMING_ROUNDS } from '../support/test-data';
 
@@ -12,13 +13,13 @@ import { GAMES_PER_GRADE_PER_ROUND, TEST_GRADES, TEST_ORG, UPCOMING_ROUNDS } fro
 // with appointments and match reports are added.
 setup.describe.configure({ mode: 'serial' });
 
-setup('the coming rounds: made-up fixtures are synced and their grades chosen, like a real association\'s', async ({ testOfficerPage: page }) => {
+setup('Background: the coming rounds have made-up fixtures synced and their grades chosen, like a real association\'s', async ({ testOfficerPage: page }) => {
   setup.setTimeout(300_000);
   const allocate = new AllocatePage(page);
   await allocate.start();
-  await setup.step('clear what earlier runs left', () => wipeTestAssociation(page));
+  await Given('what earlier runs left is cleared', () => wipeTestAssociation(page));
 
-  await setup.step('the sync brings in every made-up game', async () => {
+  await When('the app syncs the made-up fixtures', async () => {
     await allocate.open();
     await expect(allocate.tiles.first()).toBeVisible({ timeout: 120_000 });
     expect(await page.evaluate(() => localStorage.getItem('pdca-org')), `the officer is in ${TEST_ORG.name}, not Parramatta`).toBe(TEST_ORG.id);
@@ -27,7 +28,7 @@ setup('the coming rounds: made-up fixtures are synced and their grades chosen, l
       { message: `all ${want} games saved (the rounds are saved a few at a time)`, timeout: 60_000 }).toBe(want);
   });
 
-  await setup.step('the officer chooses every grade on each round', async () => {
+  await And('the officer chooses every grade on each round', async () => {
     const rounds = (await api<{ id: string }[]>(page, 'GET', `rounds?select=id&association_id=eq.${TEST_ORG.id}&order=start_date`)).body || [];
     expect(rounds.length).toBeGreaterThan(0);
     const round = new RoundPage(page);
@@ -41,12 +42,12 @@ setup('the coming rounds: made-up fixtures are synced and their grades chosen, l
   });
 });
 
-setup('the played rounds: One Day, Two Day and T20 games, some with two umpires, and match reports sent', async ({ testOfficerPage: officer, testUmpirePage: umpire }) => {
+setup('Background: the played rounds have One Day, Two Day and T20 games, some with two umpires, and match reports sent', async ({ testOfficerPage: officer, testUmpirePage: umpire }) => {
   setup.setTimeout(180_000);
   await new AppShell(officer).start();
   await new AppShell(umpire).start();
-  await setup.step('the officer is also a member, so a test can sign them in as a second umpire', () => addOfficerAsUmpire(officer));
-  const comp = await setup.step('three played, published rounds', () => seedPastRounds(officer));
-  await setup.step('match reports turned on', () => turnReportsOn(officer));
-  await setup.step('the umpire sends match reports for four of their games', () => sendMatchReports(officer, umpire, comp));
+  await Given('the officer is also a member, so a test can sign them in as a second umpire', () => addOfficerAsUmpire(officer));
+  const comp = await And('three played, published rounds', () => seedPastRounds(officer));
+  await And('match reports are turned on', () => turnReportsOn(officer));
+  await When('the umpire sends match reports for four of their games', () => sendMatchReports(officer, umpire, comp));
 });
