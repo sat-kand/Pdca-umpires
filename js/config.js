@@ -18,11 +18,6 @@ export const CONFIG = {
   // (dev, staging, prod) uses its own project.
   supabase: { url: 'https://vziphltqtkuzlpltudqy.supabase.co', anonKey: 'sb_publishable_IxGIQNMptZZFoZNwCcv8dw_pX-L4k9C' },
 
-  // Google's web client ID (public by design; the same one Supabase's Google sign-in uses). With it, the installed Android app
-  // shows Google's own button inside the page instead of sending the whole window to Google (js/google-signin.js).
-  // The site's address must be listed under "Authorized JavaScript origins" for this client in Google Cloud.
-  googleClientId: '831802390845-a5jff0rfg5r93qf719gbqeeesrbske2i.apps.googleusercontent.com',
-
   // Staging only: shows a password sign-in for the automated test accounts (addresses ending @thirdumpire.test).
   // Switched on by the build with PASSWORD_LOGIN=1 (see README, "Staging tests"). Never on in production.
   passwordLogin: false,

@@ -531,8 +531,6 @@ main.enter > * { animation: page-in .18s ease-out; }
 .signin-card .google-btn:disabled { opacity: .6; }
 .g-logo { width: 20px; height: 20px; flex: none; display: block; }
 .signin-card .google-btn[hidden] { display: none; }
-.google-slot { display: flex; justify-content: center; }
-.google-slot:empty { display: none; }
 .or-line { display: flex; align-items: center; gap: .7rem; margin: 1.1rem 0 .4rem; color: var(--muted); font-size: .85rem; }
 .or-line::before, .or-line::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
 .email-signin label { margin-bottom: .6rem; }
