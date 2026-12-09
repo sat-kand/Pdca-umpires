@@ -327,6 +327,8 @@ test.describe('Feature: match reports', () => {
         await reports.closePop();
       });
 
+      const overdue = await reports.tableRows.filter({ hasText: 'Overdue' }).count();
+      expect(overdue, 'the games with no report are overdue').toBeGreaterThan(0);
       await When('the officer filters to Needs Attention', async () => {
         await reports.openFilter();
         await reports.pill('Needs Attention').click();
@@ -336,8 +338,6 @@ test.describe('Feature: match reports', () => {
         await expect(reports.filterCount).toHaveText('1');
       });
       await When('they tick Overdue as well', async () => {
-        const overdue = await reports.tableRows.filter({ hasText: 'Overdue' }).count();
-        expect(overdue, 'the games with no report are overdue').toBeGreaterThan(0);
         await reports.pill('Overdue').click();
         await expect(reports.tableRows).toHaveCount(1 + overdue);
       });
