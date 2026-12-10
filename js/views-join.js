@@ -1,4 +1,4 @@
-// Joining an association: the list of associations on Third Umpire, the form that asks for the details an
+// Joining an association: the list of associations on Square Ump, the form that asks for the details an
 // association wants, and the card on My availability for the ones a person has not joined yet.
 //
 // Signing up does not put anyone in an association. They choose one, give the details it asks for (anything
@@ -71,7 +71,7 @@ export async function viewAssociations(ctx) {
     h('section', { class: 'card' },
       toJoin.length
         ? h('ul', { class: 'plain org-list' }, toJoin.map(joinRow))
-        : h('p', { class: 'muted' }, 'No association has joined Third Umpire yet. If yours should be here, ask your association to get in touch.')));
+        : h('p', { class: 'muted' }, 'No association has joined Square Ump yet. If yours should be here, ask your association to get in touch.')));
 }
 
 // ---------- the join form ----------
@@ -81,7 +81,7 @@ export async function viewJoin(ctx, orgId) {
   const org = await store.getOrg(orgId);
   if (!org || org.plan === 'suspended') return h('p', { class: 'notice warn' }, 'We could not find that association. ', back);
   const set = joinSettings(org);
-  if (!set.open) return h('p', { class: 'notice warn' }, `${org.name} is not taking new umpires through Third Umpire right now. `, back);
+  if (!set.open) return h('p', { class: 'notice warn' }, `${org.name} is not taking new umpires through Square Ump right now. `, back);
 
   const profile = (await store.getProfile(S.user.email)) || {};
   const nm = nameParts(profile);

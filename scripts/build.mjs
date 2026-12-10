@@ -27,9 +27,9 @@ if (look) {
   ];
   writeFileSync('dist/manifest.webmanifest', JSON.stringify(m, null, 2));
   writeFileSync('dist/index.html', readFileSync('index.html', 'utf8')
-    .replace('<title>Third Umpire</title>', `<title>${look.name}</title>`)
+    .replace('<title>Square Ump</title>', `<title>${look.name}</title>`)
     .replace('href="/img/favicon.svg"', `href="/img/env/favicon-${env}.svg"`)
     .replace('href="/img/icon-180.png"', `href="/img/env/icon-180-${env}.png"`)
-    .replace('content="Third Umpire">', `content="${look.short}">`));
+    .replace('content="Square Ump">', `content="${look.short}">`));
 }
 console.log(`build: site copied to dist/ (environment: ${env || 'not set'})`);

@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Third Umpire",
-  "short_name": "Third Umpire",
+  "name": "Square Ump",
+  "short_name": "Square Ump",
   "description": "Umpire availability and appointments for your cricket association.",
   "start_url": "/?source=app",
   "scope": "/",

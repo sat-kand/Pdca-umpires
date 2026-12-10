@@ -1,4 +1,4 @@
-# Third Umpire
+# Square Ump
 
 A small web app for cricket associations to collect umpire availability and allocate umpires. Any association can have its own separate account; it was first set up with the Parramatta District Cricket Association (PDCA).
 
@@ -28,7 +28,7 @@ The **Members** page is the association's list of people. Each person has two th
 
 The list shows Umpiring and Membership, with search and a *Show* filter. People waiting for approval are always at the top, then everyone by last name. Anyone who has given availability can be picked on the Assign board; people who are not members (yet) are listed under *Available Non-Member*, and suspended or rejected people are never offered. Click **Approve** to make an applicant a Member; tick rows to approve or reject several at once. Approving, rejecting and suspending are also on the member's profile, with member since. Members keep their own details (name, date of birth, address, mobile, accreditation); officers set membership, membership type and member since.
 
-### Moving an association to Third Umpire
+### Moving an association to Square Ump
 
 *Bring in your existing lists* on the Members page, in this order:
 

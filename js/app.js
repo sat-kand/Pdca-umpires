@@ -203,7 +203,7 @@ async function landsOnAppointments() {
 // previous person (pages, data in memory) carries over, and the launch screen loads everything for the new one.
 let restarting = false;
 function freshStart(to = location.pathname + location.search) { if (restarting) return; restarting = true; location.replace(to); }
-const appSignOut = async () => { if (!await ask('Sign out of Third Umpire?', { ok: 'Sign out', danger: true })) return; clearOfflineData(); await S.store.signOut(); freshStart('/'); };
+const appSignOut = async () => { if (!await ask('Sign out of Square Ump?', { ok: 'Sign out', danger: true })) return; clearOfflineData(); await S.store.signOut(); freshStart('/'); };
 const ROUTES = [
   // Where they land: My Appointments once they are an approved member somewhere and have submitted availability
   // at least once; until then My Availability (joining, waiting for approval, or their first availability to give).

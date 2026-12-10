@@ -13,6 +13,6 @@ export function appEnv(env = process.env) {
 
 // What an installed app and the browser tab look like in each environment.
 export const ENV_LOOK = {
-  staging: { label: 'Staging', name: 'Third Umpire (Staging)', short: 'Third Ump Stage', color: '#b4500f' },
-  dev: { label: 'Dev', name: 'Third Umpire (Dev)', short: 'Third Ump Dev', color: '#5b2a9e' },
+  staging: { label: 'Staging', name: 'Square Ump (Staging)', short: 'Square Ump Stage', color: '#b4500f' },
+  dev: { label: 'Dev', name: 'Square Ump (Dev)', short: 'Square Ump Dev', color: '#5b2a9e' },
 };

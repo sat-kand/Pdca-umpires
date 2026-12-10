@@ -1,6 +1,6 @@
 // An umpire's statistics: games they umpired (published appointments whose last day is over), across every
 // association they are a member of. Three tabs (Season, Matches, Career) and a filter by season, association and grade.
-// Only what Third Umpire recorded counts: games before an association started using it are not known.
+// Only what Square Ump recorded counts: games before an association started using it are not known.
 
 import { h, setChildren, todayLocal, pageHead, popup } from './ui.js';
 import { gradeShort, publishedAllocFor, gameCount } from './logic.js';
@@ -151,7 +151,7 @@ export async function viewStats(ctx) {
         row('First Game', first ? new Date(first + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '\u2014')),
         bars('Games by Grade', count(list, g => g.grade)),
         !season && bars('Games by Season', count(list, g => g.season).sort((a, b) => b[0].localeCompare(a[0]))),
-        h('p', { class: 'muted small' }, 'Counts games from when your association started using Third Umpire.')];
+        h('p', { class: 'muted small' }, 'Counts games from when your association started using Square Ump.')];
     }
     setChildren(root, pageHead({ title: 'Statistics' }),
       h('div', { class: 'stats-tabs', role: 'tablist' }, tab('season', 'Season'), tab('matches', 'Matches'), tab('career', 'Career')),

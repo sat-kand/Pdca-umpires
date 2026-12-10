@@ -1,7 +1,7 @@
 {
-  "name": "third-umpire-e2e",
+  "name": "square-ump-e2e",
   "private": true,
-  "description": "End-to-end tests of the deployed Third Umpire site (Playwright + TypeScript)",
+  "description": "End-to-end tests of the deployed Square Ump site (Playwright + TypeScript)",
   "scripts": {
     "test": "playwright test",
     "typecheck": "tsc --noEmit",

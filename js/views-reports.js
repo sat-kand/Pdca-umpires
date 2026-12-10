@@ -124,7 +124,7 @@ export async function viewReports(ctx) {
     const filterBtn = filterButton(nActive, openFilter);
 
     const missingEmails = off ? [] : [...new Set(inComp.filter(x => !x.rep && x.u && x.u.email).map(x => x.u.email))];
-    const mailBtn = isFullAdmin(ctx.S) && missingEmails.length > 0 && h('a', { class: 'btn small', href: `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Third Umpire (My Appointments).\n\nThanks')}` }, `Email ${missingEmails.length} not submitted`);
+    const mailBtn = isFullAdmin(ctx.S) && missingEmails.length > 0 && h('a', { class: 'btn small', href: `mailto:?bcc=${encodeURIComponent(missingEmails.join(','))}&subject=${encodeURIComponent('Match report reminder')}&body=${encodeURIComponent('Hi,\n\nPlease fill in your match report in Square Ump (My Appointments).\n\nThanks')}` }, `Email ${missingEmails.length} not submitted`);
     const cols = detailColumns(form, reports);
 
     const body = !shown.length ? h('p', { class: 'muted rep-none' }, 'Nothing to show for this filter.')

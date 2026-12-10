@@ -1,6 +1,6 @@
 -- Joining an association.
 --
--- A person signs up, sees the associations on Third Umpire, and asks to join one (a memberships row, not yet
+-- A person signs up, sees the associations on Square Ump, and asks to join one (a memberships row, not yet
 -- approved). Each association decides, in Settings -> New umpires (associations.config.joining):
 --   open                 whether it is listed for new umpires (default yes)
 --   membershipRequired   whether someone must be approved before giving availability (default yes)

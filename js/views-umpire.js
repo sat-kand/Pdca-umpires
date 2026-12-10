@@ -218,7 +218,7 @@ export async function viewMy(ctx, mode = 'availability') {
       h('div', { class: 'avail-head head-status' }, h('h2', {}, (store.org && store.org.name) || ''), standingChip({ officer: true, u: null }, store.org)),
       joinSettings(store.org).open
         ? [h('p', { class: 'muted' }, 'To give your own availability here, join the association first, the same as any umpire.'), joinBtn(store.org)]
-        : h('p', { class: 'muted' }, 'Umpires are not joining this association through Third Umpire right now, so there is no availability to give.')));
+        : h('p', { class: 'muted' }, 'Umpires are not joining this association through Square Ump right now, so there is no availability to give.')));
     if (mode === 'appointments') return appointmentsPage(ctx, apptHost());
     await placeOtherOrgs(ctx, page, page.lastChild, S.user.email, store.org && store.org.id, null);
     return page;

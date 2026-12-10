@@ -1,4 +1,4 @@
-// Third Umpire service worker. It makes the app installable, opens it quickly, and keeps it usable with no signal:
+// Square Ump service worker. It makes the app installable, opens it quickly, and keeps it usable with no signal:
 // - pages, code and styles: the copy saved with this build, at once (every build saves a whole new set, and the app reloads
 //   itself at start-up when a newer one has arrived), so opening the app never waits on the network;
 // - fonts, images and the Supabase library: from the phone once saved (they never change under the same name);

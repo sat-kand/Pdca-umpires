@@ -983,7 +983,7 @@ export async function viewSeasonAvailability(ctx) {
       onChange: draw, onClear: () => { ui.ans = []; ui.mem = []; ui.past = false; } });
     // Not answered yet: an email to them all (BCC), or the addresses copied when there are too many for a draft.
     const emailRest = async () => {
-      const url = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(`${compLabel(ui.comp)} availability`)}&body=${encodeURIComponent('Hi,\n\nPlease mark your availability for the season in Third Umpire.\n\nThanks')}`;
+      const url = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(`${compLabel(ui.comp)} availability`)}&body=${encodeURIComponent('Hi,\n\nPlease mark your availability for the season in Square Ump.\n\nThanks')}`;
       if (url.length > 1900) { const ok = await copyText(emails.join(', ')); toast(ok ? 'Too many for a draft, so the emails were copied. Paste them into BCC.' : 'Could not copy', ok ? 'warn' : 'err'); }
       else location.href = url;
     };
@@ -1106,7 +1106,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
       h('option', { value: '', selected: !choice[i] }, 'Not brought in'));
     const shown = head.map((hd, i) => i).filter(i => choice[i] || guesses[i]);
     const removed = head.map((hd, i) => i).filter(i => !choice[i] && head[i]);
-    // The different answers in the round columns, each turned into what Third Umpire keeps.
+    // The different answers in the round columns, each turned into what Square Ump keeps.
     const roundCols = head.map((hd, i) => i).filter(i => choiceDates(choice[i], c));
     const distinct = [...new Map(roundCols.flatMap(i => rows.slice(1).map(r => String(r[i] == null ? '' : r[i]).trim()))
       .filter(Boolean).map(v => [answerKey(v), v])).values()];
@@ -1136,7 +1136,7 @@ export function availabilityImportCard({ store, season, comp, people, by, reload
     setChildren(mapOut,
       h('h4', {}, 'Match Your Columns'),
       h('p', { class: 'muted small' }, `Each column of your sheet and what it holds: who the umpire is, or their answers for a ${compLabel(comp())} round. We guessed from the headings; change any that are wrong. Your choices are kept for next time.`),
-      h('div', { class: 'map-head muted small' }, h('span', {}, 'Column in Your Sheet'), h('span'), h('span', {}, 'In Third Umpire')),
+      h('div', { class: 'map-head muted small' }, h('span', {}, 'Column in Your Sheet'), h('span'), h('span', {}, 'In Square Ump')),
       h('ul', { class: 'plain map-list' }, shown.map(i => h('li', { class: 'map-row', 'data-col': i },
         h('span', { class: 'map-from' }, h('strong', {}, head[i] || `Column ${i + 1}`), h('span', { class: 'muted small map-sample' }, sample(i))),
         h('span', { class: 'map-arrow', 'aria-hidden': 'true' }, '→'),
@@ -1329,7 +1329,7 @@ export async function viewUmpires(ctx) {
     let rows = null, head = [], choice = {}, values = {}, plan = null, headless = false, showAll = false, guesses = {};
     const guessFor = i => guesses[i] || 'new';
 
-    // A column is one of Third Umpire's fields, one of the association's own fields (q:<key>), a new field of its
+    // A column is one of Square Ump's fields, one of the association's own fields (q:<key>), a new field of its
     // own ('new': added on import, named after the heading), or removed (''): not brought in.
     const ownQs = () => joinSettings(store.org).custom;
     const qKey = hd => 'q' + headKey(hd).replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40);
@@ -1347,17 +1347,17 @@ export async function viewUmpires(ctx) {
       const unremove = i => { choice[i] = guessFor(i); plan = null; importBtn.disabled = true; drawMap(); };
       const removed = head.map((hd, i) => i).filter(i => !choice[i]);
       const sample = i => rows.slice(1).map(r => String(r[i] || '').trim()).filter(Boolean).slice(0, 2).join(' · ');
-      // Short lists of answers, each turned into a value Third Umpire keeps. Every row says whether that value is
+      // Short lists of answers, each turned into a value Square Ump keeps. Every row says whether that value is
       // one the association already has, or a new one the import adds.
       const STD_PROVIDERS = ['Cricket Australia', 'Cricket NSW', 'NSW Cricket Umpires & Scorers Association'];
       const known = f => f === 'membership' ? types.map(t => t.name)
         : [...new Set([...STD_PROVIDERS, ...members.map(u => (u.accreditationProvider || '').trim()).filter(Boolean)])];
       const isKnown = (f, val) => known(f).some(x => headKey(x) === headKey(val));
       const TEXT = {
-        membership: { title: 'Membership Types', to: 'Membership Type in Third Umpire', have: 'Your membership types in Settings',
+        membership: { title: 'Membership Types', to: 'Membership Type in Square Ump', have: 'Your membership types in Settings',
           none: 'You have no membership types in Settings yet, so each one below is added as a new type.',
           old: 'Existing Type', fresh: 'New Type', summary: n => `${n} new membership type${n === 1 ? '' : 's'} will be added to Settings on import, with no fee yet: `, after: 'You can set their fees in Settings.' },
-        accreditationProvider: { title: 'Accreditation Providers', to: 'Provider in Third Umpire', have: 'Providers already in use',
+        accreditationProvider: { title: 'Accreditation Providers', to: 'Provider in Square Ump', have: 'Providers already in use',
           old: 'Already in use', fresh: 'New provider', summary: n => `${n} new provider name${n === 1 ? '' : 's'} will be saved on these members: `, after: '' },
       };
       const valueCards = VALUE_FIELDS.filter(f => f in c).map(f => {
@@ -1403,7 +1403,7 @@ export async function viewUmpires(ctx) {
       setChildren(mapOut,
         h('h4', {}, 'Match Your Columns'),
         h('p', { class: 'muted small' }, 'Each column of your sheet and what it holds. We guessed from the headings; change any that are wrong. Your choices are kept for next time.'),
-        h('div', { class: 'map-head muted small' }, h('span', {}, 'Column in Your Sheet'), h('span'), h('span', {}, 'Field in Third Umpire')),
+        h('div', { class: 'map-head muted small' }, h('span', {}, 'Column in Your Sheet'), h('span'), h('span', {}, 'Field in Square Ump')),
         h('ul', { class: 'plain map-list' }, head.map((hd, i) => choice[i] && h('li', { class: 'map-row', 'data-col': i },
           h('span', { class: 'map-from' }, h('strong', {}, hd || `Column ${i + 1}`), h('span', { class: 'muted small map-sample' }, sample(i))),
           h('span', { class: 'map-arrow', 'aria-hidden': 'true' }, '→'),

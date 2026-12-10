@@ -268,7 +268,7 @@ export async function createSupabaseStore(cfg, { createClient } = {}) {
       if (!ids.length) return [];
       return (await ok(sb.from('associations').select('*').in('id', ids))).map(rowToOrg);
     },
-    // ----- joining: the associations on Third Umpire, and a person's place in each -----
+    // ----- joining: the associations on Square Ump, and a person's place in each -----
     // Every association that is open to the platform (not suspended). Each decides for itself whether it is listed for new umpires.
     async listJoinableOrgs() {
       return (await ok(sb.from('associations').select('id, name, plan, config').in('plan', ['trial', 'active']).order('name'))).map(rowToOrg);

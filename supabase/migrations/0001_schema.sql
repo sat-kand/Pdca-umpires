@@ -1,4 +1,4 @@
--- Third Umpire: core schema. Every association-owned row carries association_id.
+-- Square Ump: core schema. Every association-owned row carries association_id.
 -- Row-level security is switched on in 0002; audit and feature flags in 0003.
 
 create extension if not exists pgcrypto;

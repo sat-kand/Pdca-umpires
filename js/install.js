@@ -6,7 +6,7 @@ import { CONFIG } from './config.js';
 
 const ENV = { staging: 'Staging', dev: 'Dev' }[CONFIG.env] || '';
 const ICON = ENV ? `/img/env/icon-192-${CONFIG.env}.png` : '/img/icon-192.png';
-const NAME = ENV ? `Third Umpire (${ENV})` : 'Third Umpire';
+const NAME = ENV ? `Square Ump (${ENV})` : 'Square Ump';
 
 let deferred = null;
 const listeners = new Set();
@@ -61,7 +61,7 @@ function iosSheet() {
   const onKey = e => { if (e.key === 'Escape') close(); };
   const back = h('div', { class: 'install-sheet-back', onclick: e => { if (e.target === back) close(); } },
     h('div', { class: 'install-sheet', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'install-title' },
-      h('h2', { id: 'install-title' }, 'Add Third Umpire App'),
+      h('h2', { id: 'install-title' }, 'Add Square Ump App'),
       h('ol', {},
         h('li', {}, 'Tap ', h('span', { class: 'ios-share' }, icon(share)), ' ', h('strong', {}, 'Share'), ' in Safari’s toolbar.'),
         h('li', {}, 'Scroll down and tap ', h('strong', {}, 'Add to Home Screen'), ', then ', h('strong', {}, 'Add'), '.')),

@@ -248,7 +248,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
         : h('p', { class: 'muted' }, 'None.')),
 
     h('section', { class: 'card' }, h('h2', {}, 'Other Associations'),
-      h('p', { class: 'muted small' }, self ? 'Your memberships with other associations using Third Umpire. Only the membership is shared between them.' : 'Membership only. Their availability and appointments elsewhere are not shared.'),
+      h('p', { class: 'muted small' }, self ? 'Your memberships with other associations using Square Ump. Only the membership is shared between them.' : 'Membership only. Their availability and appointments elsewhere are not shared.'),
       others.length ? h('ul', { class: 'plain appt-list' }, others.map(m => h('li', { class: 'row-between' },
         h('span', {}, h('strong', {}, m.orgName || m.orgId), m.membership ? h('span', { class: 'muted' }, ` · ${m.membership}`) : null,
           null),

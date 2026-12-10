@@ -7,7 +7,7 @@
 // (publishable) key below. See README.md for the full setup.
 
 export const CONFIG = {
-  appName: 'Third Umpire',
+  appName: 'Square Ump',
 
   // Which environment this is: 'production', 'staging' or 'dev', set by the build from the branch (scripts/app-env.mjs).
   // Staging and dev are labelled in the header, the tab and the installed app's name and icon. '' = not labelled.

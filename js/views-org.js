@@ -503,7 +503,7 @@ export async function viewOrgSettings(ctx, section) {
         h('h2', {}, 'Association'),
         h('label', {}, 'Name', name),
         h('label', {}, 'Time Zone', tz, h('span', { class: 'muted small' }, 'Where your grounds are. It decides when a game starts and when a match report is due.')),
-        live && !org.playhqOrgId && h('p', { class: 'muted small' }, 'Your PlayHQ link has not been set up yet. Contact Third Umpire to connect your fixtures.'),
+        live && !org.playhqOrgId && h('p', { class: 'muted small' }, 'Your PlayHQ link has not been set up yet. Contact Square Ump to connect your fixtures.'),
         save), save, 'assoc');
       },
       _admins: () => {

@@ -20,13 +20,13 @@ test.describe(`Feature: the officer's app in ${ORG_NAME}`, () => {
     await Then('it loads without a fixtures error', () => expect(allocate.fixturesError, 'Allocate loads without a fixtures error').toHaveCount(0));
   });
 
-  test('Scenario: the app can be installed as Third Umpire (Staging)', async ({ officerPage: page }) => {
+  test('Scenario: the app can be installed as Square Ump (Staging)', async ({ officerPage: page }) => {
     const [manifest, sw] = await Given('the site\'s manifest and service worker are requested', async () =>
       [await page.request.get('/manifest.webmanifest'), await page.request.get('/sw.js')] as const);
-    await Then('the manifest names the app Third Umpire (Staging), with the orange staging icon', async () => {
+    await Then('the manifest names the app Square Ump (Staging), with the orange staging icon', async () => {
       expect(manifest.ok()).toBe(true);
       const m = await manifest.json();
-      expect(m.name).toBe('Third Umpire (Staging)');
+      expect(m.name).toBe('Square Ump (Staging)');
       expect(m.icons[0].src, 'the orange staging icon').toContain('staging');
     });
     await And('the service worker is deployed with this build\'s id', async () => {
