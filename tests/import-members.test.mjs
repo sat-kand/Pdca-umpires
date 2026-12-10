@@ -25,26 +25,39 @@ test('a membership file: everyone becomes a member; rows that cannot be read are
   const types = [{ name: 'Ordinary member' }, { name: 'Junior member' }];
   const plan = planMembers({ text: FILE, members: [], types });
   assert.equal(plan.error, '');
-  assert.deepEqual(plan.people.map(p => [p.email, p.membership, p.memberSince]), [
-    ['j.smith@example.com', 'Ordinary member', '2019-04-15'],
-    ['raj@example.com', 'Life member', '2012-01-01'],
-    ['ann@example.com', '', ''],
+  assert.deepEqual(plan.people.map(p => [p.email, p.membership, p.status]), [
+    ['j.smith@example.com', 'Ordinary member', 'new'],
+    ['raj@example.com', 'Life member', 'new'],
+    ['ann@example.com', '', 'new'],
   ]);
+  assert.equal(plan.people[0].memberSince, undefined, 'member since is not read any more');
   assert.deepEqual(plan.unknownTypes, ['Life member']);
   assert.equal(plan.bad.length, 1);
 });
 
-test('people already on the list keep their own details; only the association part changes', async () => {
+test('people already on the list: blanks filled in, their own details kept; new, updated or existing', async () => {
   const saved = [];
   const store = { saveUmpire: async u => saved.push(u) };
-  const existing = { pid: 'p1', email: 'raj@example.com', firstName: 'Rajesh', lastName: 'K', name: 'Rajesh K', phone: '0411' };
-  const suspended = { pid: 'p2', email: 'ann@example.com', name: 'A Lee', approved: true, suspended: true, active: false };
-  const plan = planMembers({ text: FILE, members: [existing, suspended] });
-  const res = await applyMembers(store, plan, { newPid: () => 'new', today: '2026-11-19' });
-  assert.deepEqual(res, { added: 1, updated: 2 });
+  const existing = { pid: 'p1', email: 'raj@example.com', firstName: 'Rajesh', lastName: 'K', name: 'Rajesh K', phone: '0411', approved: true };
+  const suspended = { pid: 'p2', email: 'ann@example.com', firstName: 'Ann', lastName: 'Lee', name: 'A Lee', approved: true, suspended: true, active: false };
+  const file = FILE.replace('raj@example.com\t', 'raj@example.com\t0499 999 999').replace('Raj\tKumar', 'Raj\tKumar');
+  const plan = planMembers({ text: FILE + '\n', members: [existing, suspended] });
+  assert.deepEqual(plan.people.map(p => [p.email, p.status]), [['j.smith@example.com', 'new'], ['raj@example.com', 'updated'], ['ann@example.com', 'existing']]);
+  assert.deepEqual(plan.people[1].changes, ['Membership Type'], 'Raj: a new membership type; his own name is kept');
+  assert.deepEqual(plan.people[1].kept, ['First Name', 'Last Name']);
+  assert.deepEqual([plan.added.length, plan.updated.length, plan.unchanged.length], [1, 1, 1]);
+  const res = await applyMembers(store, plan, { newPid: () => 'new' });
+  assert.deepEqual(res, { added: 1, updated: 1, unchanged: 1 });
+  assert.equal(saved.find(u => u.email === 'ann@example.com'), undefined, 'nothing to change: not written');
   const raj = saved.find(u => u.email === 'raj@example.com');
-  assert.deepEqual([raj.name, raj.phone, raj.memberSince, membershipOf(raj)], ['Rajesh K', '0411', '2012-01-01', 'member']);
-  assert.equal(membershipOf(saved.find(u => u.email === 'ann@example.com')), 'suspended');      // a suspension stays
+  assert.deepEqual([raj.name, raj.phone, raj.membership, membershipOf(raj)], ['Rajesh K', '0411', 'Life member', 'member']);
+  // A blank mobile is filled in from the file; one they have is kept.
+  const blank = { ...existing, phone: '', membership: 'Life member' };
+  const p2 = planMembers({ text: FILE.replace('raj@example.com\t\t', 'raj@example.com\t0499 999 999\t'), members: [blank] });
+  const r2 = p2.people.find(p => p.email === 'raj@example.com');
+  assert.deepEqual([r2.status, r2.changes, r2.fills.phone], ['updated', ['Mobile'], '0499 999 999']);
+  const p3 = planMembers({ text: FILE.replace('raj@example.com\t\t', 'raj@example.com\t0499 999 999\t'), members: [{ ...existing, membership: 'Life member' }] });
+  assert.deepEqual([p3.people.find(p => p.email === 'raj@example.com').status, p3.people.find(p => p.email === 'raj@example.com').kept], ['existing', ['First Name', 'Last Name', 'Mobile']]);
   const jane = saved.find(u => u.email === 'j.smith@example.com');
   assert.deepEqual([jane.name, membershipOf(jane), memberStatus(jane, null)], ['Jane Smith', 'member', 'inactive']);   // no availability yet
 });
@@ -54,7 +67,7 @@ test('the old one-line format still works', () => {
   assert.deepEqual(plan.people.map(p => [p.firstName, p.lastName, p.email, p.phone, p.accreditation]), [['Jane', 'Smith', 'jane@example.com', '0400 000 000', 'L1-2284']]);
 });
 
-test('Active umpire or Inactive member follows availability, for members only', () => {
+test('Active umpire or Inactive umpire follows availability, for members only', () => {
   const m = { approved: true };
   assert.deepEqual([
     memberStatus(m, null),                                                   // no answer
@@ -66,4 +79,44 @@ test('Active umpire or Inactive member follows availability, for members only', 
     memberStatus({ rejected: true }, null), memberStatus({ nonMember: true }, null),
     memberStatus({ active: true }, null), memberStatus({ deactivated: true }, { days: { 'x:1': 'yes' } }),   // older records
   ], ['inactive', 'inactive', 'active', 'active', 'applied', 'suspended', 'rejected', 'nonmember', 'inactive', 'active']);
+});
+
+test("an association's own form layout (PDCA's membership form) is matched by its headings", async () => {
+  const { matchColumns, providerGuess, phoneFrom } = await import('../js/import-members.js');
+  const head = ['Email Address', 'First Name', 'Last Name', 'Membership Type:', 'D.O.B(If under 18)', 'Address', 'Contact number', 'Eligibility to umpire?', 'Membership/Card number If passed NSWCUSA'];
+  assert.deepEqual(matchColumns(head), { email: 0, firstName: 1, lastName: 2, membership: 3, dob: 4, address: 5, phone: 6, accreditationProvider: 7, accreditation: 8 });
+  assert.deepEqual(matchColumns(head, { address: '', 'contact number': 'address' }), { email: 0, firstName: 1, lastName: 2, membership: 3, dob: 4, address: 6, accreditationProvider: 7, accreditation: 8 }, 'saved choices win, and an ignored column stays ignored');
+  assert.equal(providerGuess('I have passed the NSWCUSA Course'), 'NSW Cricket Umpires & Scorers Association');
+  assert.equal(providerGuess('I have passed the PDCUA Course'), 'PDCUA');
+  assert.equal(providerGuess('I have obtained Cricket Australia Accreditation'), 'Cricket Australia');
+  assert.equal(phoneFrom('423387957'), '0423387957');
+  assert.equal(phoneFrom('4.23387957E8'), '0423387957', 'a number a spreadsheet wrote in scientific notation');
+  assert.equal(phoneFrom('423387957.0'), '0423387957');
+  assert.equal(phoneFrom('0423 387 957'), '0423 387 957', 'a number already written properly is left as it is');
+  assert.equal(dateFrom('29289'), '1980-03-09', 'an Excel date number');
+});
+
+test('chosen columns and translated answers are used; a first name holding the whole name is trimmed', () => {
+  const rows = [['Mail', 'Who', 'Family', 'Kind'], ['a@x.com', 'Ann Lee', 'Lee', 'Existing Member'], ['b@x.com', 'Bo', 'Ng', 'New Member']];
+  const plan = planMembers({ rows, cols: { email: 0, firstName: 1, lastName: 2, membership: 3 }, values: { membership: { 'existing member': 'Ordinary', 'new member': '' } } });
+  assert.equal(plan.error, '');
+  assert.deepEqual(plan.people.map(p => [p.firstName, p.lastName, p.membership]), [['Ann', 'Lee', 'Ordinary'], ['Bo', 'Ng', '']]);
+});
+
+test('a mobile stored in scientific notation counts as blank, so the next upload repairs it', () => {
+  const rows = [['Email', 'First Name', 'Mobile'], ['a@x.com', 'Ann', '0423 387 957']];
+  const had = { email: 'a@x.com', pid: 'p1', name: 'Ann', firstName: 'Ann', phone: '4.23387957E8', active: true, approved: true };
+  const fixed = planMembers({ rows, cols: { email: 0, firstName: 1, phone: 2 }, members: [had] });
+  assert.equal(fixed.updated.length, 1);
+  assert.equal(fixed.updated[0].fills.phone, '0423 387 957');
+  const ok = planMembers({ rows, cols: { email: 0, firstName: 1, phone: 2 }, members: [{ ...had, phone: '0400 000 000' }] });
+  assert.equal(ok.unchanged.length, 1, 'a proper number is still never overwritten');
+});
+
+test('a member appointed to a played published game this season is Active without any availability', () => {
+  const m = { approved: true };
+  assert.equal(memberStatus(m, null), 'inactive');
+  assert.equal(memberStatus(m, null, true), 'active');
+  assert.equal(memberStatus({ approved: true, suspended: true }, null, true), 'suspended');   // only members can be active
+  assert.equal(memberStatus({}, null, true), 'applied');
 });

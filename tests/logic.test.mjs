@@ -68,7 +68,7 @@ test('warnings: unavailable, no response, double-booked, same umpire twice', () 
   assert.deepEqual(assignmentWarnings({ game: g1, date: D1, slotIndex: 0, umpire: ann, availByEmail: avail({ u1: { [D1]: 'yes' } }), busy: buildBusyMap([g1]) }), []);
 });
 
-test('slotOptions groups yes / no response / non-member / avoid', () => {
+test('slotOptions groups yes / no response / non-member / allocated / unavailable', () => {
   const g = mk('1', 'Senior A Grade', 'A', 'B', [D1]);
   const g2 = mk('2', 'Senior B02', 'C', 'D', [D1], 1, { [D1]: [{ p: 'u4', n: 'Dee' }] });
   const umpires = [U('u1', 'Ann'), U('u2', 'Bob'), U('u3', 'Cat'), U('u4', 'Dee'), U('u5', 'Eve'), U('u6', 'Fay', false)];
@@ -76,12 +76,12 @@ test('slotOptions groups yes / no response / non-member / avoid', () => {
   const opts = slotOptions({ game: g, date: D1, slotIndex: 0, umpires, availByEmail: a, busy: buildBusyMap([g, g2]), loads: {} });
   const by = Object.fromEntries(opts.map(o => [o.umpire.name, o.group]));
   // Fay is not an active member: available, but in a group of her own so she is picked on purpose.
-  assert.deepEqual(by, { Ann: 'ok', Bob: 'ok', Cat: 'none', Dee: 'avoid', Eve: 'avoid', Fay: 'nonmember' });
+  assert.deepEqual(by, { Ann: 'ok', Bob: 'ok', Cat: 'none', Dee: 'allocated', Eve: 'unavailable', Fay: 'nonmember' });
 
   const quiet = slotOptions({ game: g, date: D1, slotIndex: 0, umpires: [U('u7', 'Gus', false)], availByEmail: avail({}), busy: {}, loads: {} });
-  assert.equal(quiet[0].group, 'avoid', 'a non-member who has not said they are available is not offered as available');
+  assert.equal(quiet[0].group, 'unavailable', 'a non-member who has not said they are available is not offered as available');
   const warn = assignmentWarnings({ game: g, date: D1, slotIndex: 0, umpire: U('u6', 'Fay', false), availByEmail: a, busy: {} });
-  assert.deepEqual(warn, ['Not a member in good standing']);
+  assert.deepEqual(warn, ['Membership is waiting for approval']);
   const chosen = assignmentWarnings({ game: g, date: D1, slotIndex: 0, umpire: U('u7', 'Gus'), availByEmail: avail({}), busy: {}, chosen: true });
   assert.deepEqual(chosen, [], 'a player umpire who chose the game is not warned about their date answers');
 });
@@ -124,6 +124,30 @@ test('autoAllocate: only "yes", no double-booking, balances load, keeps two-day 
   assert.ok(pid('1', D1) && pid('2', D1) && pid('3', D1));
   // day 2: Cat said no so must not be picked
   assert.ok(![pid('1', D2), pid('2', D2)].some(x => x?.p === 'u3'));
+});
+
+test('autoAllocate: someone free on both days stays on one two-day game; days are only split when no two-day place is left', () => {
+  const games = [
+    mk('1', 'Senior A Grade', 'A', 'B', [D1, D2]),
+    mk('2', 'Senior B02', 'C', 'D', [D1, D2]),
+  ];
+  // Ann and Bob are free both days; Cat only day 1; Dan only day 2. Old greedy filling gave Cat/Dan one day each and split Ann/Bob.
+  const umpires = [U('u1', 'Ann'), U('u2', 'Bob'), U('u3', 'Cat'), U('u4', 'Dan')];
+  const a = avail({ u1: { [D1]: 'yes', [D2]: 'yes' }, u2: { [D1]: 'yes', [D2]: 'yes' }, u3: { [D1]: 'yes' }, u4: { [D2]: 'yes' } });
+  const ch = autoAllocate({ games, umpires, availByEmail: a, baseLoads: { u1: 5, u2: 5 } });          // Ann and Bob have the heavier loads
+  const done = games.map(g => ({ ...g, alloc: applyChanges(g, ch) }));
+  for (const g of done) {
+    const [x, y] = [allocFor(g, D1)[0], allocFor(g, D2)[0]];
+    assert.ok(x && y && x.p === y.p, `game ${g.id} has one umpire on both days`);
+    assert.ok(['u1', 'u2'].includes(x.p), 'a both-days umpire took it');
+  }
+  // With only one two-day game and three two-day-free umpires, the others are free to be used day by day elsewhere.
+  const games2 = [mk('1', 'Senior A Grade', 'A', 'B', [D1, D2]), mk('3', 'Senior B03', 'E', 'F', [D1])];
+  const a2 = avail({ u1: { [D1]: 'yes', [D2]: 'yes' }, u2: { [D1]: 'yes', [D2]: 'yes' } });
+  const ch2 = autoAllocate({ games: games2, umpires: umpires.slice(0, 2), availByEmail: a2 });
+  const d2 = games2.map(g => ({ ...g, alloc: applyChanges(g, ch2) }));
+  assert.equal(allocFor(d2[0], D1)[0].p, allocFor(d2[0], D2)[0].p, 'the two-day game keeps one umpire');
+  assert.ok(allocFor(d2[1], D1)[0], 'the other is used for the one-day game');
 });
 
 test('autoAllocate never overwrites an existing allocation and respects slot counts', () => {
@@ -324,7 +348,7 @@ test('umpires see the published copy, not later work on the board', async () => 
   assert.equal(publishedAllocFor({}, g, '2026-11-21')[0].p, 'b', 'rounds published before copies existed use the board');
 });
 
-test('in "unavailable or already allocated", allocated umpires come before unavailable ones', async () => {
+test('already allocated and unavailable umpires are in separate groups', async () => {
   const { slotOptions } = await import('../js/logic.js');
   const umpires = [
     { pid: 'a', email: 'a@x', name: 'A Adams', active: true },     // not available
@@ -333,11 +357,12 @@ test('in "unavailable or already allocated", allocated umpires come before unava
   const availByEmail = { 'a@x': { days: { 'senior:2026-11-21': 'no' } }, 'z@x': { days: { 'senior:2026-11-21': 'yes' } } };
   const game = { id: 'g', grade: 'Senior B09', comp: 'Senior', slots: 1, days: [{ date: '2026-11-21', day: 1 }], alloc: {} };
   const busy = { 'senior:2026-11-21': { z: ['other'] } };
-  const rows = slotOptions({ game, date: '2026-11-21', slotIndex: 0, umpires, availByEmail, busy, loads: {} }).filter(r => r.group === 'avoid');
-  assert.deepEqual(rows.map(r => r.umpire.pid), ['z', 'a']);
+  const rows = slotOptions({ game, date: '2026-11-21', slotIndex: 0, umpires, availByEmail, busy, loads: {} });
+  assert.deepEqual(rows.filter(r => r.group === 'allocated').map(r => r.umpire.pid), ['z']);
+  assert.deepEqual(rows.filter(r => r.group === 'unavailable').map(r => r.umpire.pid), ['a']);
 });
 
-test('player umpires elsewhere come after allocated umpires and before unavailable ones', async () => {
+test('player umpires elsewhere are listed as already allocated, after those on a game that day', async () => {
   const { slotOptions } = await import('../js/logic.js');
   const umpires = [
     { pid: 'a', email: 'a@x', name: 'A Adams', active: true },     // not available
@@ -348,8 +373,9 @@ test('player umpires elsewhere come after allocated umpires and before unavailab
   const game = { id: 'g', grade: 'Senior B09', comp: 'Senior', slots: 1, days: [{ date: '2026-11-21', day: 1 }], alloc: {} };
   const busy = { 'senior:2026-11-21': { z: ['other'] } };
   const claimOf = (pid, date, comp) => (pid === 'm' ? 'other2' : null);
-  const rows = slotOptions({ game, date: '2026-11-21', slotIndex: 0, umpires, availByEmail, busy, loads: {}, claimOf }).filter(r => r.group === 'avoid');
-  assert.deepEqual(rows.map(r => r.umpire.pid), ['z', 'm', 'a']);
+  const rows = slotOptions({ game, date: '2026-11-21', slotIndex: 0, umpires, availByEmail, busy, loads: {}, claimOf });
+  assert.deepEqual(rows.filter(r => r.group === 'allocated').map(r => r.umpire.pid), ['z', 'm']);
+  assert.deepEqual(rows.filter(r => r.group === 'unavailable').map(r => r.umpire.pid), ['a']);
 });
 
 test('group names are suggested from each association\'s own competition names', async () => {
@@ -381,11 +407,11 @@ test('nothing is built in: no group or umpire count is guessed from words like J
 
 test('startSummary: Saturday and Sunday starts are separate lines, each with its own day 2', async () => {
   const { startSummary } = await import('../js/logic.js');
-  const g = (sat, d2, type = 'Two Day') => ({ matchType: type, days: [{ date: sat }, ...(d2 ? [{ date: d2 }] : [])] });
+  const g = (sat, d2, type = 'Two Day', roundName = 'Round 7') => ({ matchType: type, roundName, days: [{ date: sat }, ...(d2 ? [{ date: d2 }] : [])] });
   assert.deepEqual(startSummary([g('2026-11-21', '2026-11-28'), g('2026-11-21', '2026-11-28'), g('2026-11-22', '2026-11-29'), g('2026-11-21', null, 'One Day'), g('2026-11-21', null)]), [
-    { date: '2026-11-21', n: 1, type: 'One Day', later: [], noLater: 0 },
-    { date: '2026-11-21', n: 3, type: 'Two Day', later: ['2026-11-28'], noLater: 1 },   // one listed with no day 2 yet: same line
-    { date: '2026-11-22', n: 1, type: 'Two Day', later: ['2026-11-29'], noLater: 0 },
+    { date: '2026-11-21', n: 1, type: 'One Day', round: 'Round 7', later: [], noLater: 0 },
+    { date: '2026-11-21', n: 3, type: 'Two Day', round: 'Round 7', later: ['2026-11-28'], noLater: 1 },   // one listed with no day 2 yet: same line
+    { date: '2026-11-22', n: 1, type: 'Two Day', round: 'Round 7', later: ['2026-11-29'], noLater: 0 },
   ]);
 });
 
@@ -417,4 +443,98 @@ test('games filled: a two-day game is one game, filled only when every place on 
   const one = (id, a) => ({ id, grade: 'Senior B02', slots: 1, days: [{ date: '2026-11-28' }], alloc: { '2026-11-28': a ? [{ p: a }] : [] } });
   const r = recount([two('a', 'u1', 'u1'), two('b', 'u2', null), one('c', 'u3'), one('d', null)]);
   assert.deepEqual([r.gamesFilled, r.games, r.filled, r.needed], [2, 4, 4, 6]);
+});
+
+test('upcomingDates can use another association\'s groups (My availability lists every association)', async () => {
+  const { upcomingDates } = await import('../js/logic.js');
+  const cal = [{ comp: 'bcdca-senior', dates: ['2099-01-03'] }];
+  assert.equal(upcomingDates(cal, '2026-01-01', [{ key: 'bcdca-senior', label: 'BCDCA Senior' }])[0].label, 'BCDCA Senior');
+});
+
+test('a group is open for availability unless the officer closed it', async () => {
+  const { setGroups, groupOpen } = await import('../js/logic.js');
+  setGroups({ groups: [{ key: 'senior', name: 'Senior' }, { key: 'junior', name: 'Junior', closed: true }] });
+  assert.equal(groupOpen('senior'), true);
+  assert.equal(groupOpen('junior'), false);
+  setGroups({ groups: [{ key: 'all', name: 'All grades' }] });
+});
+
+test('the warning says why someone cannot be appointed', async () => {
+  const { notAppointableReason } = await import('../js/logic.js');
+  assert.match(notAppointableReason({ membership: 'applied' }), /waiting for approval/);
+  assert.match(notAppointableReason({ suspended: true }), /suspended/);
+});
+
+test('junior grades start needing no umpires, unless the association umpires its juniors', async () => {
+  const { suggestUmpires } = await import('../js/logic.js');
+  assert.equal(suggestUmpires('U14 Blue', 'PDCA Junior Competition'), 0);
+  assert.equal(suggestUmpires('U14 Blue', 'PDCA Junior Competition', { juniors: true }), 1);
+  assert.equal(suggestUmpires('First Grade', 'Senior Competition'), 1);
+});
+
+import { changedStamp, publishedSnapshot } from '../js/logic.js';
+test('a round only counts as changed since publishing when who is on which game changes', () => {
+  const g = (id, alloc, extra = {}) => ({ id, grade: 'A1', comp: 'senior', days: [{ date: '2026-12-05' }], slots: 1, alloc, ...extra });
+  const mine = { p: 1, n: 'Ava Stone' };
+  const games = [g('g1', { '2026-12-05': [mine] }), g('g2', {})];
+  const round = { publishedAt: '2026-12-01T00:00:00.000Z', publishedAlloc: publishedSnapshot(games) };
+  assert.equal(changedStamp(round, games), round.publishedAt, 'same umpires: not changed');
+  const moreGames = [...games, g('g3', {})];                                         // a grade with nobody on it, added
+  assert.equal(changedStamp(round, moreGames), round.publishedAt, 'a grade added with no umpires: not changed');
+  assert.notEqual(changedStamp(round, [g('g1', { '2026-12-05': [{ p: 2, n: 'Bo Lee' }] }), g('g2', {})]), round.publishedAt, 'a different umpire: changed');
+  assert.notEqual(changedStamp(round, [g('g1', {}), g('g2', {})]), round.publishedAt, 'an umpire taken off: changed');
+  assert.notEqual(changedStamp({}, games), undefined);
+});
+
+test('added dates: merged beside PlayHQ dates, each date once', async () => {
+  const { mergeAdded, playhqEntries, upcomingDates } = await import('../js/logic.js');
+  const phq = [{ comp: 'senior', label: 'Round 10', dates: ['2027-02-06'] }, { comp: 'senior', label: 'Round 11', dates: ['2027-02-13'] }, { comp: 'senior', label: 'Final', dates: ['2027-03-13', '2027-03-14'] }];
+  const added = { senior: ['2027-02-13', '2027-02-20', '2027-03-13'], junior: ['2027-02-07'] };
+  const cal = mergeAdded(phq, added);
+  // A date PlayHQ already has is not repeated; the rest sit in one added entry per group.
+  assert.deepEqual(cal.filter(e => e.added), [{ comp: 'senior', dates: ['2027-02-20'], added: true }, { comp: 'junior', dates: ['2027-02-07'], added: true }]);
+  assert.deepEqual(playhqEntries(cal), phq);
+  assert.deepEqual(mergeAdded(cal, added), cal);                           // merging again changes nothing
+  // Umpires get plain dates, whichever way a date came in.
+  const up = upcomingDates(cal, '2027-02-01', [{ key: 'senior', label: 'Senior' }], { byDate: true });
+  assert.deepEqual(up[0].dates, ['2027-02-06', '2027-02-13', '2027-02-20', '2027-03-13', '2027-03-14']);
+  assert.equal(up[0].mode, 'dates');
+});
+
+test('new dates for a member: added to a group they answered, or a whole group announced as new; gone once answered', async () => {
+  const { setGroups } = await import('../js/logic.js');
+  const { newDatesFor, totalOf } = await import('../js/notify.js');
+  setGroups({ groups: [{ key: 'senior', name: 'Senior' }, { key: 'friday', name: 'Friday Night', own: true }] });
+  const season = { calendar: [{ comp: 'senior', dates: ['2027-02-06', '2027-02-13'] }, { comp: 'friday', dates: ['2027-01-15', '2027-01-22'], added: true }],
+    notices: [{ id: 'n1', at: '2026-12-04T00:00:00Z', groups: ['friday'], newGroups: ['friday'] }],
+    firstSeen: { 'senior:2027-02-06': '1970-01-01T00:00:00.000Z', 'senior:2027-02-13': '2026-12-04T00:00:00Z' } };
+  const avail = { updatedAt: '2026-12-01T00:00:00Z', days: { 'senior:2027-02-06': 'yes' } };
+  const list = newDatesFor({ season, avail, today: '2027-01-01' });
+  assert.deepEqual(list.map(x => [x.comp, x.n, x.newGroup]), [['senior', 1, false], ['friday', 2, true]]);
+  assert.equal(totalOf(list), 3);
+  // Never answered anything: still told about the new group.
+  assert.equal(totalOf(newDatesFor({ season, avail: null, today: '2027-01-01' })), 2);
+  const done = { updatedAt: '2026-12-05T00:00:00Z', days: { 'senior:2027-02-06': 'yes', 'senior:2027-02-13': 'no', 'friday:2027-01-15': 'no', 'friday:2027-01-22': 'yes' } };
+  assert.equal(totalOf(newDatesFor({ season, avail: done, today: '2027-01-01' })), 0);
+  // Any date not answered in a group they sent needs their answer, however it got there.
+  assert.equal(totalOf(newDatesFor({ season: { ...season, firstSeen: { 'senior:2027-02-13': '1970-01-01T00:00:00.000Z' } }, avail, today: '2027-01-01' }).filter(x => x.comp === 'senior')), 1);
+  // ...but only dates added since dates were first tracked are new; an old gap is just not answered.
+  assert.deepEqual(list.find(x => x.comp === 'senior').newKeys, ['senior:2027-02-13']);
+  const old = newDatesFor({ season: { ...season, firstSeen: { 'senior:2027-02-13': '1970-01-01T00:00:00.000Z' } }, avail, today: '2027-01-01' }).find(x => x.comp === 'senior');
+  assert.equal(old.nNew, 0);
+  // Another association's groups come from its own record.
+  const other = { groups: [{ key: 'girls', name: "Girl's League" }] };
+  const s2 = { calendar: [{ comp: 'girls', dates: ['2027-02-06', '2027-02-13'] }] };
+  assert.deepEqual(newDatesFor({ season: s2, avail: { days: { 'girls:2027-02-06': 'yes' } }, today: '2027-01-01', org: other }).map(x => [x.label, x.n]), [["Girl's League", 1]]);
+  setGroups(null);
+});
+
+test('first-seen stamps: a season stamped the first time is all old; dates that appear later are stamped now', async () => {
+  const { stampDates, restamp } = await import('../js/logic.js');
+  const cal = [{ comp: 'senior', dates: ['2027-02-06'] }];
+  const s0 = { calendar: cal };
+  const fs = restamp(s0, [...cal, { comp: 'senior', dates: ['2027-02-13'], added: true }]);
+  assert.equal(fs['senior:2027-02-06'], '1970-01-01T00:00:00.000Z');
+  assert.ok(fs['senior:2027-02-13'] > '2026');
+  assert.deepEqual(stampDates(cal), { 'senior:2027-02-06': '1970-01-01T00:00:00.000Z' });
 });

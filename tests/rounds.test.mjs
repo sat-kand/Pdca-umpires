@@ -1,7 +1,7 @@
 import test from 'node:test';
 import './pdca-groups.mjs';
 import assert from 'node:assert/strict';
-import { roundWindows, roundSets, visibleRounds, nextRoundWindow, majorityRound, currentRound, needsSync, saveSeasonAndRounds, applyFresh, defaultSlotsFn, STALE_MS, SCHEMA } from '../js/rounds.js';
+import { roundWindows, roundSets, visibleRounds, nextRoundWindow, majorityRound, currentRound, needsSync, pullNeedsSync, PULL_GAP_MS, saveSeasonAndRounds, applyFresh, defaultSlotsFn, STALE_MS, SCHEMA } from '../js/rounds.js';
 import { summarise, isPicked } from '../js/logic.js';
 
 const SEN = 'PDCA Senior Competition', JUN = 'PDCA Junior Competition', T20 = 'PDCA T20 Competition';
@@ -74,6 +74,8 @@ test('currentRound picks a competition\'s earliest unfinished round; needsSync r
   const now = Date.now();
   assert.equal(needsSync(null, rounds, '2026-11-16', now), true);                                        // never synced
   assert.equal(needsSync(fresh, rounds, '2026-11-16', now), false);
+  assert.equal(needsSync(fresh, rounds, '2026-11-16', now, { name: 'x' }), true);                       // grade list from PlayHQ not saved yet
+  assert.equal(needsSync(fresh, rounds, '2026-11-16', now, { gradeComps: {} }), false);
   assert.equal(needsSync(fresh, rounds, '2026-11-16', now + STALE_MS + 1000), true);                     // stale
   assert.equal(needsSync({ ...fresh, calendar: [{ comp: 't20', dates: ['2026-11-21'] }] }, rounds, '2026-11-16', now), true); // T20 has dates but no round
   assert.equal(needsSync({ ...fresh, calendar: [{ comp: 't20', dates: ['2026-10-01'] }] }, rounds, '2026-11-16', now), false); // T20 finished
@@ -150,7 +152,7 @@ test('round title follows the picked grades; a grade on another round is listed 
   assert.equal(summarise(games).title, 'Round 4');                             // only Women picked: Round 4
 });
 
-test('tile format line uses Play Cricket\'s own match types', async () => {
+test('tile format line uses the competition\'s own match types', async () => {
   const { formatSummary } = await import('../js/logic.js');
   const G = (matchType, slots = 0) => ({ id: matchType + slots, grade: matchType, roundName: 'Round 1', matchType, slots, days: [{ date: '2026-11-21' }], alloc: {} });
   assert.equal(formatSummary([G('Two Day'), G('Two Day')]), 'Two Day');
@@ -242,17 +244,17 @@ test('moving a grade to another group takes its upcoming games out of the old gr
     await saveSeasonAndRounds(store, { season: { id: 's', name: 'S' }, games, today: '2026-11-16' });
     const old = await store.listGames('senior-2026-11-16');
     assert.equal(old.find(g => g.id === 'w').removed, true);
-    assert.equal(old.find(g => g.id === 'a').removed, false);
+    assert.ok(!old.find(g => g.id === 'a').removed);
     assert.deepEqual((await store.listGames('women-2026-11-16')).map(g => g.id), ['w']);
   } finally { (await import('./pdca-groups.mjs')).usePdcaGroups(); }
 });
 
-test('association helpers: Play Cricket id from a link, association id', async () => {
+test('association helpers: PlayHQ id from a link, association id', async () => {
   globalThis.location ||= { origin: 'https://x.test', pathname: '/app/' };
-  const { playCricketIdFrom, orgIdFrom } = await import('../js/views-org.js');
-  assert.equal(playCricketIdFrom('https://play.cricket.com.au/club/parramatta-district-cricket-association/EE7D89D9-6732-ec11-981f-501ac52e1666?tab=grades'), 'ee7d89d9-6732-ec11-981f-501ac52e1666');
-  assert.equal(playCricketIdFrom('ee7d89d9-6732-ec11-981f-501ac52e1666'), 'ee7d89d9-6732-ec11-981f-501ac52e1666');
-  assert.equal(playCricketIdFrom('https://play.cricket.com.au/'), '');
+  const { playhqIdFrom, orgIdFrom } = await import('../js/views-org.js');
+  assert.equal(playhqIdFrom('https://www.playhq.com/cricket-australia/org/parramatta-district-cricket-association/EE7D89D9-6732-ec11-981f-501ac52e1666?tab=grades'), 'ee7d89d9-6732-ec11-981f-501ac52e1666');
+  assert.equal(playhqIdFrom('ee7d89d9-6732-ec11-981f-501ac52e1666'), 'ee7d89d9-6732-ec11-981f-501ac52e1666');
+  assert.equal(playhqIdFrom('https://www.playhq.com/'), '');
   assert.equal(orgIdFrom('Hills District Cricket Assoc.!', () => 0), 'hills-district-cricket-assoc-0000');
   assert.match(orgIdFrom(''), /^association-[0-9a-z]{4}$/);
 });
@@ -291,7 +293,9 @@ test('membership: a renewal day and month, types and fees', async () => {
 
 test('publish state: never published, published, changed since publishing', async () => {
   const { publishState, fmtWhen } = await import('../js/logic.js');
-  assert.deepEqual(publishState({}), { key: 'never', cls: '', label: 'Not published yet', short: 'Not published' });
+  assert.deepEqual(publishState({}), { key: 'never', cls: '', label: 'Not Published Yet', short: 'Not published' });
+  assert.equal(publishState({ stats: { filled: 2 } }).short, 'Saved');
+  assert.equal(publishState({ stats: { filled: 0 } }).short, 'Not published');
   const live = publishState({ published: true, publishedAt: '2026-11-16T02:14:00Z' });
   assert.equal(live.key, 'live');
   assert.match(live.label, /^Published /);
@@ -299,7 +303,7 @@ test('publish state: never published, published, changed since publishing', asyn
   assert.equal(publishState({ published: true, publishedAt: '2026-11-16T02:14:00Z', changedAt: '2026-11-16T01:00:00Z' }).key, 'live', 'a change before publishing does not count');
   const stale = publishState({ published: true, publishedAt: '2026-11-16T02:14:00Z', changedAt: '2026-11-16T03:00:00Z' });
   assert.equal(stale.key, 'stale');
-  assert.equal(stale.short, 'Changes to publish');
+  assert.equal(stale.short, 'Changes to Publish');
   assert.equal(publishState({ published: false, publishedAt: '2026-11-16T02:14:00Z' }).short, 'Unpublished');
   assert.equal(fmtWhen('not a date'), '');
   assert.match(fmtWhen('2026-11-16T02:14:00Z'), /, 16 Nov$/);
@@ -326,12 +330,22 @@ test('groups follow the fixtures: suggested the first time, new grades placed, e
     assert.deepEqual(store.org.groups.map(g => g.name), ['Shires', 'Frank Gray']);
     assert.equal(store.org.gradeUmpires["Frank Gray Shield (U24's)"], 1);
     const shires = store.org.groups[0].key;
-    // the officer renames a group; a new grade arrives in that competition; Frank Gray finishes
-    store.org.groups[0].name = 'Saturday';
+    // a new grade arrives in a competition; Frank Gray finishes
     await ensureGroups(store, [game('1', 'Sydney Shires Competition', 'First Grade (The RB Clark Cup)', ['2026-11-21']), game('3', 'Sydney Shires Competition', 'Second Grade', ['2026-11-21'])]);
-    assert.deepEqual(store.org.groups.map(g => g.name), ['Saturday'], 'the new grade joins its competition\'s group; the empty Frank Gray group goes');
+    assert.deepEqual(store.org.groups.map(g => g.name), ['Shires'], 'the new grade joins its competition\'s group; the empty Frank Gray group goes');
     assert.equal(store.org.gradeGroups['Second Grade'], shires);
-    assert.equal(store.org.gradeGroups['First Grade (The RB Clark Cup)'], shires, 'the officer\'s grades keep their group');
+    assert.equal(store.org.gradeGroups['First Grade (The RB Clark Cup)'], shires, 'existing grades stay in their competition\'s group');
+    // a grade the officer moved stays where they put it while its competition is unchanged
+    const fg = store.org.groups.find(g => g.name === 'Shires');
+    store.org.groups.push({ key: 'mine', name: 'Mine' }); store.org.gradeGroups['Second Grade'] = 'mine';
+    await ensureGroups(store, [game('1', 'Sydney Shires Competition', 'First Grade (The RB Clark Cup)', ['2026-11-21']), game('3', 'Sydney Shires Competition', 'Second Grade', ['2026-11-21'])]);
+    assert.equal(store.org.gradeGroups['Second Grade'], 'mine', 'a moved grade keeps its group');
+    assert.ok(fg && store.org.groups.some(g => g.key === 'mine'));
+    // a grade PlayHQ now lists under another competition moves to that competition's group
+    await ensureGroups(store, [game('1', 'Sydney Shires Competition', 'First Grade (The RB Clark Cup)', ['2026-11-21']), game('3', "Frank Gray Shield (U24's)", 'Second Grade', ['2026-11-21'])]);
+    assert.notEqual(store.org.gradeGroups['Second Grade'], store.org.gradeGroups['First Grade (The RB Clark Cup)']);
+    // Settings lists exactly what PlayHQ lists now: a competition that is gone leaves no grade behind
+    assert.deepEqual(store.org.gradeComps, { 'First Grade (The RB Clark Cup)': 'Sydney Shires Competition', 'Second Grade': "Frank Gray Shield (U24's)" });
     // a different association's fixtures entirely: the old groups go, new ones are suggested
     store.org.name = 'Parramatta District Cricket Association';
     await ensureGroups(store, [game('9', 'PDCA Senior Competition', 'Senior A Grade', ['2026-11-21'])]);
@@ -349,4 +363,48 @@ test('rounds of a group that was removed are not shown', async () => {
   ];
   assert.deepEqual(upcomingRounds(rounds, '2026-11-18').map(r => r.id), ['shires-2026-11-23']);
   (await import('./pdca-groups.mjs')).usePdcaGroups();
+});
+
+test('a season the officer started joins the next PlayHQ season and keeps its own id (its answers stay)', async () => {
+  const { seasonRecord, needsSync, SCHEMA } = await import('../js/rounds.js');
+  const own = { id: 'own-2027-28-x', name: '2027-28', manual: true, after: 'phq-old', added: { senior: ['2027-10-09'] } };
+  assert.equal(seasonRecord(own, { id: 'phq-old', name: '2026-27' }), null);               // PlayHQ still on the old season: wait
+  const linked = seasonRecord(own, { id: 'phq-new', name: '2027/28 Season' });
+  assert.equal(linked.id, 'own-2027-28-x'); assert.equal(linked.playhqId, 'phq-new'); assert.deepEqual(linked.added, own.added);
+  assert.equal(seasonRecord({ ...own, playhqId: 'phq-new' }, { id: 'phq-new', name: 'x' }).id, 'own-2027-28-x');
+  // A PlayHQ season keeps the officer's added dates; a new PlayHQ season starts clean.
+  assert.deepEqual(seasonRecord({ id: 'a', added: { senior: ['2027-03-06'] } }, { id: 'a', name: 'A' }).added, { senior: ['2027-03-06'] });
+  assert.equal(seasonRecord({ id: 'a', added: { senior: ['x'] } }, { id: 'b', name: 'B' }).added, undefined);
+  // Added dates alone never call for a fetch.
+  const season = { schema: SCHEMA, updatedAt: new Date().toISOString(), calendar: [{ comp: 'senior', dates: ['2027-10-09'], added: true }] };
+  assert.equal(needsSync(season, [], '2027-01-01'), false);
+});
+
+test('the officer\'s own group (Friday Night) stays without grades, and a new PlayHQ competition on its dates joins it', async () => {
+  const { ensureGroups, ownGroupFor } = await import('../js/rounds.js');
+  const org = { id: 'x', name: 'X', groups: [{ key: 'senior', name: 'Senior' }, { key: 'friday-night', name: 'Friday Night', own: true, addedAt: '2026-12-01T00:00:00Z' }],
+    gradeGroups: { A1: 'senior' }, gradeUmpires: { A1: 2 }, gradeComps: { A1: 'Saturday Senior' } };
+  const store = { org: structuredClone(org), async saveOrg(p) { Object.assign(this.org, p); } };
+  const g = (grade, comp, date) => ({ grade, comp, days: [{ date }] });
+  // A sync with no Friday competition in PlayHQ yet: Friday Night is kept.
+  await ensureGroups(store, [g('A1', 'Saturday Senior', '2027-01-16')], [], { 'friday-night': ['2027-01-15', '2027-01-22'] });
+  assert.ok(store.org.groups.some(x => x.key === 'friday-night'));
+  // PlayHQ publishes the Friday Twilight League on those Fridays: its grades join Friday Night, nobody is asked.
+  await ensureGroups(store, [g('A1', 'Saturday Senior', '2027-01-16'), g('FT1', 'Friday Twilight League', '2027-01-15'), g('FT2', 'Friday Twilight League', '2027-01-22')], [],
+    { 'friday-night': ['2027-01-15', '2027-01-22'] });
+  assert.equal(store.org.gradeGroups.FT1, 'friday-night'); assert.equal(store.org.gradeGroups.FT2, 'friday-night');
+  assert.deepEqual(store.org.groupChoices, []);
+  // Its dates in two own groups: the one with most, and the officer is asked.
+  assert.deepEqual(ownGroupFor(new Set(['a', 'b', 'c']), [{ key: 'p' }, { key: 'q' }], { p: ['a'], q: ['b', 'c'] }), { key: 'q', options: ['q', 'p'] });
+  assert.deepEqual(ownGroupFor(new Set(['z']), [{ key: 'p' }], { p: ['a'] }), { key: null, options: [] });
+});
+
+test('a pull to refresh on Allocate fetches only if the last fetch was at least 2 minutes ago', () => {
+  const now = Date.parse('2026-12-08T10:00:00Z');
+  const at = ms => ({ updatedAt: new Date(now - ms).toISOString() });
+  assert.equal(pullNeedsSync(at(PULL_GAP_MS - 1000), now), false, 'a minute ago: nothing to fetch');
+  assert.equal(pullNeedsSync(at(PULL_GAP_MS), now), true);
+  assert.equal(pullNeedsSync(at(3600e3), now), true);
+  assert.equal(pullNeedsSync(null, now), true, 'no season yet');
+  assert.equal(pullNeedsSync({}, now), true, 'never fetched');
 });

@@ -1,4 +1,4 @@
-// Pure allocation logic: no DOM, no network, no Firebase. Fully unit-tested.
+// Pure allocation logic: no DOM, no network, no database. Fully unit-tested.
 //
 // Data shapes
 //   umpire : { pid, email, name, phone, active }
@@ -37,11 +37,13 @@ export function guessGroup(compName) {
 
 export function setGroups(org) {
   const list = (org && Array.isArray(org.groups) && org.groups.length) ? org.groups : DEFAULT_GROUPS;
-  COMPS.splice(0, COMPS.length, ...list.map(g => ({ key: g.key, label: g.name, ...(g.addedAt ? { addedAt: g.addedAt } : {}) })));
+  COMPS.splice(0, COMPS.length, ...list.map(g => ({ key: g.key, label: g.name, ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}) })));
   GRADE_GROUP = { ...((org && org.gradeGroups) || {}) };
   GRADE_UMPIRES = { ...((org && org.gradeUmpires) || {}) };
   ORG_NAME = (org && org.name) || '';
 }
+// Whether members can give availability for a group. Every group is open unless the officer closed it in Settings.
+export const groupOpen = key => { const c = COMPS.find(x => x.key === key); return !(c && c.closed); };
 // The association's first group: where a game with no group of its own goes.
 export const firstGroup = () => (COMPS[0] ? COMPS[0].key : DEFAULT_GROUPS[0].key);
 
@@ -65,8 +67,9 @@ export const umpiresForGrade = grade => (grade in GRADE_UMPIRES ? GRADE_UMPIRES[
 
 // A first suggestion for a grade's umpires: none for the youngest (Blast, Futures, under-11s), else one.
 // The officer sets None, 1 or 2 where wanted.
-export function suggestUmpires(grade, comp = '') {
+export function suggestUmpires(grade, comp = '', { juniors = false } = {}) {
   const s = `${grade} ${comp}`;
+  if (!juniors && /junior/i.test(s)) return 0;                   // junior grades are unticked to start with: most are umpired by parents
   if (/blast|futures|smash|master blaster|\bu\s?(?:[5-9]|1[01])\b|under\s?(?:[5-9]|1[01])\b/i.test(s)) return 0;
   return 1;
 }
@@ -188,7 +191,7 @@ export function compareGrades(a, b) {
   return ra[0] - rb[0] || ra[1] - rb[1] || ra[2].localeCompare(rb[2], undefined, { numeric: true });
 }
 
-// The match types Play Cricket gives the games ("One Day", "Two Day", "T20"), joined with " & ".
+// The match types the fixtures give the games ("One Day", "Two Day", "T20"), joined with " & ".
 export function formatSummary(games) {
   const order = t => { const i = ['One Day', 'Two Day', 'T20'].indexOf(t); return i < 0 ? 9 : i; };
   return [...new Set(games.map(g => g.matchType).filter(Boolean))].sort((a, b) => order(a) - order(b) || a.localeCompare(b)).join(' & ');
@@ -196,9 +199,10 @@ export function formatSummary(games) {
 
 // Where a round stands with umpires: never published, published and current, or changed since.
 export function publishState(round = {}) {
-  if (!round.published) return { key: round.publishedAt ? 'off' : 'never', cls: '', label: round.publishedAt ? 'Unpublished' : 'Not published yet', short: round.publishedAt ? 'Unpublished' : 'Not published' };
+  if (!round.published && !round.publishedAt && round.stats && round.stats.filled > 0) return { key: 'draft', cls: '', label: 'Saved', short: 'Saved' };
+  if (!round.published) return { key: round.publishedAt ? 'off' : 'never', cls: '', label: round.publishedAt ? 'Unpublished' : 'Not Published Yet', short: round.publishedAt ? 'Unpublished' : 'Not published' };
   const stale = round.changedAt && round.publishedAt && round.changedAt > round.publishedAt;
-  if (stale) return { key: 'stale', cls: 'warn', label: 'Changed since it was published', short: 'Changes to publish' };
+  if (stale) return { key: 'stale', cls: 'warn', label: 'Changed since it was published', short: 'Changes to Publish' };
   return { key: 'live', cls: 'ok', label: round.publishedAt ? `Published ${fmtWhen(round.publishedAt)}` : 'Published', short: 'Published' };
 }
 
@@ -254,7 +258,7 @@ export function compareGames(a, b) {
 //              nonmember for someone whose availability came in with a spreadsheet only. Set by the officer.
 // Umpiring:    worked out, never set by hand, separately for each association: an Active umpire is a
 //              member who said Available to at least one date (or chose a game as a player umpire) this
-//              season; everyone else (no answer, or Not available to everything) is an Inactive member.
+//              season, or was appointed to a published game already played this season; everyone else (no answer, or Not available to everything) is an Inactive member.
 export function membershipOf(u) {
   if (!u) return 'applied';
   if (u.rejected) return 'rejected';
@@ -263,21 +267,84 @@ export function membershipOf(u) {
   if (u.approved || u.active || u.deactivated) return 'member';
   return 'applied';
 }
-export const MEMBERSHIP_LABEL = { applied: 'Waiting for approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a member' };
+export const MEMBERSHIP_LABEL = { applied: 'Waiting for Approval', member: 'Member', suspended: 'Suspended', rejected: 'Rejected', nonmember: 'Not a Member' };
 export const MEMBERSHIP_CHIP = { applied: 'warn', member: 'ok', suspended: 'no', rejected: 'muted-chip', nonmember: 'muted-chip' };
-// Whether someone can be appointed: a member in good standing.
-export const canUmpire = u => membershipOf(u) === 'member';
+// Why someone cannot be appointed, in words the officer can act on.
+export const notAppointableReason = u => ({
+  applied: 'Membership is waiting for approval',
+  suspended: 'Membership is suspended',
+  rejected: 'Membership request was not approved',
+}[membershipOf(u)] || 'Not a member of this association');
+// Whether someone can be appointed: a member (approved, and not suspended).
+export const canUmpire = u => { const m = membershipOf(u); return m === 'member' || (openUmpiring && m === 'applied'); };
+// An association can say membership is not needed to umpire (Settings -> New umpires): then someone who has asked to
+// join is treated as a member for availability and allocation, until the officer turns them down or suspends them.
+// Set whenever an association is opened (see org-setup.js), like its groups.
+let openUmpiring = false;
+export const setMembershipRequired = required => { openUmpiring = required === false; };
+
+// ----- joining an association -----
+// What an association asks of someone joining: the personal details (each Off, Optional or Required), whether
+// it is listed for new umpires, and whether they must be approved before giving availability. Name and email
+// are always asked for. Stored in the association's config as `joining`.
+export const JOIN_FIELDS = [
+  { key: 'phone', label: 'Mobile', type: 'tel', autocomplete: 'tel' },
+  { key: 'dob', label: 'Date of Birth', type: 'date', autocomplete: 'bday' },
+  { key: 'address', label: 'Address', type: 'text', autocomplete: 'street-address' },
+  { key: 'accreditation', label: 'Umpire Accreditation Number', type: 'text' },
+  { key: 'accreditationProvider', label: 'Accreditation Provider', type: 'text', list: 'acc-providers' },
+];
+export const JOIN_LEVELS = [['off', 'Do not ask'], ['optional', 'Ask (optional)'], ['required', 'Ask (required)']];
+export const DEFAULT_JOIN_FIELDS = { phone: 'required', dob: 'optional', address: 'optional', accreditation: 'optional', accreditationProvider: 'optional' };
+export function joinSettings(org) {
+  const j = (org && org.joining) || {};
+  const fields = {};
+  for (const f of JOIN_FIELDS) fields[f.key] = ['off', 'optional', 'required'].includes((j.fields || {})[f.key]) ? j.fields[f.key] : DEFAULT_JOIN_FIELDS[f.key];
+  return { open: j.open !== false, membershipRequired: j.membershipRequired !== false, fields, custom: customQuestions(j.custom) };
+}
+// The association's own questions for people who join, beside the standard details: a short answer, yes or no,
+// or one of a list. [{ key, label, type: 'text'|'yesno'|'choice', options: [...], level: 'optional'|'required' }]
+export const QUESTION_TYPES = [['text', 'Short Answer'], ['yesno', 'Yes or No'], ['choice', 'Choose from a List']];
+export function customQuestions(list) {
+  return (Array.isArray(list) ? list : []).filter(q => q && q.key && String(q.label || '').trim()).map(q => ({
+    key: String(q.key), label: String(q.label).trim(),
+    type: QUESTION_TYPES.some(([t]) => t === q.type) ? q.type : 'text',
+    options: q.type === 'choice' ? (Array.isArray(q.options) ? q.options : []).map(o => String(o).trim()).filter(Boolean) : [],
+    level: q.level === 'required' ? 'required' : 'optional',
+  })).filter(q => q.type !== 'choice' || q.options.length);
+}
+// The details asked for, in order, with how they are asked: the standard ones, then the association's own questions.
+export const joinFieldsFor = org => [
+  ...JOIN_FIELDS.map(f => ({ ...f, level: joinSettings(org).fields[f.key] })).filter(f => f.level !== 'off'),
+  ...joinSettings(org).custom.map(q => ({ ...q, custom: true })),
+];
+// A member's answer to a detail: the standard ones are on the person, the association's own questions in answers.
+export const answerOf = (d, f) => (f.custom ? ((d && d.answers) || {})[f.key] : (d || {})[f.key]);
+// Required details still blank, as labels. Names are always required.
+export function missingJoinDetails(org, d) {
+  const out = [];
+  if (!((d.firstName || '').trim())) out.push('First Name');
+  if (!((d.lastName || '').trim())) out.push('Last Name');
+  for (const f of joinFieldsFor(org)) if (f.level === 'required' && !String(answerOf(d, f) || '').trim()) out.push(f.label);
+  return out;
+}
+// Where someone stands with an association they asked to join, in words for them.
+export const JOIN_STATUS_LABEL = { officer: 'Admin', member: 'Member', applied: 'Waiting for Approval', suspended: 'Suspended', rejected: 'Not Approved', nonmember: 'Waiting for Approval' };
+export const JOIN_STATUS_CHIP = { officer: 'ok', member: 'ok', applied: 'warn', suspended: 'no', rejected: 'muted-chip', nonmember: 'warn' };
 // Active umpire this season: Available to at least one date, or a game chosen as a player umpire.
-export const isActiveUmpire = (u, avail) => canUmpire(u) && !!avail
-  && (Object.values(avail.days || {}).some(v => v === 'yes') || (avail.picks || []).length > 0);
+// `appointed`: they were on a published game already played this season, which counts as much as an Available answer.
+export const isActiveUmpire = (u, avail, appointed = false) => canUmpire(u)
+  && (!!appointed || (!!avail && (Object.values(avail.days || {}).some(v => v === 'yes') || (avail.picks || []).length > 0)));
+// The first day of the season a date is in (cricket seasons run July to June).
+export const seasonStartOf = date => `${+date.slice(5, 7) >= 7 ? date.slice(0, 4) : +date.slice(0, 4) - 1}-07-01`;
 // One word for both parts: active / inactive / applied / suspended / rejected / nonmember. Pass the
 // member's availability for this season (null when they have none).
-export function memberStatus(u, avail = null) {
+export function memberStatus(u, avail = null, appointed = false) {
   const m = membershipOf(u);
   if (m !== 'member') return m;
-  return isActiveUmpire(u, avail) ? 'active' : 'inactive';
+  return isActiveUmpire(u, avail, appointed) ? 'active' : 'inactive';
 }
-export const STATUS_LABEL = { applied: 'Waiting for approval', active: 'Active umpire', inactive: 'Inactive member', nonmember: 'Not a member', suspended: 'Suspended', rejected: 'Rejected' };
+export const STATUS_LABEL = { applied: 'Waiting for Approval', active: 'Active Umpire', inactive: 'Inactive Umpire', nonmember: 'Not a Member', suspended: 'Suspended', rejected: 'Rejected' };
 export const STATUS_CHIP = { applied: 'warn', active: 'ok', inactive: 'muted-chip', nonmember: 'muted-chip', suspended: 'no', rejected: 'muted-chip' };
 // What each membership change sets. `active` is kept as "a member in good standing" for older data;
 // suspending or rejecting clears it.
@@ -323,6 +390,13 @@ export function publishedSnapshot(games) {
   }
   return out;
 }
+// The "changed" time of a round: what umpires can see only goes out of date when who is on which game changes (someone put on,
+// taken off or swapped), not for anything else done to the round (grades added or removed, fixtures refreshed, notes).
+export function changedStamp(round, games) {
+  if (!round || !round.publishedAlloc || !round.publishedAt) return new Date().toISOString();
+  const canon = v => v && typeof v === 'object' ? (Array.isArray(v) ? v.map(canon) : Object.fromEntries(Object.keys(v).sort().map(k => [k, canon(v[k])]))) : v;
+  return JSON.stringify(canon(publishedSnapshot(games))) === JSON.stringify(canon(round.publishedAlloc)) ? round.publishedAt : new Date().toISOString();
+}
 export function publishedAllocFor(round, game, date) {
   if (round && round.publishedAlloc) return ((round.publishedAlloc[game.id] || {})[date]) || [];
   return allocFor(game, date);
@@ -362,7 +436,7 @@ export function availStatus(availByEmail, umpire, comp, date) {
 // nothing). Their choice comes first: that day they are not given any other game of that competition.
 export function assignmentWarnings({ game, date, slotIndex, umpire, availByEmail, busy, chosen = false, claimOf }) {
   const w = [];
-  if (!canUmpire(umpire)) w.push('Not a member in good standing');
+  if (!canUmpire(umpire)) w.push(notAppointableReason(umpire));
   const comp = compKeyOf(game);
   const claim = claimOf ? claimOf(umpire.pid, date, comp) : null;
   if (claim === game.id) chosen = true;
@@ -390,7 +464,8 @@ export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy
     const claim = claimed(u.pid, date);
     const chosen = claim === game.id;
     const elsewhere = !!claim && !chosen;
-    const avoid = (!chosen && st === 'no') || others.length > 0 || dup || elsewhere;
+    const allocated = others.length > 0 || dup || elsewhere;     // already on a game that day (or a player umpire for another)
+    const unavailable = !chosen && st === 'no';
     // For a multi-day game, who can do EVERY day (free, said yes, not already busy that day)?
     const days = game.days.map(d => d.date);
     const freeOn = dt => availStatus(availByEmail, u, compKeyOf(game), dt) === 'yes' && !claimed(u.pid, dt)
@@ -400,16 +475,17 @@ export function slotOptions({ game, date, slotIndex, umpires, availByEmail, busy
     // Someone who is not a member (yet) can still be allocated if they are available, but they are kept
     // in a group of their own ("Available Non-Member") so the officer chooses them on purpose.
     const member = canUmpire(u);
-    const group = avoid ? 'avoid'
+    const group = allocated ? 'allocated'
+      : unavailable ? 'unavailable'
       : chosen ? 'chosen'
-      : !member ? (st === 'yes' ? 'nonmember' : 'avoid')
+      : !member ? (st === 'yes' ? 'nonmember' : 'unavailable')
       : st === 'yes' ? (days.length > 1 ? (bothDays ? 'both' : 'ok') : 'ok') : 'none';
     rows.push({ umpire: u, status: st, busy: others.length > 0, dup, chosen, elsewhere, group, bothDays, okDays, member, load: (loads && loads[u.pid]) || 0 });
   }
-  // By last name; in the "unavailable or already allocated" group: those already on a game that day,
-  // then player umpires who chose another game, then those who said they are not available.
-  const taken = r => (r.busy || r.dup ? 0 : r.elsewhere ? 1 : 2);
-  rows.sort((a, b) => (a.group === 'avoid' && b.group === 'avoid' ? taken(a) - taken(b) : 0) || compareMembers(a.umpire, b.umpire));
+  // By last name; in the "Already allocated" group: those already on a game that day come before player umpires
+  // who chose another game.
+  const taken = r => (r.busy || r.dup ? 0 : 1);
+  rows.sort((a, b) => (a.group === 'allocated' && b.group === 'allocated' ? taken(a) - taken(b) : 0) || compareMembers(a.umpire, b.umpire));
   return rows;
 }
 
@@ -452,21 +528,21 @@ export function summarise(games) {
 }
 
 // When games start and, for games of more than one day, when their other days are: one line per start
-// day and format, e.g. { date: '2026-11-21', n: 6, type: 'Two Day', later: ['2026-11-28'], noLater: 0 }.
-// `noLater` counts games of that kind with only one day listed in Play Cricket so far.
+// day, format and round, e.g. { date: '2026-11-21', n: 6, type: 'Two Day', round: 'Round 7', later: ['2026-11-28'], noLater: 0 }.
+// `noLater` counts games of that kind with only one day listed in the fixtures so far.
 export function startSummary(games) {
   const by = new Map();
   for (const g of games) {
     const ds = (g.days || []).map(d => d.date).sort();
     if (!ds.length) continue;
-    const k = ds[0] + '|' + (g.matchType || '');
-    if (!by.has(k)) by.set(k, { date: ds[0], n: 0, type: g.matchType || '', later: [], single: 0 });
+    const k = ds[0] + '|' + (g.matchType || '') + '|' + (g.roundName || '');
+    if (!by.has(k)) by.set(k, { date: ds[0], n: 0, type: g.matchType || '', round: g.roundName || '', later: [], single: 0 });
     const e = by.get(k);
     e.n++;
     if (ds.length > 1) e.later = [...new Set([...e.later, ...ds.slice(1)])].sort(); else e.single++;
   }
   return [...by.values()].map(({ single, ...e }) => ({ ...e, noLater: e.later.length ? single : 0 }))
-    .sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type));
+    .sort((a, b) => a.date.localeCompare(b.date) || a.type.localeCompare(b.type) || a.round.localeCompare(b.round, undefined, { numeric: true }));
 }
 
 // Sum of appointments per umpire across stats from other rounds + this one.
@@ -497,6 +573,37 @@ export function autoAllocate({ games, umpires, availByEmail, baseLoads = {}, cla
   const changes = [];
 
   const ordered = [...games].filter(g => slotCount(g) > 0).sort(compareGames);
+
+  // First, the two-day games: someone free on every day of one goes on that game for all its days, so a pair of days is not
+  // split over different games while a two-day place is still open. (A game a player umpire chose is left to the pass below.)
+  const rel = u => (u.pid in reliability ? reliability[u.pid] : 1);
+  for (const orig of ordered) {
+    const g = working.get(orig.id);
+    if (g.days.length < 2) continue;
+    const comp = compKeyOf(g);
+    if (claimOf && g.days.some(d => active.some(u => claimOf(u.pid, d.date, comp) === g.id))) continue;
+    for (let i = 0; i < slotCount(g); i++) {
+      if (g.days.some(d => allocFor(g, d.date)[i])) continue;                       // part-filled: handled day by day below
+      const cands = active.filter(u => g.days.every(d =>
+        availStatus(availByEmail, u, comp, d.date) === 'yes' &&
+        !(claimOf && claimOf(u.pid, d.date, comp)) &&
+        !((busy[availKey(comp, d.date)] || {})[u.pid] || []).length &&
+        !allocFor(g, d.date).some(a => a && a.p === u.pid)));
+      if (!cands.length) continue;
+      cands.sort((a, b) => rel(b) - rel(a) || (loads[a.pid] || 0) - (loads[b.pid] || 0) || a.name.localeCompare(b.name));
+      const pick = cands[0];
+      for (const d of g.days) {
+        const entry = { p: pick.pid, n: pick.name };
+        const arr = (g.alloc[d.date] ||= []);
+        while (arr.length <= i) arr.push(null);
+        arr[i] = entry;
+        ((busy[availKey(comp, d.date)] ||= {})[pick.pid] ||= []).push(g.id);
+        loads[pick.pid] = (loads[pick.pid] || 0) + 1;
+        changes.push({ gameId: g.id, date: d.date, slot: i, entry });
+      }
+    }
+  }
+
   for (const orig of ordered) {
     const g = working.get(orig.id);
     let prevPid = null;
@@ -524,7 +631,6 @@ export function autoAllocate({ games, umpires, availByEmail, baseLoads = {}, cla
           !allocFor(g, d.date).some(a => a && a.p === u.pid));
         if (!cands.length) continue;
         // Most reliable first (kept their published games), then fewest games so far, so work is shared.
-        const rel = u => (u.pid in reliability ? reliability[u.pid] : 1);
         cands.sort((a, b) =>
           rel(b) - rel(a) ||
           (loads[a.pid] || 0) - (loads[b.pid] || 0) ||
@@ -624,12 +730,46 @@ export function buildCalendar(games) {
 // What the umpire page needs, per competition in Senior, T20, Junior order, from `today` on:
 //   { comp, label, mode: 'rounds', rounds: [{ label, rows: [{ date, dayNo, of }] }], dates }
 //   { comp, label, mode: 'dates',  rounds: [],                                       dates }
-export function upcomingDates(calendar, today) {
+// groups: another association's [{ key, label }]; by default the open association's.
+// ---------- dates the officer adds (before PlayHQ has the fixtures, or beyond them) ----------
+// season.added = { group: ['2027-02-13', ...] }: dates the officer added. They sit in the calendar as one extra
+// entry per group, { comp, dates, added: true }, holding only the dates PlayHQ does not have for that group.
+// Availability is kept per group and date, so when PlayHQ publishes games on an added date the same answers
+// apply to them: nothing needs moving.
+
+// The calendar entries that came from PlayHQ (added ones left out).
+export const playhqEntries = calendar => (calendar || []).filter(e => !e.added);
+
+// The PlayHQ calendar with the officer's added dates put in.
+export function mergeAdded(calendar, added) {
+  const base = playhqEntries(calendar);
+  const out = [...base];
+  for (const [comp, list] of Object.entries(added || {})) {
+    const have = new Set(base.filter(e => (e.comp || firstGroup()) === comp).flatMap(e => e.dates));
+    const extra = [...new Set(list || [])].filter(d => !have.has(d)).sort();
+    if (extra.length) out.push({ comp, dates: extra, added: true });
+  }
+  return out;
+}
+
+// When each group + date first appeared: season.firstSeen = { 'group:date': iso }. A season stamped for the first time has
+// its dates marked as old (1970), so only dates that appear after that count as new to members who had already answered.
+export function stampDates(calendar, prev) {
+  const out = { ...(prev || {}) };
+  const at = prev ? new Date().toISOString() : '1970-01-01T00:00:00.000Z';
+  for (const e of calendar || []) for (const d of e.dates || []) { const k = availKey(e.comp || firstGroup(), d); if (!(k in out)) out[k] = at; }
+  return out;
+}
+// Stamps for a season's new calendar: its old calendar's dates first (as old if never stamped), then the new ones as now.
+export const restamp = (season, nextCalendar) => stampDates(nextCalendar, stampDates((season && season.calendar) || [], season && season.firstSeen));
+
+// byDate: every group as a plain list of dates (what umpires answer), without round headings.
+export function upcomingDates(calendar, today, groups = COMPS, { byDate = false } = {}) {
   const by = new Map();
-  for (const r of calendar || []) { const k = r.comp || firstGroup(); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
-  return COMPS.filter(c => by.has(c.key)).map(c => {
+  for (const r of calendar || []) { const k = r.comp || (groups[0] && groups[0].key) || firstGroup(); if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+  return groups.filter(c => by.has(c.key)).map(c => {
     const entries = by.get(c.key);
-    if (entries.every(e => e.label)) {
+    if (!byDate && entries.every(e => e.label)) {
       const rounds = entries.map(e => ({
         label: e.label,
         rows: e.dates.map((date, i) => ({ date, dayNo: i + 1, of: e.dates.length })).filter(x => x.date >= today),
@@ -678,3 +818,9 @@ export function newPid() {
 }
 
 export function emailKey(email) { return (email || '').trim().toLowerCase(); }
+
+// 'Round 7' -> 'R7' for the tiles; a named round (Semi Finals) is kept as it is.
+export function roundShort(name) {
+  const m = /^Round\s+(\d+)$/i.exec((name || '').trim());
+  return m ? 'R' + m[1] : (name || '').trim();
+}

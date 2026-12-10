@@ -1,20 +1,26 @@
-// Fixture import: Play Cricket's public JSON service, plus a CSV fallback.
-//
-// The Play Cricket website itself loads its data from this service
-// (grassrootsapiproxy.cricket.com.au). It is not an officially documented API,
-// so everything here is defensive and the CSV import below is the fallback.
+// Fixture import: the PlayHQ service (through the app's `playhq` Edge Function), plus a CSV fallback.
 
 import { sectionKey } from './logic.js';
 
-const Q = 'jsconfig=eccn%3Atrue';
-
-export function makeApi(apiBase, fetchFn = globalThis.fetch) {
-  return async function api(path) {
-    const url = apiBase + path + (path.includes('?') ? '&' : '?') + Q;
-    const res = await fetchFn(url);
-    if (!res.ok) throw new Error(`Play Cricket returned ${res.status} for ${path.split('?')[0]}`);
-    return res.json();
+// Live back-end: the app asks the `playhq` Edge Function (which holds the PlayHQ key and reads the
+// association's organisation ID itself). The function answers in the same shape as the paths below.
+export function makePlayhqApi(store) {
+  const api = async function api(path) {
+    const [p, qs = ''] = path.split('?');
+    let m;
+    if (/\/seasons$/.test(p)) return store.playhq('seasons');
+    if (/\/competition-seasons$/.test(p)) return store.playhq('competitions', { seasonId: new URLSearchParams(qs).get('seasonId') });
+    if ((m = /\/grades\/([^/]+)\/matches$/.exec(p))) return store.playhq('matches', { gradeId: decodeURIComponent(m[1]) });
+    throw new Error('Unsupported fixture request: ' + p);
   };
+  api.many = async gradeIds => (await store.playhq('matchesMany', { gradeIds })).grades || {};   // all grades in one trip
+  return api;
+}
+
+// Only the live store has `playhq`. Demo mode has no fixture service: its fixtures are made up when sample data is loaded.
+export function fixtureApi(store) {
+  if (!store || !store.playhq) throw new Error('Fixtures can only be loaded from PlayHQ once the app is set up with a database');
+  return makePlayhqApi(store);
 }
 
 export async function fetchSeasons(api, orgId) {
@@ -74,6 +80,12 @@ async function mapLimit(items, limit, fn) {
 export async function loadFixtures({ api, comps, from, to, onProgress }) {
   const grades = comps.flatMap(c => c.grades.map(g => ({ grade: g, comp: c })));
   let done = 0;
+  if (api.many && grades.length) {
+    const byId = await api.many(grades.map(x => x.grade.id));
+    onProgress && onProgress(grades.length, grades.length);
+    const out = grades.flatMap(({ grade, comp }) => ((byId[grade.id] || {}).matches || []).map(m => normaliseMatch(m, grade, comp)).filter(Boolean));
+    return out.filter(g => g.days[0].date >= from && g.days[0].date <= to);
+  }
   const lists = await mapLimit(grades, 4, async ({ grade, comp }) => {
     const j = await api(`/scores/grades/${grade.id}/matches`);
     onProgress && onProgress(++done, grades.length);
@@ -185,6 +197,11 @@ function changeNotes(old, neu) {
 
 // existing: games already stored; fresh: newly fetched. Keeps slots/alloc.
 // Returns { games (to write), added, changed, removed } where removed games stay but are flagged.
+// JSON with the keys sorted, so a game read back from the database (whose keys come in another order) equals the same game as fetched.
+const canon = v => JSON.stringify(v, (k, x) => (x && typeof x === 'object' && !Array.isArray(x)) ? Object.fromEntries(Object.keys(x).sort().map(key => [key, x[key]])) : x);
+
+const GONE_NOTE = 'No longer in the fixture list';
+
 export function mergeFixtures(existing, fresh, defaultSlots = () => 1) {
   const byId = new Map(existing.map(g => [g.id, g]));
   const seen = new Set();
@@ -201,13 +218,14 @@ export function mergeFixtures(existing, fresh, defaultSlots = () => 1) {
     const notes = changeNotes(old, f);
     const merged = { ...old };
     for (const k of FIXTURE_FIELDS) merged[k] = f[k];
-    merged.removed = false;
+    if (old.removed) merged.removed = false;                  // (a game that was never removed reads back as null, not false)
+    if (old.changeNote === GONE_NOTE) merged.changeNote = '';  // it is in the list again: the warning no longer applies
     if (notes.length) { merged.changeNote = notes.join('; '); changed++; }
-    if (JSON.stringify(merged) !== JSON.stringify(old)) out.push(merged);
+    if (canon(merged) !== canon(old)) out.push(merged);
   }
   for (const old of existing) {
     if (!seen.has(old.id) && !old.removed && !old.manual) {
-      out.push({ ...old, removed: true, changeNote: 'No longer in the fixture list' });
+      out.push({ ...old, removed: true, changeNote: GONE_NOTE });
       removed++;
     }
   }

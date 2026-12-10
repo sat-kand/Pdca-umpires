@@ -108,7 +108,7 @@ test('a player umpire comes first: offered for the game they chose, kept out of 
   const own = slotOptions({ game: g1, date: '2026-11-21', slotIndex: 0, umpires, availByEmail, busy: {}, claimOf }).find(o => o.umpire.pid === 'p1');
   assert.equal(own.group, 'chosen');
   const other = slotOptions({ game: g2, date: '2026-11-21', slotIndex: 0, umpires, availByEmail, busy: {}, claimOf }).find(o => o.umpire.pid === 'p1');
-  assert.equal(other.group, 'avoid');
+  assert.equal(other.group, 'allocated');
   assert.ok(other.elsewhere);
   assert.deepEqual(assignmentWarnings({ game: g1, date: '2026-11-21', slotIndex: 0, umpire: umpires[0], availByEmail, busy: {}, claimOf }), []);
   assert.match(assignmentWarnings({ game: g2, date: '2026-11-21', slotIndex: 0, umpire: umpires[0], availByEmail, busy: {}, claimOf }).join(), /player umpire/);
@@ -168,4 +168,12 @@ test('a chosen game whose board is not there yet is added once it is', async () 
   s.db.games.r1 = [G('g1', 'Senior B09', ['2026-11-21'])];
   await applyPlayerUmpires(s, { today: TODAY });
   assert.equal(s.db.games.r1[0].alloc['2026-11-21'][0].p, 'p1');
+});
+
+test('player umpiring is off unless the platform owner has switched it on for the association', async () => {
+  const { setPlayerUmpireGroups, PLAYER_UMPIRE_COMPS } = await import('../js/player-umpire.js');
+  setPlayerUmpireGroups({ playerUmpire: { enabled: true, groups: ['senior'] } }, ['senior']);
+  assert.deepEqual([...PLAYER_UMPIRE_COMPS], []);
+  setPlayerUmpireGroups({ flags: { player_umpire: true }, playerUmpire: { enabled: true, groups: ['senior'] } }, ['senior']);
+  assert.deepEqual([...PLAYER_UMPIRE_COMPS], ['senior']);
 });

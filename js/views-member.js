@@ -4,15 +4,18 @@
 // except one card: memberships with other associations. That card shows only the membership itself
 // (association, type, active or not, since when), never another association's availability or games.
 
-import { h, toast, setChildren, busy, todayLocal } from './ui.js';
-import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, isActiveUmpire } from './logic.js';
+import { h, NAME_RULE, providerInput, toast, setChildren, busy, todayLocal, ask , pageHead, sectionHead } from './ui.js';
+import { fmtDay, gradeShort, compLabel, compKeyOf, allocFor, publishedAllocFor, nameParts, COMPS, availKey, firstGroup, byGame, gameCount, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, isActiveUmpire, seasonStartOf, joinSettings } from './logic.js';
 import { feeFor, money, membershipTypes } from './views-org.js';
+import { myAssociationsList } from './views-join.js';
+import { phoneFrom } from './import-members.js';
+import { can } from './perms.js';
 
 // What other associations may see of this membership. Written whenever an officer saves or opens a member.
 export function membershipLink(org, u) {
   return {
     orgId: org.id, orgName: org.name || org.id, membership: u.membership || '', active: !!u.active,
-    since: u.memberSince || '', updatedAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
   };
 }
 
@@ -27,22 +30,29 @@ const ymd = iso => (iso || '').slice(0, 10);
 export async function viewMember(ctx, pid, { self = false } = {}) {
   const { store } = ctx;
   const today = todayLocal();
-  const u = self ? ctx.S.umpire : (await store.listUmpires()).find(x => x.pid === pid);
-  if (!u) return h('p', { class: 'notice warn' }, 'Member not found. ', h('a', { href: '#/admin/members' }, 'Back to Members'));
+  // An admin without Members (Allocate or Availabilities only) sees the profile, contact details included, but changes nothing.
+  const manage = self || can(ctx.S, 'members');
+  const editAvail = !self && (manage || can(ctx.S, 'availability'));
+  const u = self ? ctx.S.umpire : store.getUmpireByPid ? await store.getUmpireByPid(pid) : (await store.listUmpires()).find(x => x.pid === pid);
+  if (!u) return h('p', { class: 'notice warn' }, 'Member not found. ', h('a', { href: '/members' }, 'Back to Members'));
 
+  // Everything at once: one round trip's wait, not one after another.
   const season = await store.getSeason();
-  const [avail, rounds, withdrawals] = await Promise.all([
+  const [avail, rounds, withdrawals, gamesBy, othersRaw] = await Promise.all([
     season ? store.getAvailability(season.id, u.email) : null,
     store.listRounds(),
     !self && store.listWithdrawals ? store.listWithdrawals() : [],
+    !self && store.gamesByRound ? store.gamesByRound() : null,
+    store.listMemberships ? store.listMemberships(u.email).catch(e => { console.error('memberships', e); return []; }) : [],
   ]);
 
   // ---- appointments in this association: every round, every game day they are in
   const appts = [];
   const gameById = new Map();
-  for (const r of rounds) {
-    if (self && !r.published) continue;                 // members only ever see published rounds
-    const games = await store.listGames(r.id);
+  const shown = rounds.filter(r => !self || r.published);    // members only ever see published rounds
+  const lists = gamesBy ? shown.map(r => gamesBy.get(r.id) || []) : await Promise.all(shown.map(r => store.listGames(r.id)));
+  for (const [i, r] of shown.entries()) {
+    const games = lists[i];
     for (const g of games) gameById.set(g.id, g);
     for (const g of games) {
       if (g.removed) continue;
@@ -55,8 +65,10 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     }
   }
   appts.sort((a, b) => a.d.date.localeCompare(b.d.date));
-  const upcoming = appts.filter(a => a.d.date >= today);
-  const past = appts.filter(a => a.d.date < today && a.published);
+  // A game goes to Past Appointments once its last day is over: a two-day game stays upcoming until day 2 is played.
+  const upcoming = appts.filter(a => gameEnd(a.g) >= today);
+  const past = appts.filter(a => gameEnd(a.g) < today && a.published);
+  const appointed = past.some(a => a.d.date >= seasonStartOf(today));          // on a published game already played this season
   const gamesUmpired = new Set(past.map(a => a.g.id)).size;            // a two-day game counts once
 
   // ---- pull-outs and how reliably they keep published games
@@ -73,11 +85,10 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const rate = kept + dropped ? kept / (kept + dropped) : null;
 
   // ---- membership: keep this association's line for others up to date, then read them all
-  const since = u.memberSince || (past[0] && past[0].d.date) || '';
   let others = [];
   try {
-    if (!self && store.saveMembershipLink) await store.saveMembershipLink(u.email, membershipLink(store.org, u));
-    others = store.listMemberships ? (await store.listMemberships(u.email)).filter(m => m.orgId !== store.org.id) : [];
+    if (!self && store.saveMembershipLink) store.saveMembershipLink(u.email, membershipLink(store.org, u)).catch(e => console.error(e));
+    others = (othersRaw || []).filter(m => m.orgId !== store.org.id);
   } catch (e) { console.error('memberships', e); }
 
   // ---- availability this season: every upcoming playing date by competition, from the season calendar
@@ -98,17 +109,10 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const n = nameParts(u);
   const fee = feeFor(store.org, u.membership);
   const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, value || '—'));
-  const sinceInput = h('input', { type: 'date', value: u.memberSince || '', 'aria-label': 'Member since', class: 'in-dob' });
-  sinceInput.onchange = busy(sinceInput, async () => {
-    u.memberSince = sinceInput.value;
-    await store.saveUmpire({ ...u, updatedAt: new Date().toISOString() });
-    if (store.saveMembershipLink) await store.saveMembershipLink(u.email, membershipLink(store.org, u));
-    toast('Saved', 'ok');
-  });
 
   // Clicking a date steps it on, exactly like the officer's Availability sheet, and is marked as theirs.
   const NEXT = { none: 'yes', yes: 'no', no: 'none' };
-  const LABEL = { yes: 'Available', no: 'Not available', none: 'No answer' };
+  const LABEL = { yes: 'Available', no: 'Not Available', none: 'No Answer' };
   function availLine(c) {
     const dates = byComp.get(c.key);
     const line = h('div', { class: 'avail-line' });
@@ -120,9 +124,9 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
         h('div', { class: 'date-chips' }, dates.map(d => {
           const st = v(d);
           const b = h('button', { type: 'button', class: 'chip date-btn ' + ({ yes: 'ok', no: 'no', none: 'muted-chip' })[st], 'data-date': d,
-            title: `${fmtDay(d)}: ${LABEL[st]}${(rec.edited || {})[availKey(c.key, d)] ? ' (set by the officer)' : ''}. Click to change.` },
+            title: `${fmtDay(d)}: ${LABEL[st]}${(rec.edited || {})[availKey(c.key, d)] ? ' (set by the association)' : ''}. Click to change.` },
             `${fmtDay(d)} ${({ yes: '✓', no: '✗', none: '–' })[st]}`);
-          if (self) { b.disabled = true; b.classList.add('readonly'); return b; }     // shown, changed on My availability
+          if (!editAvail) { b.disabled = true; b.classList.add('readonly'); return b; }     // shown; changed on My availability, or by an admin who may
           b.onclick = async () => {
             b.disabled = true;
             const key = availKey(c.key, d), to = NEXT[st];
@@ -144,7 +148,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const typeBox = h('span', { class: 'status-box' });
   const drawType = () => {
     const f = feeFor(store.org, u.membership);
-    const sel = h('select', { class: 'in-sm', 'aria-label': 'Membership type' }, h('option', { value: '' }, '\u2014'),
+    const sel = h('select', { class: 'in-sm', 'aria-label': 'Membership Type' }, h('option', { value: '' }, '\u2014'),
       types.map(t => h('option', { value: t.name, selected: u.membership === t.name }, t.name)));
     sel.onchange = busy(sel, async () => {
       u.membership = sel.value;
@@ -152,7 +156,7 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
       if (store.saveMembershipLink) store.saveMembershipLink(u.email, membershipLink(store.org, u)).catch(e => console.error(e));
       drawType(); toast('Saved', 'ok');
     });
-    setChildren(typeBox, types.length ? sel : h('a', { class: 'muted', href: '#/admin/settings' }, 'Set up types in Settings'), f ? h('span', { class: 'muted' }, money(f)) : null);
+    setChildren(typeBox, !manage ? h('span', {}, u.membership || '\u2014') : types.length ? sel : h('span', { class: 'muted' }, 'No membership types yet'), f ? h('span', { class: 'muted' }, money(f)) : null);
   };
   drawType();
 
@@ -160,14 +164,13 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
   const statusBox = h('div', { class: 'status-box' });
   const saveStatus = async (patch, msg) => {
     Object.assign(u, patch);
-    if (membershipOf(u) === 'member' && !u.memberSince) { u.memberSince = today; sinceInput.value = today; }
     await store.saveUmpire({ ...u, updatedAt: new Date().toISOString() });
     if (store.saveMembershipLink) store.saveMembershipLink(u.email, membershipLink(store.org, u)).catch(e => console.error(e));
     drawStatus();
     toast(msg, 'ok');
   };
   function drawStatus() {
-    const btn = (label, cls, fn) => { const b = h('button', { type: 'button', class: `btn small ${cls}` }, label); b.onclick = busy(b, fn); return b; };
+    const btn = (label, cls, fn) => { if (!manage) return null; const b = h('button', { type: 'button', class: `btn small ${cls}` }, label); b.onclick = busy(b, fn); return b; };
     const m = membershipOf(u);
     const set = (kind, msg) => saveStatus(MEMBER_CHANGE[kind](u), msg);
     setChildren(statusBox,
@@ -180,9 +183,9 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
         m === 'suspended' && btn('Lift suspension', 'primary', () => set('unsuspend', 'Suspension lifted')),
         (m === 'rejected' || m === 'nonmember') && btn('Approve as member', 'primary', () => set('approve', 'Approved')))),
       // Umpiring: from this season's availability, not set by hand.
-      m === 'member' && h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Umpiring'), h('div', { class: 'status-line' },
-        h('span', { class: 'chip ' + (isActiveUmpire(u, avail) ? 'ok' : 'muted-chip') }, isActiveUmpire(u, avail) ? 'Active umpire' : 'Inactive member'),
-        h('span', { class: 'muted small' }, isActiveUmpire(u, avail) ? 'Available to at least one date this season' : 'No date marked Available this season'))));
+      m === 'member' && h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Umpiring'), h('div', {},
+        h('span', { class: 'chip ' + (isActiveUmpire(u, avail, appointed) ? 'ok' : 'muted-chip') }, isActiveUmpire(u, avail, appointed) ? 'Active Umpire' : 'Inactive Umpire'),
+        h('div', { class: 'muted small umpiring-why' }, isActiveUmpire(u, avail, appointed) ? 'Available to a date, or appointed to a played game, this season' : 'No date marked Available and no played game this season'))));
   }
   drawStatus();
 
@@ -191,75 +194,94 @@ export async function viewMember(ctx, pid, { self = false } = {}) {
     h('span', {}, h('strong', {}, (a.dates || [a.d.date]).map(fmtDay).join(' & ')), ' ', h('span', { class: 'chip' }, compLabel(compKeyOf(a.g))), ' ',
       h('span', { class: 'chip grade' }, gradeShort(a.g.grade)), ` ${a.g.home.name} v ${a.g.away.name}`,
       a.g.days.length > 1 && (a.dates || []).length === 1 ? h('span', { class: 'muted' }, ` · Day ${a.d.day}`) : null),
-    h('span', {}, a.pu && h('span', { class: 'chip pu' }, 'Player umpire'), ' ',
-      a.d.date >= today && !a.published && h('span', { class: 'chip muted-chip' }, 'Not published yet'),
-      !self && h('a', { class: 'muted small', href: `#/admin/round/${a.r.id}` }, ' Open')));
+    h('span', {}, a.pu && h('span', { class: 'chip pu' }, 'Player Umpire'), ' ',
+      a.d.date >= today && !a.published && h('span', { class: 'chip muted-chip' }, 'Not Published Yet'),
+      !self && h('a', { class: 'muted small', href: `/round/${a.r.id}` }, ' Open')));
 
   const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
 
   return h('div', { class: 'member-profile' },
-    h('div', { class: 'row-between' },
-      h('h1', {}, u.name || `${n.firstName} ${n.lastName}`),
-      self ? h('span', { class: 'row-gap' }, h('a', { class: 'btn primary', href: '#/profile/edit' }, 'Edit my details'), ' ', h('a', { class: 'btn', href: '#/' }, '← My availability'))
-        : h('a', { class: 'btn', href: '#/admin/members' }, '← Members')),
+    self ? pageHead({ title: u.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') })
+      : pageHead({ back: manage ? { href: '/members', label: 'Members' } : can(ctx.S, 'availability') ? { href: '/availability', label: 'Availabilities' } : { href: '/allocate', label: 'Allocate' }, title: u.name || `${n.firstName} ${n.lastName}` }),
 
     h('div', { class: 'stats' },
-      stat(String(gamesUmpired), gamesUmpired === 1 ? 'game umpired here' : 'games umpired here'),
-      stat(String(gameCount(upcoming)), 'upcoming appointments'),
-      stat(String(dropped), dropped === 1 ? 'pull-out' : 'pull-outs'),
-      stat(rate === null ? '—' : pct(rate), 'fulfilment rate')),
+      stat(String(gamesUmpired), gamesUmpired === 1 ? 'Game Umpired Here' : 'Games Umpired Here'),
+      stat(String(gameCount(upcoming)), 'Upcoming Appointments'),
+      stat(String(dropped), dropped === 1 ? 'Pull-Out' : 'Pull-Outs'),
+      stat(rate === null ? '—' : pct(rate), 'Fulfilment Rate')),
 
     h('section', { class: 'card' }, h('h2', {}, 'Membership'),
-      row('First name', n.firstName), row('Last name', n.lastName), row('Email', u.email), row('Mobile', u.phone),
-      row('Date of birth', fmtLong(u.dob)), row('Address', u.address),
-      row('Accreditation no.', u.accreditation), row('Accreditation provider', u.accreditationProvider),
+      row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', u.email), row('Mobile', phoneFrom(u.phone)),
+      row('Date of Birth', fmtLong(u.dob)), row('Address', u.address),
+      row('Accreditation No.', u.accreditation), row('Accreditation Provider', u.accreditationProvider),
+      joinSettings(store.org).custom.map(q => row(q.label, (u.answers || {})[q.key])),
       self
-        ? [row('Membership type', u.membership ? `${u.membership}${feeFor(store.org, u.membership) ? ` · ${money(feeFor(store.org, u.membership))}` : ''}` : ''),
-           h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Status'), h('span', {}, h('span', { class: 'chip ' + STATUS_CHIP[memberStatus(u, avail)] }, STATUS_LABEL[memberStatus(u, avail)]))),
-           row('Member since', fmtLong(u.memberSince)),
-           h('p', { class: 'muted small' }, 'The association sets your membership, membership type and member since; you are an Active umpire once you say Available to a date. Your date of birth, address and mobile are only visible to them.')]
-        : [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership type'), typeBox),
+        ? [row('Membership Type', u.membership ? `${u.membership}${feeFor(store.org, u.membership) ? ` · ${money(feeFor(store.org, u.membership))}` : ''}` : ''),
+           h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Status'), h('span', {}, h('span', { class: 'chip ' + STATUS_CHIP[memberStatus(u, avail, appointed)] }, STATUS_LABEL[memberStatus(u, avail, appointed)]))),
+           h('p', { class: 'muted small' }, 'The association sets your membership and membership type; you are an Active umpire once you say Available to a date. Your date of birth, address and mobile are only visible to them.')]
+        : [h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Membership Type'), typeBox),
            statusBox,
-           h('div', { class: 'kv' }, h('span', { class: 'muted' }, 'Member since'),
-             h('span', {}, sinceInput, !u.memberSince && since ? h('span', { class: 'muted small' }, ` first game here ${fmtLong(since)}`) : null)),
-           h('p', { class: 'muted small' }, 'Members keep their own details up to date. You set their status, membership type and member since.')]),
+           h('p', { class: 'muted small' }, manage ? 'Members keep their own details up to date. You set their status and membership type.' : 'Members keep their own details up to date.')]),
 
     h('section', { class: 'card' }, h('h2', {}, 'Availability'),
       !season ? h('p', { class: 'muted' }, 'No season set up yet.')
         : !byComp.size && !picks.length ? h('p', { class: 'muted' }, 'No playing dates left this season.')
         : h('div', {},
-          self ? h('p', { class: 'muted small' }, 'To change it, go to ', h('a', { href: '#/' }, 'My availability'), '.')
-            : h('p', { class: 'muted small' }, 'Click a date to change it: Available → Not available → no answer. Changes you make are marked as set by the officer.'),
+          self ? h('p', { class: 'muted small' }, 'To change it, go to ', h('a', { href: '/' }, 'My Availability'), '.')
+            : editAvail ? h('p', { class: 'muted small' }, 'Click a date to change it: Available → Not available → no answer. Changes you make are marked as set by the officer.') : null,
           ORDER.map(k => COMPS.find(c => c.key === k)).filter(c => c && byComp.has(c.key)).map(c => availLine(c)),
           picks.length > 0 && h('div', { class: 'avail-line' },
-            h('div', {}, h('strong', {}, (store.org.playerUmpire && store.org.playerUmpire.title) || 'Player umpire'), h('span', { class: 'muted' }, ` · ${picks.length} game${picks.length === 1 ? '' : 's'} chosen`)),
+            h('div', {}, h('strong', {}, (store.org.playerUmpire && store.org.playerUmpire.title) || 'Player Umpire'), h('span', { class: 'muted' }, ` · ${picks.length} game${picks.length === 1 ? '' : 's'} chosen`)),
             h('ul', { class: 'plain muted small' }, picks.map(p => h('li', {}, `${p.dates.map(fmtDay).join(' & ')} · ${gradeShort(p.grade)} · ${p.label}`)))))),
 
-    h('section', { class: 'card' }, h('h2', {}, `Upcoming appointments (${gameCount(upcoming)})`),
+    h('section', { class: 'card' }, h('h2', {}, `Upcoming Appointments (${gameCount(upcoming)})`),
       upcoming.length ? h('ul', { class: 'plain appt-list' }, byGame(upcoming).map(apptRow)) : h('p', { class: 'muted' }, 'None.')),
 
-    h('section', { class: 'card' }, h('h2', {}, `Past appointments (${gamesUmpired})`),
+    h('section', { class: 'card' }, h('h2', {}, `Past Appointments (${gamesUmpired})`),
       past.length ? h('ul', { class: 'plain appt-list' }, byGame([...past].reverse()).map(apptRow)) : h('p', { class: 'muted' }, 'None yet.')),
 
     h('section', { class: 'card' }, h('h2', {}, `Pull-outs (${gameCount(pulls)})`),
       h('p', { class: 'muted small' }, self ? 'Published games you said you could not do. Fulfilment rate is the share of your published games you kept.' : 'Published games they later said they could not do. Fulfilment rate is the share of their published games they kept.'),
       pulls.length ? h('ul', { class: 'plain appt-list' }, byGame(pulls).map(p => h('li', { class: 'row-between' },
         h('span', {}, h('strong', {}, p.dates.map(fmtDay).join(' & ')), ` ${p.label || ''}`),
-        h('span', { class: 'muted small' }, p.restored ? 'Taken back' : p.at ? `Pulled out ${fmtLong(ymd(p.at))}` : 'Pulled out'))))
+        h('span', { class: 'muted small' }, p.restored ? 'Taken Back' : p.at ? `Pulled out ${fmtLong(ymd(p.at))}` : 'Pulled Out'))))
         : h('p', { class: 'muted' }, 'None.')),
 
-    h('section', { class: 'card' }, h('h2', {}, 'Other associations'),
-      h('p', { class: 'muted small' }, self ? 'Your memberships with other associations using Third Umpire. Only the membership is shared between them.' : 'Membership only. Their availability and appointments elsewhere are not shared.'),
+    h('section', { class: 'card' }, h('h2', {}, 'Other Associations'),
+      h('p', { class: 'muted small' }, self ? 'Your memberships with other associations using Square Ump. Only the membership is shared between them.' : 'Membership only. Their availability and appointments elsewhere are not shared.'),
       others.length ? h('ul', { class: 'plain appt-list' }, others.map(m => h('li', { class: 'row-between' },
         h('span', {}, h('strong', {}, m.orgName || m.orgId), m.membership ? h('span', { class: 'muted' }, ` · ${m.membership}`) : null,
-          m.since ? h('span', { class: 'muted' }, ` · since ${fmtLong(m.since)}`) : null),
+          null),
         h('span', { class: 'chip ' + (m.active ? 'ok' : 'muted-chip') }, m.active ? 'Active' : 'Past'))))
-        : h('p', { class: 'muted' }, 'No other memberships on record.')));
+        : h('p', { class: 'muted' }, 'No other memberships on record.')),
+
+    !self && manage && deleteCard());
+
+  // Taking someone off this association's list. Their own record and other memberships stay. Someone who is on a
+  // game here (past or upcoming) stays, so the games keep their umpire: suspend them instead.
+  function deleteCard() {
+    const onGames = gameCount(appts);
+    const name = u.name || u.email;
+    const btn = h('button', { class: 'btn danger', type: 'button', disabled: onGames > 0 }, 'Delete member');
+    btn.onclick = busy(btn, async () => {
+      if (!await ask(`Delete ${name} from ${store.org.name || 'this association'}? They come off your Members list and can no longer give availability here. This cannot be undone, but you can add them again later.`, { ok: 'Delete member', danger: true })) return;
+      try { await store.deleteUmpire(u.email); }
+      catch (e) { console.error(e); toast(`Could not delete ${name} (${e.message || e})`, 'err'); return; }
+      toast(`${name} deleted from ${store.org.name || 'the association'}`, 'ok');
+      if (ctx.refreshPending) ctx.refreshPending();
+      ctx.go('/members');
+    });
+    return h('section', { class: 'card delete-member' }, h('h2', {}, 'Delete Member'),
+      h('p', { class: 'muted small' }, onGames
+        ? `${name} is on ${onGames} game${onGames === 1 ? '' : 's'} here, so they stay on the list to keep those games' umpire. To stop them umpiring, suspend their membership above.`
+        : `Takes ${name} off ${store.org.name || 'this association'}'s list. Their own details and memberships with other associations are not affected.`),
+      h('p', {}, btn));
+  }
 }
 
 // ---------------------------------------------------------------------------------------------
 // A member's own profile. Personal details are theirs and the same everywhere; everything about a
-// membership (type, status, member since, games, pull-outs, fulfilment) belongs to one association,
+// membership (type, status, games, pull-outs, fulfilment) belongs to one association,
 // so it is shown per association. Availability and upcoming games are on their home page instead.
 export async function viewMyProfile(ctx) {
   const { store, S } = ctx;
@@ -276,73 +298,83 @@ export async function viewMyProfile(ctx) {
     try {
       const u = await view.getUmpire(S.user.email);
       if (!u) return null;                                             // an officer there, not a member
-      return await membershipSection(org, view, u, today);
+      return await membershipSection(org, view, u);
     } catch (e) { console.error('membership', org.id, e); return null; }
   }));
 
+  // One card for each association: its name, their tags (Admin, membership type, status) and anything to act on.
+  const details = new Map(sections.filter(Boolean).map(d => [d.orgId, d]));
+  const assocList = await myAssociationsList(ctx, details).catch(e => { console.warn('associations', e); return null; });
   return h('div', { class: 'member-profile' },
-    h('div', { class: 'row-between' },
-      h('h1', {}, me.name || `${n.firstName} ${n.lastName}`),
-      h('span', { class: 'row-gap' }, h('a', { class: 'btn primary', href: '#/profile/edit' }, 'Edit my details'), ' ', h('a', { class: 'btn', href: '#/' }, '← Home'))),
-    h('section', { class: 'card' }, h('h2', {}, 'My details'),
-      row('First name', n.firstName), row('Last name', n.lastName), row('Email', me.email), row('Mobile', me.phone),
-      row('Date of birth', fmtLong(me.dob)), row('Address', me.address),
-      row('Accreditation no.', me.accreditation), row('Accreditation provider', me.accreditationProvider),
-      h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to the appointments officers of your associations.')),
-    h('h2', { class: 'section-head' }, 'My associations'),
-    sections.filter(Boolean),
-    !sections.some(Boolean) && h('p', { class: 'muted' }, 'No memberships yet.'));
+    pageHead({ title: me.name || `${n.firstName} ${n.lastName}`, actions: h('a', { class: 'btn primary', href: '/profile/edit' }, 'Edit my details') }),
+    h('section', { class: 'card' }, h('h2', {}, 'My Details'),
+      row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', me.email), row('Mobile', phoneFrom(me.phone)),
+      row('Date of Birth', fmtLong(me.dob)), row('Address', me.address),
+      row('Accreditation No.', me.accreditation), row('Accreditation Provider', me.accreditationProvider),
+      h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to your associations.')),
+    sectionHead('My Associations'),
+    assocList ? h('section', { class: 'card' }, assocList) : h('p', { class: 'muted' }, 'No memberships yet.'));
 }
 
-async function membershipSection(org, view, u, today) {
-  const season = await view.getSeason();
-  const [avail, rounds] = await Promise.all([season ? view.getAvailability(season.id, u.email) : null, view.listRounds()]);
-  // Published games they were given there.
-  const appts = [];
-  const gameById = new Map();
-  for (const r of rounds.filter(r => r.published)) {
-    for (const g of await view.listGames(r.id)) {
-      gameById.set(g.id, g);
-      if (g.removed) continue;
-      for (const d of g.days) {
-        const a = publishedAllocFor(r, g, d.date).find(x => x && x.p === u.pid);
-        if (a) appts.push({ r, g, d, pu: !!a.pu });
-      }
+// The profile of someone who is not a member of any association yet (a new sign-up, or an officer with no
+// membership): every detail an association can ask for, as it stands, with a way to add or change any of it.
+export async function viewPersonProfile(ctx) {
+  const { store, S } = ctx;
+  const email = S.user.email;
+  const mine = { current: (store.getProfile ? await store.getProfile(email) : null) || {} };
+  const FIELDS = [['phone', 'Mobile', 'tel'], ['dob', 'Date of Birth', 'date'], ['address', 'Address', 'text'],
+    ['accreditation', 'Umpire Accreditation Number', 'text'], ['accreditationProvider', 'Accreditation Provider', 'text']];
+  const root = h('div', { class: 'member-profile' });
+  const assocList = await myAssociationsList(ctx).catch(e => { console.warn('associations', e); return null; });
+  let editing = false;
+  const draw = () => {
+    const p = mine.current, n = nameParts(p);
+    const row = (label, value) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, value || '—'));
+    if (!editing) {
+      setChildren(root,
+        pageHead({ title: p.name || `${n.firstName} ${n.lastName}`.trim() || 'My Details',
+          actions: h('button', { class: 'btn primary', type: 'button', onclick: () => { editing = true; draw(); } }, 'Edit my details') }),
+        h('section', { class: 'card' }, h('h2', {}, 'My Details'),
+          row('First Name', n.firstName), row('Last Name', n.lastName), row('Email', email), row('Mobile', phoneFrom(p.phone)),
+          row('Date of Birth', fmtLong(p.dob)), row('Address', p.address),
+          row('Accreditation No.', p.accreditation), row('Accreditation Provider', p.accreditationProvider),
+          h('p', { class: 'muted small' }, 'Your date of birth, address and mobile are only visible to the associations you join.')),
+        sectionHead('My Associations'),
+        h('section', { class: 'card' },
+          assocList || [h('p', { class: 'muted' }, 'You are not in an association yet.'),
+            h('a', { class: 'btn primary', href: '/associations' }, 'Join an Association')]));
+      return;
     }
-  }
-  appts.sort((a, b) => b.d.date.localeCompare(a.d.date));
-  const past = appts.filter(a => a.d.date < today);
-  const gamesUmpired = new Set(past.map(a => a.g.id)).size;
-  const pulls = ((avail && avail.declined) || []).map(x => ({ ...x, g: gameById.get(x.gameId) })).sort((a, b) => b.date.localeCompare(a.date));
-  const rate = gameCount(appts) + gameCount(pulls) ? gameCount(appts) / (gameCount(appts) + gameCount(pulls)) : null;
-  const status = [STATUS_LABEL[memberStatus(u, avail)], STATUS_CHIP[memberStatus(u, avail)]];
-
-  // When they became a member there: theirs to correct (a list loaded from a file may not have it).
-  const since = h('input', { type: 'date', value: u.memberSince || '', 'aria-label': `Member since, ${org.name || org.id}`, max: today });
-  since.onchange = busy(since, async () => {
-    await view.saveUmpire({ ...u, memberSince: since.value, updatedAt: new Date().toISOString() });
-    u.memberSince = since.value;
-    toast('Saved', 'ok');
-  });
-
-  const stat = (big, label) => h('div', { class: 'stat' }, h('strong', {}, big), h('span', { class: 'muted' }, label));
-  const kv = (label, ...v) => h('div', { class: 'kv' }, h('span', { class: 'muted' }, label), h('span', {}, ...v));
-  const gameText = a => `${gradeShort(a.g.grade)}: ${a.g.home.name} v ${a.g.away.name}${a.g.days.length > 1 ? ` · Day ${a.d.day}` : ''}`;
-
-  return h('section', { class: 'card assoc-card' },
-    h('div', { class: 'row-between' }, h('h2', {}, org.name || org.id), h('span', { class: 'chip ' + status[1] }, status[0])),
-    kv('Membership type', u.membership || '\u2014'),
-    kv('Member since', since),
-    h('div', { class: 'stats' },
-      stat(String(gamesUmpired), gamesUmpired === 1 ? 'game umpired' : 'games umpired'),
-      stat(String(gameCount(pulls)), gameCount(pulls) === 1 ? 'pull-out' : 'pull-outs'),
-      stat(rate === null ? '—' : pct(rate), 'fulfilment rate')),
-    h('details', {},
-      h('summary', {}, `Past appointments (${gamesUmpired})`),
-      past.length ? h('ul', { class: 'plain appt-list' }, byGame(past).map(a => h('li', { class: 'row-between' },
-        h('span', {}, h('strong', {}, a.dates.map(fmtDay).join(' & ')), ' ', gameText(a)), a.pu && h('span', { class: 'chip pu' }, 'Player umpire'))))
-        : h('p', { class: 'muted' }, 'None yet.')),
-    pulls.length > 0 && h('details', {},
-      h('summary', {}, `Games I said I couldn't do (${gameCount(pulls)})`),
-      h('ul', { class: 'plain appt-list' }, byGame(pulls).map(p => h('li', {}, h('strong', {}, p.dates.map(fmtDay).join(' & ')), ' ', p.g ? `${gradeShort(p.g.grade)}: ${p.g.home.name} v ${p.g.away.name}` : '')))));
+    const first = h('input', { required: true, ...NAME_RULE, value: n.firstName, autocomplete: 'given-name' });
+    const last = h('input', { required: true, ...NAME_RULE, value: n.lastName, autocomplete: 'family-name' });
+    const inputs = FIELDS.map(([k, label, type]) => [k, label, (k === 'accreditationProvider' ? providerInput(p[k] || '') : h('input', { type, value: p[k] || '', placeholder: 'Optional' }))]);
+    const btn = h('button', { class: 'btn primary', type: 'submit' }, 'Save');
+    setChildren(root, pageHead({ title: 'Edit My Details' }), h('form', { class: 'card narrow', onsubmit: busy(btn, async e => {
+      e.preventDefault();
+      const next = { email, firstName: first.value.trim(), lastName: last.value.trim(), name: `${first.value.trim()} ${last.value.trim()}`.trim() };
+      for (const [k, , el] of inputs) next[k] = el.value.trim();
+      await store.saveProfile(next);
+      mine.current = { ...mine.current, ...next };
+      editing = false; toast('Details saved'); draw();
+    }) },
+    h('div', { class: 'two-up' }, h('label', {}, 'First Name', first), h('label', {}, 'Last Name', last)),
+    inputs.map(([, label, el]) => h('label', {}, label, el)),
+    h('p', {}, btn, ' ', h('button', { class: 'btn', type: 'button', onclick: () => { editing = false; draw(); } }, 'Cancel'))));
+  };
+  draw();
+  return root;
 }
+
+async function membershipSection(org, view, u) {
+  const season = await view.getSeason();
+  const today = todayLocal();
+  const [avail, appointed] = await Promise.all([
+    season ? view.getAvailability(season.id, u.email) : null,
+    view.listAppointed ? view.listAppointed(seasonStartOf(today), today, u.pid).catch(() => []) : [],
+  ]);
+  const on = appointed.includes(u.pid);
+  return { orgId: org.id, type: u.membership || '', status: [STATUS_LABEL[memberStatus(u, avail, on)], STATUS_CHIP[memberStatus(u, avail, on)]] };
+}
+
+// The last day of a game (day 2 of a two-day game).
+function gameEnd(g) { return (g.days || []).reduce((m, d) => (d.date > m ? d.date : m), ''); }
