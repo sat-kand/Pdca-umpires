@@ -942,7 +942,7 @@ html.app body { box-sizing: border-box; min-height: calc(100vh + 1px); }
 
 /* Installed app: the launch screen (the sign-in photo, the badge logo with its outer ring spinning) while every page is made ready. */
 #launch { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; transition: opacity .22s ease;
-  background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-ground.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
+  background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-umpire.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
 #launch.gone { opacity: 0; pointer-events: none; }
 #launch .launch-logo { position: relative; width: 104px; height: 104px; display: flex; align-items: center; justify-content: center; }
 #launch .launch-logo img { width: 84px; height: 84px; border-radius: 50%; box-shadow: 0 4px 18px rgba(0,0,0,.3); }
@@ -1654,7 +1654,7 @@ html.app .stats-filter-btn, .stats-filter-btn.btn { border-radius: 999px; min-he
 /* ---- Sign-in on a phone (installed app and mobile browser): one screen over the ground photo ---- */
 .tl-landing { position: fixed; inset: 0; z-index: 48; overflow-y: auto; color: #fff; display: flex; flex-direction: column; justify-content: space-between;
   min-height: 100%; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 2.4rem) 1rem calc(env(safe-area-inset-bottom) + 1.2rem);
-  background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-ground.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
+  background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-umpire.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
 .tl-top { padding: 0 .5rem; display: flex; flex-direction: column; gap: .85rem; }
 .tl-brand { display: flex; align-items: center; gap: .75rem; font-size: 1.2rem; }
 .tl-brand img { width: 60px; height: 60px; border-radius: 50%; box-shadow: 0 4px 18px rgba(0,0,0,.3); }
