@@ -1,5 +1,5 @@
 // Where the tests run and who they sign in as. Passwords come from the environment only (GitHub Actions secrets in CI).
-export const BASE_URL = (process.env.STAGING_URL || 'https://third-umpire-staging.pages.dev').replace(/\/$/, '') + '/';
+export const BASE_URL = (process.env.STAGING_URL || 'https://staging.squareump.com.au').replace(/\/$/, '') + '/';
 
 export type Who = 'officer' | 'umpire' | 'applicant';
 

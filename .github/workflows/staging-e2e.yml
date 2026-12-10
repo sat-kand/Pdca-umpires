@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  STAGING_URL: https://third-umpire-staging.pages.dev
+  STAGING_URL: https://staging.squareump.com.au
 
 jobs:
   unit:

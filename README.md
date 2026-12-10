@@ -171,7 +171,7 @@ and, in the staging-only test association (made-up fixtures from a faked PlayHQ,
 board, a new person joining and being approved, and past rounds, match reports and statistics. Every test leaves the data as it found it.
 
 One-time setup (staging only):
-1. **Cloudflare Pages -> `third-umpire-staging` -> Settings -> Variables and secrets (the Production environment: that project's production branch is `staging`):** add `PASSWORD_LOGIN` = `1`, then redeploy.
+1. **Cloudflare Pages -> `square-ump-staging` -> Settings -> Variables and secrets (the Production environment: that project's production branch is `staging`):** add `PASSWORD_LOGIN` = `1`, then redeploy.
    This shows a "Test accounts" password sign-in. It only accepts addresses ending `@thirdumpire.test`. Never set it on production.
 2. **Supabase (staging) -> Authentication -> Users -> Add user** (tick Auto Confirm User): `test-officer@thirdumpire.test`,
    `test-umpire@thirdumpire.test`, `test-applicant@thirdumpire.test`, each with its own long random password.

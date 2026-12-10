@@ -36,7 +36,7 @@ TEST_OFFICER_PASSWORD=... TEST_UMPIRE_PASSWORD=... TEST_APPLICANT_PASSWORD=... n
 npx playwright show-report playwright-report
 ```
 
-`STAGING_URL` changes the site (default https://third-umpire-staging.pages.dev).
+`STAGING_URL` changes the site (default https://staging.squareump.com.au).
 
 ## Tests
 
