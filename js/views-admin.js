@@ -5,7 +5,7 @@ import {
   fmtDay, fmtRange, gradeShort, compareGrades, groupSections, allocFor, buildBusyMap, assignmentWarnings,
   slotOptions, recount, summarise, formatSummary, publishState, nameParts, fullName, compareMembers, seasonLoads, autoAllocate, applyChanges, umpireText, slotCount, isPicked, newPid, emailKey,
   joinFieldsFor, joinSettings,
-  availStatus, availKey, seasonStartOf, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, umpiresForGrade, suggestUmpires, firstGroup, setGroups, groupNeedsUmpires, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
+  availStatus, availKey, seasonStartOf, compLabel, compKeyOf, roundColumns, COMPS, reliabilityOf, publishedSnapshot, changedStamp, roundShort, firstGroup, memberStatus, STATUS_LABEL, STATUS_CHIP, membershipOf, MEMBERSHIP_LABEL, MEMBERSHIP_CHIP, MEMBER_CHANGE, canUmpire, isActiveUmpire,
 } from './logic.js';
 import { saveReportPdf } from './report-pdf.js';
 import { can, isFullAdmin } from './perms.js';
@@ -44,13 +44,12 @@ function tabs(rid, active, email = true) {
 // listed on the board, and the slot totals follow. `onDone` runs after saving.
 async function openGradesModal({ store, round, chosenGames = new Set(), onDone }) {
   const [games, settings] = await Promise.all([store.listGames(round.id), store.getSettings()]);
-  // Every grade of the group that plays this round. Grades that start with no umpires (juniors, Blast, ...) are
-  // unticked; ticking one here turns it on for the association (Settings no longer sets this).
+  // Every grade of the group that plays this round, unticked until the officer ticks it.
   const live = games.filter(g => !g.removed && compKeyOf(g) === (round.comp || firstGroup()));
   const grades = [...new Set(live.map(g => g.grade))].sort(compareGrades);
   const count = gr => live.filter(g => g.grade === gr).length;
-  // Umpires per game: what the board has, else what the association set for the grade, else 1.
-  const perGame = g => ((g.slots || 0) || umpiresForGrade(g.grade) || 1);
+  // Umpires per game: what the board has, else 1.
+  const perGame = g => (g.slots || 0) || 1;
   // A game turned on only because a player umpire chose it does not count as selecting its grade.
   const want = Object.fromEntries(grades.map(gr => [gr, live.some(g => g.grade === gr && isPicked(g) && !g.puOnly)]));
   const hasPu = g => Object.values(g.alloc || {}).some(arr => (arr || []).some(a => a && a.pu));
@@ -86,17 +85,6 @@ async function openGradesModal({ store, round, chosenGames = new Set(), onDone }
         // A game a player umpire chose stays on by itself when its grade is unticked.
         if (!g.puOnly || !g.slots) { g.slots = g.slots || 1; g.puOnly = true; changed.push({ ...g }); }
       } else if (g.slots) { g.slots = 0; changed.push({ ...g }); }
-    }
-    // Grades that were set to no umpires and are ticked now: they need umpires from here on, everywhere (this
-    // round's slots, later rounds, and the dates members give availability for).
-    const turnedOn = grades.filter(gr => want[gr] && umpiresForGrade(gr) === 0);
-    if (turnedOn.length) {
-      const gradeUmpires = { ...((store.org && store.org.gradeUmpires) || {}) };
-      for (const gr of turnedOn) gradeUmpires[gr] = Math.max(1, ...live.filter(g => g.grade === gr).map(perGame));
-      await store.saveOrg({ gradeUmpires, updatedAt: new Date().toISOString() });
-      setGroups({ ...store.org, gradeUmpires });
-      const season = await store.getSeason();
-      if (season) await store.saveSeason({ ...season, updatedAt: '1970-01-01T00:00:00.000Z' });   // availability dates rebuilt with them
     }
     if (changed.length) await store.saveGames(round.id, changed);
     const patch = { ...summarise(games), changedAt: changedStamp(round, games) };
@@ -186,7 +174,7 @@ export async function viewAdminHome(ctx) {
     return w === now ? 'This Week' : w === addDays(now, 7) ? 'Next Week' : w < now ? 'Started Last Week' : `Week of ${fmtDay(w)}`;
   };
   // Second days of two-day games that started in an earlier week, shown in their group's tile for the week they fall in.
-  const continuing = week => upcomingRounds(state.rounds, today).filter(r => groupNeedsUmpires(r.comp))
+  const continuing = week => upcomingRounds(state.rounds, today)
     .filter(r => weekOf(r.start, startDay) < week && (r.dates || []).some(d => d >= week && d <= addDays(week, 6)));
   const weekTiles = set => {
     const cont = continuing(set.week);
@@ -204,8 +192,7 @@ export async function viewAdminHome(ctx) {
     return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : m < 60 * 24 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} d ago`;
   };
   function draw() {
-    // Groups whose grades are all set to None need no umpires: no tile.
-    const shown = visibleRounds(state.rounds.filter(r => groupNeedsUmpires(r.comp)), today, state.more, startDay);
+    const shown = visibleRounds(state.rounds, today, state.more, startDay);
     setChildren(wrap,
       pageHead({ under: state.season && state.season.name, title: 'Allocate', cls: 'home-head', actions: h('div', { class: 'home-sync' },
           h('span', { class: 'muted small' }, state.syncing ? 'Updating fixtures…' : state.season && state.season.updatedAt ? `Fixtures updated ${ago(state.season.updatedAt)}` : '')) }),
@@ -232,7 +219,7 @@ export async function viewAdminHome(ctx) {
       shown.sets.map(set => h('section', { class: 'week' },
         sectionHead(weekName(set.week), `${fmtDay(set.week)} – ${fmtDay(addDays(set.week, 6))}`, 'week-head'),
         h('div', { class: 'cards' }, weekTiles(set)))),
-      (e => e.length > 0 && h('div', { class: 'cards' }, e.map(empty)))(COMPS.filter(c => groupNeedsUmpires(c.key) && !currentRound(state.rounds, c.key, today))),
+      (e => e.length > 0 && h('div', { class: 'cards' }, e.map(empty)))(COMPS.filter(c => !currentRound(state.rounds, c.key, today))),
       shown.hasMore && h('div', { class: 'load-more' }, h('button', { class: 'btn', type: 'button', onclick: () => { state.more = ++homeWeeks.more; draw(); } }, 'Load next week')));
   }
 
@@ -869,7 +856,7 @@ export async function viewSeasonAvailability(ctx) {
   // rest are marked: they still appear, because their answers came in with the season's import.
   let people = umpires.slice().sort((a, b) => Number(canUmpire(b)) - Number(canUmpire(a)) || compareMembers(a, b));
   const members = () => people.filter(canUmpire);
-  const comps = COMPS.filter(c => groupNeedsUmpires(c.key) && season.calendar.some(e => (e.comp || firstGroup()) === c.key));
+  const comps = COMPS.filter(c => season.calendar.some(e => (e.comp || firstGroup()) === c.key));
   const wrap = h('div');
   const ui = { comp: comps[0].key, past: false, q: '', on: null, ans: [], mem: [], sort: null };   // on = only umpires available that date; ans/mem = Filter choices
   const ICON = { yes: '\u2713', no: '\u2717', none: '' };

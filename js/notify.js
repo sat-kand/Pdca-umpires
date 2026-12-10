@@ -4,14 +4,14 @@
 // as soon as they answer, and dates PlayHQ adds later count the same way.
 
 import { h } from './ui.js';
-import { COMPS, upcomingDates, groupNeedsUmpires, groupOpen } from './logic.js';
+import { COMPS, upcomingDates, groupOpen } from './logic.js';
 
 // An association's groups as this code needs them: from its record (another association) or the one open now.
 function groupsOf(org) {
-  if (!org) return { list: COMPS.map(c => ({ key: c.key, label: c.label, closed: c.closed, addedAt: c.addedAt })), open: groupOpen, needs: k => groupNeedsUmpires(k) };
+  if (!org) return { list: COMPS.map(c => ({ key: c.key, label: c.label, closed: c.closed, addedAt: c.addedAt })), open: groupOpen };
   const gs = (org.groups && org.groups.length) ? org.groups : [{ key: 'all', name: 'All grades' }];
   return { list: gs.map(g => ({ key: g.key, label: g.name, closed: g.closed, addedAt: g.addedAt })),
-    open: k => !(gs.find(g => g.key === k) || {}).closed, needs: k => groupNeedsUmpires(k, org.gradeGroups || {}, org.gradeUmpires || {}) };
+    open: k => !(gs.find(g => g.key === k) || {}).closed };
 }
 
 // Groups announced as new (season.notices[].newGroups), and any group added after this member last saved.
@@ -28,12 +28,12 @@ function newGroupKeys(season, avail, groups) {
 // The same list drives the pop-up, the notice, the count and the group's own status, so they always agree.
 export function newDatesFor({ season, avail, today, org = null }) {
   if (!season) return [];
-  const { list, open: isOpen, needs } = groupsOf(org);
+  const { list, open: isOpen } = groupsOf(org);
   const days = (avail && avail.days) || {};
   const fresh = newGroupKeys(season, avail, list);
   const out = [];
   for (const c of upcomingDates(season.calendar, today, list, { byDate: true })) {
-    if (!needs(c.comp) || !isOpen(c.comp)) continue;
+    if (!isOpen(c.comp)) continue;
     const keys = c.dates.map(d => `${c.comp}:${d}`);
     const sent = Object.keys(days).some(k => k.startsWith(c.comp + ':'));
     const open = keys.filter(k => !days[k]);

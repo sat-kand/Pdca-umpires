@@ -3,11 +3,11 @@
 // rebuilt from the same fetch.
 
 import { fixtureApi, fetchSeasons, fetchCompetitions, loadFixtures, mergeFixtures } from './fixtures.js';
-import { buildCalendar, mergeAdded, restamp, stampDates, compKeyOf, summarise, changedStamp, COMPS, groupOrder, suggestGroups, suggestUmpires, firstGroup, needsUmpires } from './logic.js';
+import { buildCalendar, mergeAdded, restamp, stampDates, compKeyOf, summarise, changedStamp, COMPS, groupOrder, suggestGroups, firstGroup } from './logic.js';
 import { applyOrg } from './org-setup.js';
 
 // Bump when the information saved on each round changes shape, so stored rounds are rebuilt on the next visit.
-export const SCHEMA = 11;  // 11: the round on each start line; 10: stale 'No longer in the fixture list' warnings cleared; 6: rounds by calendar week and group; 7: every week of the season; 8: grades set to None leave no dates; 9: games filled on tiles
+export const SCHEMA = 12;  // 12: every grade leaves dates and shows on Allocate (the per-grade None setting is gone); 11: the round on each start line; 10: stale 'No longer in the fixture list' warnings cleared; 6: rounds by calendar week and group; 7: every week of the season; 8: grades set to None leave no dates; 9: games filled on tiles
 export const STALE_MS = 12 * 60 * 60 * 1000;   // refetch the fixtures at most twice a day on its own
 export const PULL_GAP_MS = 2 * 60 * 1000;      // a pull to refresh on Allocate fetches from PlayHQ only if the last fetch was longer ago than this
 export const pullNeedsSync = (season, now = Date.now()) => !season || !season.updatedAt || now - Date.parse(season.updatedAt) >= PULL_GAP_MS;
@@ -34,8 +34,7 @@ export const weekOf = (iso, startDay = 1) => {
 // on different days.
 export function roundWindows(games, today, max = Infinity, startDay = 1) {
   const live = games.filter(g => !g.removed && lastDay(g) >= today);
-  // Only weeks with games that need umpires; a grade set to None does not make a week of its own.
-  const weeks = [...new Set(live.filter(needsUmpires).map(g => weekOf(g.days[0].date, startDay)))].sort().slice(0, max);
+  const weeks = [...new Set(live.map(g => weekOf(g.days[0].date, startDay)))].sort().slice(0, max);
   return weeks.map(from => ({ from, to: addDays(from, 6), games: live.filter(g => weekOf(g.days[0].date, startDay) === from) }));
 }
 
@@ -48,8 +47,8 @@ export function majorityRound(games) {
   return [...n.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], undefined, { numeric: true }))[0][0] || 'Next round';
 }
 
-// A round's dates are the days of its games that need umpires.
-const datesOf = games => { const need = games.filter(needsUmpires); return [...new Set((need.length ? need : games).flatMap(g => g.days.map(d => d.date)))].sort(); };
+// A round's dates are the days of its games.
+const datesOf = games => [...new Set(games.flatMap(g => g.days.map(d => d.date)))].sort();
 
 export function buildRound({ key, win, games, season, compIds = [], source = null }) {
   const dates = datesOf(games);
@@ -162,7 +161,7 @@ export async function syncFixtures(store, { today, onProgress } = {}) {
 // its competitions' own names ("Shires", "Frank Gray", ...). Every sync after that puts each grade in the
 // group of the competition PlayHQ currently lists it under (an existing group of that name, or a new one) when
 // it is new or its competition changed; a grade the officer moved keeps its group,
-// drops grades no longer in the fixtures, and removes groups left with no grades. Umpire counts stand.
+// drops grades no longer in the fixtures, and removes groups left with no grades.
 // A competition new to the association whose games fall on dates the officer added to a group of their own (one made in
 // Add dates, e.g. Friday Night) joins that group: silently when only one such group has its dates; when several do, it
 // goes in the one with most of them and the officer is asked (org.groupChoices) on Allocate.
@@ -185,10 +184,8 @@ export async function ensureGroups(store, games, comps = [], added = null) {
   const compNames = [...new Set([...comps.map(c => c.name), ...gradeComp.values()])].filter(Boolean);
   let groups = (org.groups || []).map(g => ({ ...g }));
   const gradeGroups = { ...(org.gradeGroups || {}) };
-  const gradeUmpires = { ...(org.gradeUmpires || {}) };
   const sug = suggestGroups(compNames, org.name || '', groups);
   for (const [grade, comp] of gradeComp) {
-    if (!(grade in gradeUmpires)) gradeUmpires[grade] = suggestUmpires(grade, comp, { juniors: !!org.juniorsUmpired });
     // A grade still in the competition it was in last time keeps the group it is in: the officer may have moved it
     // in Settings (T20 into Seniors, say). Only a new grade, or one PlayHQ now lists elsewhere, is placed again.
     const was = gradeGroups[grade];
@@ -210,7 +207,6 @@ export async function ensureGroups(store, games, comps = [], added = null) {
     else { const g = { ...s, ...((org.groups || []).length ? { addedAt: new Date().toISOString() } : {}) }; groups.push(g); gradeGroups[grade] = g.key; }
   }
   for (const gr of Object.keys(gradeGroups)) if (!gradeComp.has(gr)) delete gradeGroups[gr];
-  for (const gr of Object.keys(gradeUmpires)) if (!gradeComp.has(gr)) delete gradeUmpires[gr];
   groups = groups.filter(g => g.own || Object.values(gradeGroups).includes(g.key));   // the officer's own groups stay, grades or not
   // Groups the officer had keep their order; new ones follow in the suggested order (Senior, Junior, T20 first).
   const had = (org.groups || []).map(g => g.key);
@@ -219,9 +215,9 @@ export async function ensureGroups(store, games, comps = [], added = null) {
   // The grades and competitions as PlayHQ lists them now: Settings shows exactly these, not games kept from earlier syncs.
   const gradeComps = Object.fromEntries(gradeComp);
   const groupChoices = choices.filter(x => x.grades.some(gr => gradeComp.has(gr)));
-  const same = JSON.stringify([org.groups, org.gradeGroups, org.gradeUmpires, org.gradeComps, org.groupChoices || []]) === JSON.stringify([groups, gradeGroups, gradeUmpires, gradeComps, groupChoices]);
+  const same = JSON.stringify([org.groups, org.gradeGroups, org.gradeComps, org.groupChoices || []]) === JSON.stringify([groups, gradeGroups, gradeComps, groupChoices]);
   if (same) return false;
-  await store.saveOrg({ groups, gradeGroups, gradeUmpires, gradeComps, groupChoices, updatedAt: new Date().toISOString() });
+  await store.saveOrg({ groups, gradeGroups, gradeComps, groupChoices, updatedAt: new Date().toISOString() });
   applyOrg(store.org);
   return true;
 }

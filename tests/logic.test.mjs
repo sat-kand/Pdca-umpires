@@ -392,8 +392,8 @@ test('group names are suggested from each association\'s own competition names',
   assert.deepEqual(suggestGroups(['PDCA Senior Competition', 'PDCA Junior Competition', 'PDCA Sunday T20'], 'Parramatta District Cricket Association').groups.map(g => g.key), ['senior', 'junior', 'sunday-t20']);
 });
 
-test('nothing is built in: no group or umpire count is guessed from words like Junior or U24', async () => {
-  const { setGroups, guessGroup, suggestUmpires, COMPS } = await import('../js/logic.js');
+test('nothing is built in: no group is guessed from words like Junior or U24', async () => {
+  const { setGroups, guessGroup, COMPS } = await import('../js/logic.js');
   const { usePdcaGroups } = await import('./pdca-groups.mjs');
   setGroups({});
   assert.deepEqual(COMPS.map(c => c.key), ['all']);
@@ -401,7 +401,6 @@ test('nothing is built in: no group or umpire count is guessed from words like J
   setGroups({ name: 'Sydney Shires Competition', groups: [{ key: 'shires', name: 'Shires' }, { key: 'frank-gray', name: 'Frank Gray' }] });
   assert.equal(guessGroup("Frank Gray Shield (U24's)"), 'frank-gray');
   assert.equal(guessGroup('Sydney Shires Competition'), 'shires');
-  assert.deepEqual([suggestUmpires("Frank Gray Shield (U24's)"), suggestUmpires('U10 - 1'), suggestUmpires('Cricket Blast Competition')], [1, 0, 0]);
   usePdcaGroups();
 });
 
@@ -415,14 +414,11 @@ test('startSummary: Saturday and Sunday starts are separate lines, each with its
   ]);
 });
 
-test('a grade set to None is never on the board, even if its games were given places before', async () => {
-  const { setGroups, isPicked, slotCount, groupNeedsUmpires } = await import('../js/logic.js');
-  const { PDCA, usePdcaGroups } = await import('./pdca-groups.mjs');
-  setGroups({ ...PDCA, gradeGroups: { 'U11 - 1': 'junior', 'U12 Gold': 'junior', 'T20 Mens': 't20' }, gradeUmpires: { 'U11 - 1': 0, 'U12 Gold': 1, 'T20 Mens': 0 } });
-  const g = grade => ({ grade, slots: 1, days: [{ date: '2026-11-29' }] });
-  assert.deepEqual([isPicked(g('U11 - 1')), slotCount(g('U11 - 1')), isPicked(g('U12 Gold')), slotCount(g('U12 Gold'))], [false, 0, true, 1]);
-  assert.deepEqual([groupNeedsUmpires('junior'), groupNeedsUmpires('t20'), groupNeedsUmpires('senior')], [true, false, true]);
-  usePdcaGroups();
+test('every grade can go on the board: a game is picked when it has places, whatever its grade', async () => {
+  const { isPicked, slotCount } = await import('../js/logic.js');
+  const g = (grade, slots) => ({ grade, slots, days: [{ date: '2026-11-29' }] });
+  assert.deepEqual([isPicked(g('U11 - 1', 1)), slotCount(g('U11 - 1', 1)), isPicked(g('U12 Gold', 0)), slotCount(g('U12 Gold', 0))], [true, 1, false, 0]);
+  assert.equal(slotCount({ ...g('First Grade', 2), removed: true }), 0, 'a removed game has no places');
 });
 
 test('a two-day game counts once: per umpire loads and grouped lists', async () => {
@@ -463,13 +459,6 @@ test('the warning says why someone cannot be appointed', async () => {
   const { notAppointableReason } = await import('../js/logic.js');
   assert.match(notAppointableReason({ membership: 'applied' }), /waiting for approval/);
   assert.match(notAppointableReason({ suspended: true }), /suspended/);
-});
-
-test('junior grades start needing no umpires, unless the association umpires its juniors', async () => {
-  const { suggestUmpires } = await import('../js/logic.js');
-  assert.equal(suggestUmpires('U14 Blue', 'PDCA Junior Competition'), 0);
-  assert.equal(suggestUmpires('U14 Blue', 'PDCA Junior Competition', { juniors: true }), 1);
-  assert.equal(suggestUmpires('First Grade', 'Senior Competition'), 1);
 });
 
 import { changedStamp, publishedSnapshot } from '../js/logic.js';

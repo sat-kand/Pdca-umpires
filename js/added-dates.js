@@ -4,7 +4,7 @@
 // while it has later games is put to the officer (see addedConflicts).
 
 import { h, toast, setChildren, busy, popup, todayLocal } from './ui.js';
-import { COMPS, groupNeedsUmpires, fmtDay, mergeAdded, playhqEntries, firstGroup, groupKeyOf, restamp, stampDates } from './logic.js';
+import { COMPS, fmtDay, mergeAdded, playhqEntries, firstGroup, groupKeyOf, restamp, stampDates } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { SCHEMA } from './rounds.js';
 
@@ -12,8 +12,8 @@ const iso = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).pad
 const monthName = (y, m) => new Date(Date.UTC(y, m, 1)).toLocaleDateString('en-AU', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const narrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 640px)').matches;
 
-// The groups dates can be added to: those that need umpires.
-export const addableGroups = () => COMPS.filter(c => groupNeedsUmpires(c.key));
+// The groups dates can be added to: every group.
+export const addableGroups = () => COMPS;
 
 // No date to answer from today on: the next season can be started with the officer's own dates.
 export const seasonIsOver = (season, today) => !season || !(season.calendar || []).some(e => e.dates.some(d => d >= today));
@@ -110,7 +110,7 @@ export function openAddDates({ store, season, newSeason = false, comp = null, on
   saveBtn.onclick = busy(saveBtn, async () => {
     const added = {};
     for (const g of groups) if (work[g.key].size) added[g.key] = [...work[g.key]].sort();
-    // Dates of groups not offered here (none needed umpires) stay as they were.
+    // Dates of groups no longer in the list stay as they were.
     for (const [k, v] of Object.entries((!newSeason && season && season.added) || {})) if (!(k in work)) added[k] = v;
     let next;
     if (newSeason) {

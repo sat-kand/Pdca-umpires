@@ -47,6 +47,13 @@ test('nextRoundWindow: a two-day game still in progress today is part of the cur
   assert.equal(nextRoundWindow(games, '2027-01-01'), null);
 });
 
+test('a group of junior or Blast grades still gets its round and its dates: no grade is left off Allocate', async () => {
+  const { buildCalendar } = await import('../js/logic.js');
+  const games = [game('1', JUN, 'U11 - 1', ['2026-11-21'], 'Round 3'), game('2', JUN, 'Cricket Blast', ['2026-11-21'], 'Round 3')];
+  assert.equal(roundWindows(games, '2026-11-16').length, 1, 'the week of a junior-only group is kept');
+  assert.deepEqual(buildCalendar(games).map(e => e.dates), [['2026-11-21']], 'members are asked about its dates');
+});
+
 test('nextRoundWindow: removed games are ignored; juniors with different round numbers share one week', () => {
   const games = [
     game('1', JUN, 'U14 Blue', ['2026-11-21', '2026-11-22'], 'Round 3'),
@@ -214,15 +221,13 @@ test('weeks on the real PDCA fixtures (16 Nov 2026): no tile ever spans two week
 });
 
 test('custom groups: grades are allocated in the groups the association chose', async () => {
-  const { setGroups, compKeyOf, COMPS, umpiresForGrade, suggestUmpires } = await import('../js/logic.js');
+  const { setGroups, compKeyOf, COMPS } = await import('../js/logic.js');
   try {
     setGroups({ groups: [{ key: 'sat', name: 'Saturday Seniors' }, { key: 'girls', name: 'Friday Girls' }, { key: 'jun', name: 'Juniors' }],
-      gradeGroups: { '.1st Grade': 'sat', 'Girls League': 'girls', 'U13 - 1': 'jun' }, gradeUmpires: { 'U10 - 1': 0 } });
+      gradeGroups: { '.1st Grade': 'sat', 'Girls League': 'girls', 'U13 - 1': 'jun' } });
     assert.deepEqual(COMPS.map(c => c.label), ['Saturday Seniors', 'Friday Girls', 'Juniors']);
     assert.equal(compKeyOf({ grade: 'Girls League', comp: 'BCDCA - GIRL\'S LEAGUE' }), 'girls');
     assert.equal(compKeyOf({ grade: 'Unknown', comp: 'Something' }), 'sat', 'a grade not set yet goes to the first group');
-    assert.equal(umpiresForGrade('U10 - 1'), 0);
-    assert.equal(umpiresForGrade('U13 - 1'), undefined);
     const store = fakeStore();
     const made = await saveSeasonAndRounds(store, { season: { id: 's', name: 'S' }, today: '2026-11-16', games: [
       game('g1', 'BCDCA - GIRL\'S LEAGUE', 'Girls League', ['2026-11-20']),
@@ -231,7 +236,6 @@ test('custom groups: grades are allocated in the groups the association chose', 
     ] });
     assert.deepEqual(made.sort(), ['girls-2026-11-16', 'jun-2026-11-16', 'sat-2026-11-16']);
   } finally { (await import('./pdca-groups.mjs')).usePdcaGroups(); }
-  assert.deepEqual([suggestUmpires('U10 - 1'), suggestUmpires('Cricket Blast Competition'), suggestUmpires('U15 - 2'), suggestUmpires('.1st Grade')], [0, 0, 1, 1]);
 });
 
 test('moving a grade to another group takes its upcoming games out of the old group\'s round', async () => {
@@ -328,7 +332,7 @@ test('groups follow the fixtures: suggested the first time, new grades placed, e
   try {
     await ensureGroups(store, [game('1', 'Sydney Shires Competition', 'First Grade (The RB Clark Cup)', ['2026-11-21']), game('2', "Frank Gray Shield (U24's)", "Frank Gray Shield (U24's)", ['2026-11-22'])]);
     assert.deepEqual(store.org.groups.map(g => g.name), ['Shires', 'Frank Gray']);
-    assert.equal(store.org.gradeUmpires["Frank Gray Shield (U24's)"], 1);
+    assert.equal('gradeUmpires' in store.org, false, 'no per-grade umpire counts are kept');
     const shires = store.org.groups[0].key;
     // a new grade arrives in a competition; Frank Gray finishes
     await ensureGroups(store, [game('1', 'Sydney Shires Competition', 'First Grade (The RB Clark Cup)', ['2026-11-21']), game('3', 'Sydney Shires Competition', 'Second Grade', ['2026-11-21'])]);
@@ -383,7 +387,7 @@ test('a season the officer started joins the next PlayHQ season and keeps its ow
 test('the officer\'s own group (Friday Night) stays without grades, and a new PlayHQ competition on its dates joins it', async () => {
   const { ensureGroups, ownGroupFor } = await import('../js/rounds.js');
   const org = { id: 'x', name: 'X', groups: [{ key: 'senior', name: 'Senior' }, { key: 'friday-night', name: 'Friday Night', own: true, addedAt: '2026-12-01T00:00:00Z' }],
-    gradeGroups: { A1: 'senior' }, gradeUmpires: { A1: 2 }, gradeComps: { A1: 'Saturday Senior' } };
+    gradeGroups: { A1: 'senior' }, gradeComps: { A1: 'Saturday Senior' } };
   const store = { org: structuredClone(org), async saveOrg(p) { Object.assign(this.org, p); } };
   const g = (grade, comp, date) => ({ grade, comp, days: [{ date }] });
   // A sync with no Friday competition in PlayHQ yet: Friday Night is kept.

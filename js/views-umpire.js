@@ -8,7 +8,7 @@ import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChil
 import { recordWithdrawal } from './withdrawals.js';
 import { PLAYER_UMPIRE_COMPS, playerUmpireAllowed } from './player-umpire.js';
 import { newDatesFor, newDatesBanner } from './notify.js';
-import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, allocFor, publishedAllocFor, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, groupNeedsUmpires, needsUmpires, membershipOf, joinSettings } from './logic.js';
+import { groupOpen, fmtDay, fmtRange, gradeShort, compareGrades, allocFor, publishedAllocFor, newPid, emailKey, upcomingDates, byMonth, availKey, compKeyOf, compLabel, nameParts, fullName, COMPS, membershipOf, joinSettings } from './logic.js';
 import { otherAssociationsCard, pendingCard, standingChip, cancelButton, joinBtn } from './views-join.js';
 
 export function viewLogin(ctx) {
@@ -419,8 +419,8 @@ export async function viewMy(ctx, mode = 'availability') {
     if (!lists) {
       setChildren(playerBody, h('p', { class: 'muted' }, 'Loading the fixtures\u2026'));
       try {
-        lists = (await store.listFixtureLists()).map(l => ({ ...l, games: (l.games || []).filter(needsUmpires) }))   // no grades set to None
-          .filter(l => PLAYER_UMPIRE_COMPS.includes(l.comp) && groupNeedsUmpires(l.comp) && groupOpen(l.comp) && (l.end || '') >= today && l.games.length).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
+        lists = (await store.listFixtureLists()).map(l => ({ ...l, games: l.games || [] }))
+          .filter(l => PLAYER_UMPIRE_COMPS.includes(l.comp) && groupOpen(l.comp) && (l.end || '') >= today && l.games.length).sort((a, b) => (a.start || '').localeCompare(b.start || ''));
       }
       catch (e) { console.error(e); lists = []; }
     }
@@ -488,7 +488,7 @@ export async function viewMy(ctx, mode = 'availability') {
   }
 
   // ---- availability: one card for each group, answered and saved on its own
-  const comps = season ? upcomingDates(season.calendar, today, COMPS, { byDate: true }).filter(c => groupNeedsUmpires(c.comp) && groupOpen(c.comp)) : [];   // not groups that need no umpires, or that the officer has not opened
+  const comps = season ? upcomingDates(season.calendar, today, COMPS, { byDate: true }).filter(c => groupOpen(c.comp)) : [];   // not groups the officer has not opened
   const compsOffered = comps.map(c => c.comp);
   // A status for each group and for player umpiring.
   const statusChips = Object.fromEntries([...ALL_COMPS, 'player'].map(k => [k, h('span', { class: 'chip' })]));
@@ -853,7 +853,7 @@ async function otherOrgCards(ctx, email, today, host) {
         paints.push(paint);
         return el;
       };
-      const items = groups.filter(g => comps.some(c => c.comp === g.key) && groupNeedsUmpires(g.key, org.gradeGroups, org.gradeUmpires) && !g.closed)
+      const items = groups.filter(g => comps.some(c => c.comp === g.key) && !g.closed)
         .map(g => groupLine(g, comps.find(c => c.comp === g.key)));
       const pu = org.playerUmpire || {};
       const puOn = !!(org.flags && org.flags.player_umpire) && pu.enabled && (pu.groups || []).length > 0;

@@ -23,7 +23,6 @@ export const DEFAULT_GROUPS = [{ key: 'all', name: 'All grades' }];
 // The live list, in display order, as { key, label }. Replaced in place by setGroups().
 export const COMPS = DEFAULT_GROUPS.map(g => ({ key: g.key, label: g.name }));
 let GRADE_GROUP = {};           // grade name -> group key
-let GRADE_UMPIRES = {};         // grade name -> umpires needed (0, 1 or 2); missing = not set
 let ORG_NAME = '';
 
 // A short id for a group name: "Frank Gray" -> "frank-gray".
@@ -39,7 +38,6 @@ export function setGroups(org) {
   const list = (org && Array.isArray(org.groups) && org.groups.length) ? org.groups : DEFAULT_GROUPS;
   COMPS.splice(0, COMPS.length, ...list.map(g => ({ key: g.key, label: g.name, ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}) })));
   GRADE_GROUP = { ...((org && org.gradeGroups) || {}) };
-  GRADE_UMPIRES = { ...((org && org.gradeUmpires) || {}) };
   ORG_NAME = (org && org.name) || '';
 }
 // Whether members can give availability for a group. Every group is open unless the officer closed it in Settings.
@@ -54,25 +52,6 @@ export function compKeyOf(x) {
   return guessGroup((typeof x === 'string' ? x : (x && x.comp)) || '') || firstGroup();
 }
 export const groupOrder = key => { const i = COMPS.findIndex(c => c.key === key); return i < 0 ? 99 : i; };
-
-// Whether a group needs umpires at all: false when every one of its grades is set to None. Such a
-// group gets no Allocate tile and is not offered to members for availability.
-export function groupNeedsUmpires(key, gradeGroups = GRADE_GROUP, gradeUmpires = GRADE_UMPIRES) {
-  const grades = Object.keys(gradeGroups || {}).filter(g => gradeGroups[g] === key);
-  return !grades.length || grades.some(g => (gradeUmpires || {})[g] !== 0);
-}
-
-// Umpires a grade needs, as the association set it (undefined when not set).
-export const umpiresForGrade = grade => (grade in GRADE_UMPIRES ? GRADE_UMPIRES[grade] : undefined);
-
-// A first suggestion for a grade's umpires: none for the youngest (Blast, Futures, under-11s), else one.
-// The officer sets None, 1 or 2 where wanted.
-export function suggestUmpires(grade, comp = '', { juniors = false } = {}) {
-  const s = `${grade} ${comp}`;
-  if (!juniors && /junior/i.test(s)) return 0;                   // junior grades are unticked to start with: most are umpired by parents
-  if (/blast|futures|smash|master blaster|\bu\s?(?:[5-9]|1[01])\b|under\s?(?:[5-9]|1[01])\b/i.test(s)) return 0;
-  return 1;
-}
 
 // A group name suggested from a competition's own name, unique to the association: the words left
 // once the association's name or initials, the year and generic words ("Competition", "Summer",
@@ -252,7 +231,6 @@ export function compareGames(a, b) {
 // ---------- allocation state ----------------------------------------------
 
 // A game is "picked" when the officer has chosen its grade for umpires (slots > 0).
-// A grade the association set to None needs no umpires, whatever slots its games were given before.
 // Where someone stands with the association, in two parts.
 // Membership:  applied (asked to join, waiting for approval) / member / suspended / rejected, and
 //              nonmember for someone whose availability came in with a spreadsheet only. Set by the officer.
@@ -369,11 +347,9 @@ export function byGame(list) {
 }
 export const gameCount = list => new Set(list.map(gameKey)).size;
 
-// Whether a game's grade needs umpires at all (not set to None).
-export const needsUmpires = game => umpiresForGrade(game.grade) !== 0;
-export const isPicked = game => (game.slots || 0) > 0 && umpiresForGrade(game.grade) !== 0;
+export const isPicked = game => (game.slots || 0) > 0;
 
-export function slotCount(game) { return game.removed || umpiresForGrade(game.grade) === 0 ? 0 : (game.slots || 0); }
+export function slotCount(game) { return game.removed ? 0 : (game.slots || 0); }
 
 // What umpires see is what was last published, not the officer's work since. Publishing stores a copy
 // of the allocation on the round; rounds published before that existed fall back to the live board.
@@ -515,7 +491,7 @@ export function recount(games) {
 
 // What a round tile shows: slots filled / needed, and how many grades were picked.
 export function summarise(games) {
-  const live = games.filter(g => !g.removed && needsUmpires(g));     // grades set to None are left out of the tile
+  const live = games.filter(g => !g.removed);
   const picked = live.filter(isPicked);
   // The round is named after the grades being umpired (all grades until some are picked). A grade playing a
   // different round number (Women, say) is listed under `other` instead of leaving the title inconsistent.
@@ -684,8 +660,7 @@ export function umpireText(game) {
 // { comp, dates } entry with no label.
 export function buildCalendar(games) {
   const byComp = new Map();
-  // No dates for grades that need no umpires.
-  for (const g of games.filter(needsUmpires)) { const k = compKeyOf(g); if (!byComp.has(k)) byComp.set(k, []); byComp.get(k).push(g); }
+  for (const g of games) { const k = compKeyOf(g); if (!byComp.has(k)) byComp.set(k, []); byComp.get(k).push(g); }
   const out = [];
   for (const { key } of COMPS) {
     const list = byComp.get(key);

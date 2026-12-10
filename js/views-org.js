@@ -5,7 +5,7 @@ import { h, toast, busy, copyText, setChildren, todayLocal, ask, popup, pageHead
 import { syncFixtures } from './rounds.js';
 import { fixtureApi, fetchSeasons, fetchCompetitions } from './fixtures.js';
 import { playerUmpireAllowed } from './player-umpire.js';
-import { emailKey, joinSettings, JOIN_FIELDS, JOIN_LEVELS, QUESTION_TYPES, customQuestions, COMPS, DEFAULT_GROUPS, guessGroup, groupKeyOf, suggestGroupName, suggestUmpires, suggestGroups, compareGrades, gradeShort } from './logic.js';
+import { emailKey, joinSettings, JOIN_FIELDS, JOIN_LEVELS, QUESTION_TYPES, customQuestions, COMPS, DEFAULT_GROUPS, guessGroup, groupKeyOf, suggestGroupName, suggestGroups, compareGrades, gradeShort } from './logic.js';
 import { applyOrg } from './org-setup.js';
 import { isAppMode, ICONS } from './app-shell.js';
 import { viewReportForm } from './views-reports.js';
@@ -199,8 +199,8 @@ export async function viewOrgSettings(ctx, section) {
     saveBtn), saveBtn, 'playerUmpire');
   }
 
-  // Groups and grades: which grades are allocated together (Allocate tiles, availability, reports), and
-  // how many umpires each grade needs. Suggested from the fixtures; the officer adjusts once.
+  // Groups and grades: which grades are allocated together (Allocate tiles, availability, reports). Suggested
+  // from the fixtures; the officer adjusts once.
   async function groupsCard() {
     const org = store.org;
     let lists = [];
@@ -215,11 +215,9 @@ export async function viewOrgSettings(ctx, section) {
     const ui = {
       groups: ((org.groups && org.groups.length) ? org.groups : DEFAULT_GROUPS).map(g => ({ ...g })),
       gradeGroups: { ...(org.gradeGroups || {}) },
-      gradeUmpires: { ...(org.gradeUmpires || {}) },
     };
     const groupOf = gr => ui.gradeGroups[gr] && ui.groups.some(g => g.key === ui.gradeGroups[gr]) ? ui.gradeGroups[gr]
       : (ui.groups.find(g => g.key === groupKeyOf(suggestGroupName(seen.get(gr) || '', org.name || ''))) || ui.groups[0]).key;
-    const umpOf = gr => (gr in ui.gradeUmpires ? ui.gradeUmpires[gr] : suggestUmpires(gr, seen.get(gr), { juniors: !!org.juniorsUmpired }));
     // Groups with no grades (left from another association's fixtures, say) are not kept.
     if (grades.length) ui.groups = ui.groups.filter(g => g.own || grades.some(gr => groupOf(gr) === g.key));   // a group the officer made stays, grades or not
     if (!ui.groups.length) ui.groups = DEFAULT_GROUPS.map(g => ({ ...g }));
@@ -319,11 +317,10 @@ export async function viewOrgSettings(ctx, section) {
       e.preventDefault();
       const groups = ui.groups.map(g => ({ key: g.key, name: (g.name || '').trim() || 'Group', ...(g.addedAt ? { addedAt: g.addedAt } : {}), ...(g.closed ? { closed: true } : {}), ...(g.own ? { own: true } : {}) }));
       const gradeGroups = Object.fromEntries(grades.map(gr => [gr, groupOf(gr)]));
-      const gradeUmpires = { ...Object.fromEntries(grades.map(gr => [gr, umpOf(gr)])), ...((store.org && store.org.gradeUmpires) || {}) };   // set on Allocate; only fill in grades with none yet
       // Groups members can now answer for: new and open, or closed before and open now. Members are told.
       const wasOpen = new Map(((store.org && store.org.groups) || []).map(g => [g.key, !g.closed]));
       const opened = groups.filter(g => !g.closed && wasOpen.get(g.key) !== true).map(g => g.key);
-      await store.saveOrg({ groups, gradeGroups, gradeUmpires, updatedAt: new Date().toISOString() });
+      await store.saveOrg({ groups, gradeGroups, updatedAt: new Date().toISOString() });
       saved.add('groups');
       applyOrg(store.org);
       // Rebuild the weeks and members' availability dates now, with games in their new groups.
