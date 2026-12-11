@@ -3,7 +3,7 @@ import { canOpen, adminHome } from './perms.js';
 const LEGAL_PATH = /^\/(terms|privacy)$/;
 import { registerServiceWorker, newVersionComing, installMenuItem, clearOfflineData, canInstall, install as installApp } from './install.js';
 import { applyOrg } from './org-setup.js';
-import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled } from './app-shell.js';
+import { setupAppMode, isAppMode, tabBar, backButton, afterRender, restoreTitle, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
 import { logo } from './brand.js';
@@ -301,6 +301,7 @@ function drawHeader() {
       })()),
     S.org && S.org.plan === 'suspended' && h('div', { class: 'demo-banner' }, 'This association has been set to read-only, so changes cannot be saved.'));
   header.classList.toggle('inner', !!S.user && !isTopPage(routePath(), S.isAdmin));
+  restoreTitle(header);
   header.classList.toggle('officer', !!S.isAdmin);
   // The bottom tab bar (only shown in the installed app on a phone).
   const old = document.getElementById('tabbar');

@@ -127,12 +127,16 @@ export function backButton(path, go, isAdmin) {
 // After a page is drawn (installed app on a phone): the landing page keeps the logo in the top bar and its own big title. Every other
 // page puts its title in the top bar instead (a page that names itself with data-bar, a section's name, a member's or a round's name)
 // and loses the big one; whatever sits beside the title on the page (a season, a count) and its buttons stay.
+let barTitle = '';
+// The top bar is drawn again now and then (a name or a count changed) without the page being drawn again: it keeps its title.
+export const restoreTitle = header => { const t = header.querySelector('.app-title'); if (t) t.textContent = barTitle; };
 export function afterRender(main, header, landing) {
   const t = header.querySelector('.app-title');
   main.querySelectorAll('.in-bar, .bar-only').forEach(e => e.classList.remove('in-bar', 'bar-only'));     // pages are kept and shown again: work it out afresh
   const on = document.documentElement.classList.contains('app');
   const h1 = on ? [...main.querySelectorAll('h1')].find(x => x.offsetParent !== null) : null;
   const text = h1 ? (h1.dataset.bar || h1.textContent).trim() : '';
+  barTitle = text;
   if (t) t.textContent = text;
   header.classList.toggle('titled', !!text && !landing);
   if (!text || landing || h1.classList.contains('keep-h1')) return;
