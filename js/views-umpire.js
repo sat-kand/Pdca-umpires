@@ -112,7 +112,7 @@ export function viewLogin(ctx) {
     // While the code is being typed, Back goes back to the email (the code screen's own "use a different email").
     card = h('div', { class: 'tl-landing' },
       h('div', { class: 'tl-top' },
-        h('div', { class: 'tl-brand' }, logo('horizontal-dark', { width: 172, eager: true })),
+        h('div', { class: 'tl-brand' }, logo('horizontal-dark', { width: 220, eager: true })),
         h('h1', {}, 'Your umpiring, in one place'),
         h('p', {}, 'Availability, appointments and match reports for your association.')),
       h('div', { class: 'tl-bottom' }, problem, panel,

@@ -92,7 +92,7 @@ export function installBanner() {
     h('div', { class: 'install-head' },
       h('img', { class: 'install-icon', src: ICON, alt: '', width: 56, height: 56 }),
       h('div', { class: 'install-title' }, h('strong', {}, NAME),
-        h('span', { class: 'install-sub' }, ENV ? `${ENV} copy for testing · free` : 'Free · no app store needed')),
+        h('span', { class: 'install-sub' }, 'Free · no app store needed')),
       h('button', { type: 'button', class: 'install-close', 'aria-label': 'Not now', title: 'Not now', onclick: dismiss }, cross())),
     h('button', { type: 'button', class: 'btn primary install-go', onclick: () => install() }, label()));
   let seen = false, ready = false, timer = 0;

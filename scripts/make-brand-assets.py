@@ -4,9 +4,10 @@ Needs Pillow, NumPy, OpenCV and SciPy:  pip install pillow numpy opencv-python-h
 brand/ holds the approved pack exactly as supplied and is never deployed. Nothing here redraws or recolours the
 artwork; every image is the pack's own pixels, scaled (Lanczos, same proportions), trimmed or lifted off its
 background:
-  - logo-horizontal      the colour logo, for white backgrounds
-  - logo-horizontal-dark the dark-background logo from banner-dark.png (white "Square", mint "Ump", white stumps),
-                         lifted off the banner's navy and laid out like logo-horizontal; for blue backgrounds only
+  - logo-horizontal-v2   the colour logo, for white backgrounds: logo-symbol.png and wordmark.png side by side
+  - logo-horizontal-dark-v2  the dark-background logo from banner-dark.png (white "Square", mint "Ump", white
+                         stumps), lifted off the banner's navy; for blue backgrounds only
+                         Both are laid out as in the banner, whose wordmark is larger than logo-horizontal.png's.
   - logo-stacked-v2      logo-stacked.png with its stray banner strip cleared and its margins evened
   - logo-symbol          the symbol on its own
   - the app icon         app-icon-blue.png: the rounded tile for favicons and install icons; a full-bleed square for
@@ -62,15 +63,27 @@ full = Image.fromarray(extend(sq))                                       # full 
 big = round(s / 0.86); pad = np.zeros((big, big, 4), np.uint8); o = (big - s) // 2; pad[o:o + s, o:o + s] = sq
 maskable = Image.fromarray(extend(pad))                                  # the artwork inside Android's safe circle
 # New names, never reused: images are kept on phones by name (sw.js), so changed artwork needs a new one.
-for n in (16, 32, 48, 96): rounded.resize((n, n), Image.LANCZOS).save(OUT / f'app-icon-{n}.png', optimize=True)
-rounded.resize((256, 256), Image.LANCZOS).save(OUT / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+# The browser tab: the artwork cropped close on the tile's own blue, so the hat fills the tiny square.
+lum = full_px = np.array(full).astype(np.int32)
+light = ((lum.min(axis=2) > 150) | ((lum[..., 1] > 170) & (lum[..., 0] < 170))).astype(np.uint8) * 255
+ax0, ay0, ax1, ay1 = bbox(light, 0); side = round(max(ax1 - ax0, ay1 - ay0) * 1.08)
+cx, cy = (ax0 + ax1) // 2, (ay0 + ay1) // 2
+tab_sq = np.zeros((side, side, 4), np.uint8); tx, ty = cx - side // 2, cy - side // 2
+src = np.dstack([full_px.astype(np.uint8), np.full(full_px.shape[:2], 255, np.uint8)])
+part = src[max(ty, 0):ty + side, max(tx, 0):tx + side]
+tab_sq[max(-ty, 0):max(-ty, 0) + part.shape[0], max(-tx, 0):max(-tx, 0) + part.shape[1]] = part
+tab = Image.fromarray(extend(tab_sq))
+mask = Image.new('L', tab.size, 0); from PIL import ImageDraw
+ImageDraw.Draw(mask).rounded_rectangle((0, 0, side - 1, side - 1), radius=round(side * .18), fill=255)
+tab = tab.convert('RGBA'); tab.putalpha(mask)
+for n in (16, 32, 48, 96): tab.resize((n, n), Image.LANCZOS).save(OUT / f'tab-icon-{n}.png', optimize=True)
+tab.resize((256, 256), Image.LANCZOS).save(OUT / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 full.resize((180, 180), Image.LANCZOS).save(OUT / 'app-icon-ios-180.png', optimize=True)
 for n in (192, 512):
     rounded.resize((n, n), Image.LANCZOS).save(OUT / f'app-icon-{n}.png', optimize=True)
     maskable.resize((n, n), Image.LANCZOS).save(OUT / f'app-icon-maskable-{n}.png', optimize=True)
 
 # ---- the colour logos -------------------------------------------------------------------------------------------
-save_widths(Image.open(SRC / 'logo-horizontal.png').convert('RGB'), 'logo-horizontal', [200, 400, 800])
 save_widths(Image.open(SRC / 'logo-symbol.png').convert('RGB'), 'logo-symbol', [64, 128, 256])
 st = load('logo-stacked.png').copy(); H, W, _ = st.shape; paper = np.array([254, 254, 254], np.uint8)
 st[:2327, 3800:] = paper                         # the strip: x 3849-4095, y 62-1623, on background only
@@ -106,19 +119,33 @@ n, lab, stats, _ = cv2.connectedComponentsWithStats((word[..., 3] > 60).astype(n
 word[np.isin(lab, [i for i in range(1, n) if stats[i, cv2.CC_STAT_AREA] < 1500])] = 0
 word[cv2.dilate((word[..., 3] > 230).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (11, 11))) == 0] = 0
 
-# laid out as in logo-horizontal.png: the wordmark's height, gap and top, relative to the symbol's height
-ink = load('logo-horizontal.png').min(axis=2) < 200
-sx0, sy0, sx1, sy1 = bbox(ink[:, :1700].astype(np.uint8) * 255); wx0, wy0, wx1, wy1 = bbox(ink[:, 1700:].astype(np.uint8) * 255)
-sh = sy1 - sy0; word_h, gap, word_top = (wy1 - wy0) / sh, (wx0 + 1700 - sx1) / sh, (wy0 - sy0) / sh
-b = bbox(symbol[..., 3]); S = Image.fromarray(symbol[b[1]:b[3], b[0]:b[2]], 'RGBA')
-b = bbox(word[..., 3]); Wd = Image.fromarray(word[b[1]:b[3], b[0]:b[2]], 'RGBA')
-height = 600; S = S.resize((round(S.width * height / S.height), height), Image.LANCZOS)
-wh = round(word_h * height); Wd = Wd.resize((round(Wd.width * wh / Wd.height), wh), Image.LANCZOS)
-p = round(0.06 * height)
-dark = Image.new('RGBA', (p + S.width + round(gap * height) + Wd.width + p, height + 2 * p), (0, 0, 0, 0))
-dark.alpha_composite(S, (p, p)); dark.alpha_composite(Wd, (p + S.width + round(gap * height), p + round(word_top * height)))
-save_widths(dark, 'logo-horizontal-dark', [200, 400, 800])
-print('logo-horizontal-dark ratio', dark.width, dark.height)
+# the banner's layout, measured from its own pixels: the wordmark's height, top and the gap, relative to the symbol
+SB, WB = (40, 170), (1040, 360)                    # where the two crops above start in the banner
+sb, wb = bbox(symbol[..., 3]), bbox(word[..., 3])
+sym_h = sb[3] - sb[1]
+WORD_H = (wb[3] - wb[1]) / sym_h
+WORD_TOP = (wb[1] + WB[1] - sb[1] - SB[1]) / sym_h
+GAP = 0.16                                          # the banner's divider is left out, so the wordmark comes closer
+
+def lay_out(sym, word, mode, fill):
+    """Symbol and wordmark side by side, as in the banner; each is trimmed to its own ink first."""
+    S = sym.resize((round(sym.width * 600 / sym.height), 600), Image.LANCZOS)
+    wh = round(WORD_H * 600); Wd = word.resize((round(word.width * wh / word.height), wh), Image.LANCZOS)
+    p, g = 36, round(GAP * 600)
+    out = Image.new(mode, (p + S.width + g + Wd.width + p, 600 + 2 * p), fill)
+    paste = out.alpha_composite if mode == 'RGBA' else out.paste
+    paste(S, (p, p)); paste(Wd, (p + S.width + g, p + round(WORD_TOP * 600)))
+    return out
+
+dark = lay_out(Image.fromarray(symbol[sb[1]:sb[3], sb[0]:sb[2]], 'RGBA'), Image.fromarray(word[wb[1]:wb[3], wb[0]:wb[2]], 'RGBA'), 'RGBA', (0, 0, 0, 0))
+save_widths(dark, 'logo-horizontal-dark-v2', [200, 400, 800])
+
+def trim_white(name):
+    a = load(name); b = bbox((a.min(axis=2) < 235).astype(np.uint8) * 255, 0)
+    return Image.fromarray(a[b[1]:b[3], b[0]:b[2]])
+colour = lay_out(trim_white('logo-symbol.png'), trim_white('wordmark.png'), 'RGB', (255, 255, 255))
+save_widths(colour, 'logo-horizontal-v2', [200, 400, 800])
+print('ratios: dark', dark.width, dark.height, 'colour', colour.width, colour.height, 'word_h', round(WORD_H, 3), 'word_top', round(WORD_TOP, 3))
 
 # ---- the link-preview picture -----------------------------------------------------------------------------------
 bl = Image.open(SRC / 'banner-light.png').convert('RGB')

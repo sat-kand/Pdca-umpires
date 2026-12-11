@@ -1656,14 +1656,14 @@ html.app .stats-filter-btn, .stats-filter-btn.btn { border-radius: 999px; min-he
 
 /* ---- Sign-in on a phone (installed app and mobile browser): one screen over the ground photo ---- */
 .tl-landing { position: fixed; inset: 0; z-index: 48; overflow-y: auto; color: #fff; display: flex; flex-direction: column; justify-content: space-between;
-  min-height: 100%; box-sizing: border-box; padding: 0 1rem calc(env(safe-area-inset-bottom) + 1.2rem);
+  min-height: 100%; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 2rem) 1rem calc(env(safe-area-inset-bottom) + 1.2rem);
   background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-umpire.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
 .tl-top { display: flex; flex-direction: column; gap: .85rem; } .tl-top h1, .tl-top p { padding: 0 .5rem; }
-/* The logo on a strip of the app's blue across the top of the photo, as in the app's own top bar. */
-.tl-brand { display: flex; align-items: center; margin: 0 -1rem; padding: calc(env(safe-area-inset-top) + .6rem) 1rem .6rem; background: var(--royal); }
-.tl-brand .logo { width: 172px; }
+/* The dark-background logo straight on the photo, where its darkened sky sits behind it. */
+.tl-brand { display: flex; align-items: center; padding: 0 .5rem; }
+.tl-brand .logo { width: 220px; filter: drop-shadow(0 1px 10px rgba(0,0,0,.25)); }
 .tl-top h1, .tl-top p { text-shadow: 0 1px 12px rgba(0,0,0,.4); }
-.tl-top h1 { margin: .55rem 0 0; font-size: 2.1rem; line-height: 1.12; letter-spacing: -0.01em; max-width: 13ch; color: #fff; }
+.tl-top h1 { margin: .3rem 0 0; font-size: 2.1rem; line-height: 1.12; letter-spacing: -0.01em; max-width: 13ch; color: #fff; }
 .tl-top p { margin: 0; font-size: 1rem; line-height: 1.45; color: #EAF0FF; max-width: 19rem; }
 .tl-bottom { margin-top: 2rem; display: flex; flex-direction: column; gap: .6rem; }
 .tl-bottom > .notice { margin: 0; }
