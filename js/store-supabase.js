@@ -654,6 +654,8 @@ export function withReadCache(store, who = () => '') {
         if (theirs && store.onMerged) setTimeout(() => store.onMerged({ kind: 'availability' }), 0);
         return { merged: toSave, theirs };
       };
+      // A report sent to another association: the pages kept from before it (Appointments, Statistics) are out of date.
+      if (typeof v.saveReport === 'function') g.saveReport = async r => { try { return await v.saveReport(r); } finally { cache.clear(); store.dataVersion++; } };
       return g;
     };
   }

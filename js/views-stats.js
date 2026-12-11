@@ -1,10 +1,11 @@
-// An umpire's statistics: games they umpired (published appointments whose last day is over), across every
-// association they are a member of. Three tabs (Season, Matches, Career) and a filter by season, association and grade.
+// An umpire's statistics: games they umpired (published appointments whose last day is over, or whose match report has opened
+// because the game has started), across every association they are a member of. Three tabs (Season, Matches, Career) and a filter by season, association and grade.
 // Only what Square Ump recorded counts: games before an association started using it are not known.
 
 import { h, setChildren, todayLocal, pageHead, popup } from './ui.js';
 import { gradeShort, publishedAllocFor, gameCount } from './logic.js';
 import { loadReportStates, reportBadge } from './views-reports.js';
+import { reportOpen, nowIn, orgZone } from './reports.js';
 
 const gameEnd = g => (g.days || []).reduce((m, d) => (d.date > m ? d.date : m), '');
 // Cricket seasons run over summer: September 2026 to March 2027 is Summer 2026/27.
@@ -29,12 +30,13 @@ export async function loadMyGames(store, email, today) {
       const [allRounds, reports, avail] = await Promise.all([view.listRounds(), loadReportStates(view, org, email, u.pid).catch(() => null),
         season ? view.getAvailability(season.id, email) : null]);
       const rounds = allRounds.filter(r => r.published);
+      const here = nowIn(orgZone(org));                              // that association's own clock: a game is in Matches from the moment its report opens
       const byRound = rounds.length ? await view.gamesByRound() : new Map();
       const byId = new Map();
       rounds.forEach(r => {
         for (const g of byRound.get(r.id) || []) {
           byId.set(g.id, g);
-          if (g.removed || gameEnd(g) >= today) continue;            // a two-day game counts once day 2 is over
+          if (g.removed || (gameEnd(g) >= today && !reportOpen(g, here.date, here.time))) continue;            // a two-day game counts once day 2 has started
           const mine = (g.days || []).filter(d => publishedAllocFor(r, g, d.date).some(x => x && x.p === u.pid));
           if (!mine.length) continue;
           const dates = mine.map(d => d.date).sort();

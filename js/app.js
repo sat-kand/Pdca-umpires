@@ -204,12 +204,15 @@ async function landsOnAppointments() {
 let restarting = false;
 function freshStart(to = location.pathname + location.search) { if (restarting) return; restarting = true; location.replace(to); }
 const appSignOut = async () => { if (!await ask('Sign out of Square Ump?', { ok: 'Sign out', danger: true })) return; clearOfflineData(); await S.store.signOut(); freshStart('/'); };
+let homePath = null;                                 // where '/' took this person: the page they land on
+const isLanding = path => !S.user || path === (S.isAdmin ? adminHome(S) : (homePath || '/appointments'));
 const ROUTES = [
   // Where they land: My Appointments once they are an approved member somewhere and have submitted availability
   // at least once; until then My Availability (joining, waiting for approval, or their first availability to give).
   [/^\/$/, async () => {
     const appts = await landsOnAppointments();
-    history.replaceState(history.state, '', appts ? '/appointments' : '/my');     // the address says which page it is
+    homePath = appts ? '/appointments' : '/my';
+    history.replaceState(history.state, '', homePath);                            // the address says which page it is
     drawHeader();                                                                 // so the menu and tabs mark the right page
     return appts ? viewAppointments(ctx) : viewMy(ctx);
   }],
@@ -320,7 +323,7 @@ function offerRefresh(path, view) {
     h('button', { type: 'button', class: 'refresh-go', onclick: () => {
       removeRefreshBar();
       if (routePath() !== path) return;
-      const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y);
+      const y = scrollY; setChildren(main, view); afterRender(main, header, isLanding(routePath())); scrollTo(0, y);
     } }, 'Refresh'),
     h('button', { type: 'button', class: 'refresh-x', 'aria-label': 'Dismiss', onclick: removeRefreshBar }, '\u00d7'));
   document.body.append(refreshBar);
@@ -430,7 +433,7 @@ async function renderPage(quiet) {
     setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path; shownNow();
     if (wasFresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
-    afterRender(main, header); restoreScroll(path);
+    afterRender(main, header, isLanding(routePath())); restoreScroll(path);
     checkNewDates();
     if (!ownChange) return;                           // shown as it was; it is checked against the database only when something is saved
     background = true;
@@ -488,7 +491,7 @@ async function renderPage(quiet) {
       const a = document.activeElement;
       const quietly = (ownChange || quiet === 'auto' || (quiet === 'launch' && !touchedSince(launchAt))) && !typed && !document.querySelector('dialog[open], .ask-back')
         && !(a && main.contains(a) && a.matches('input, textarea, select'));
-      if (quietly) { const y = scrollY; setChildren(main, view); afterRender(main, header); scrollTo(0, y); }
+      if (quietly) { const y = scrollY; setChildren(main, view); afterRender(main, header, isLanding(routePath())); scrollTo(0, y); }
       // Busy on it (typing, a choice in focus): left alone; the fresh copy is kept for the next visit.
     }
     return;
@@ -498,7 +501,7 @@ async function renderPage(quiet) {
   shownNow();
   if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
   if (isAppMode() && S.user && !(view instanceof Node && view.matches && view.matches('.notice.warn'))) rememberTab(routePath(), S.isAdmin);
-  afterRender(main, header);
+  afterRender(main, header, isLanding(routePath()));
   restoreScroll(path);
   checkNewDates();
   if (isAppMode() && !launching) setTimeout(prewarmTabs, 400);       // the other tabs, made ready while the person looks at this one

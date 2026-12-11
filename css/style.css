@@ -765,7 +765,7 @@ html.app { -webkit-tap-highlight-color: transparent; touch-action: manipulation;
 html.app body { overscroll-behavior-y: contain; -webkit-text-size-adjust: 100%; }
 html.app.has-tabs body { padding-bottom: calc(var(--tab-h) + env(safe-area-inset-bottom)); }
 
-/* Top bar: one slim row. Inner pages get a back arrow; the page title appears in it once the big title scrolls away. */
+/* Top bar: one slim row. Inner pages get a back arrow. The landing page shows the logo; every other page shows its title here (see afterRender). */
 html.app #top { position: sticky; top: 0; z-index: 45; padding-top: env(safe-area-inset-top); box-shadow: 0 1px 0 rgba(0,0,0,.08); }
 html.app #top .bar { flex-wrap: nowrap; min-height: 3.1rem; padding: .25rem .5rem .25rem .85rem; gap: .4rem; }
 html.app #top .nav { display: none; }
@@ -773,15 +773,16 @@ html.app #top .brand { font-size: 1.02rem; gap: .45rem; } html.app #top .brand .
 html.app #top.inner .brand { display: none; }
 html.app #top .app-back { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; margin-left: -.5rem; border: 0; background: none; color: #fff; border-radius: 50%; flex: none; }
 html.app #top .app-back:active { background: rgba(255,255,255,.18); }
-html.app #top .app-title { display: block; flex: 1; min-width: 0; color: #fff; font-weight: 700; font-size: 1.05rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  opacity: 0; transform: translateY(4px); transition: opacity .18s, transform .18s; order: 1; }
+html.app #top .app-title { display: none; flex: 1; min-width: 0; color: #fff; font-weight: 700; font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; order: 1; }
 html.app #top .brand { order: 0; } html.app #top .who { order: 2; margin-left: auto; }
-html.app #top.titled .app-title { opacity: 1; transform: none; }
-html.app #top:not(.inner).titled .brand { display: none; }
+/* The landing page keeps the logo (fixed, whatever the scroll); every other page has its title here instead of its big one. */
+html.app #top.titled .app-title { display: block; }
+html.app #top.titled .brand { display: none; }
+html.app main h1.in-bar, html.app .page-head.bar-only { display: none !important; }
 html.app #top .who-label { display: none; }
 html.app .demo-banner { font-size: .78rem; padding: .25rem .8rem; }
 
-/* Big page titles, as on iOS and Android; they slide under the top bar as you scroll. */
+/* The landing page keeps its big title (the others have theirs in the top bar). */
 html.app main h1 { font-size: 1.85rem; letter-spacing: -.01em; margin: .3rem 0 .8rem; }
 
 /* Bottom tab bar. */

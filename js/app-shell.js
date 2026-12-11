@@ -44,8 +44,6 @@ export function setupAppMode(onChange, onRefresh) {
   matchMedia(PHONE).addEventListener('change', sync);
   matchMedia(STANDALONE).addEventListener('change', sync);
   pullToRefresh(onRefresh);
-  // The page title moves into the top bar once the page's own big title has scrolled under it.
-  addEventListener('scroll', titleOnScroll, { passive: true });
 }
 
 const svg = paths => { const t = document.createElement('template'); t.innerHTML = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`; return t.content.firstChild; };
@@ -126,18 +124,21 @@ export function backButton(path, go, isAdmin) {
   } }, ICONS.back());
 }
 
-// After a page is drawn: its title goes into the top bar (shown once the big title scrolls away).
-export function afterRender(main, header) {
+// After a page is drawn (installed app on a phone): the landing page keeps the logo in the top bar and its own big title. Every other
+// page puts its title in the top bar instead (a page that names itself with data-bar, a section's name, a member's or a round's name)
+// and loses the big one; whatever sits beside the title on the page (a season, a count) and its buttons stay.
+export function afterRender(main, header, landing) {
   const t = header.querySelector('.app-title');
-  const h1 = [...main.querySelectorAll('h1')].find(x => x.offsetParent !== null);
-  if (t) t.textContent = h1 ? h1.textContent.trim() : '';
-  titleOnScroll();
-}
-function titleOnScroll() {
-  if (!document.documentElement.classList.contains('app')) return;
-  const header = document.getElementById('top'), h1 = [...document.querySelectorAll('main h1')].find(x => x.offsetParent !== null);
-  const past = !!h1 && h1.getBoundingClientRect().bottom < header.getBoundingClientRect().bottom + 4;
-  header.classList.toggle('titled', past);
+  main.querySelectorAll('.in-bar, .bar-only').forEach(e => e.classList.remove('in-bar', 'bar-only'));     // pages are kept and shown again: work it out afresh
+  const on = document.documentElement.classList.contains('app');
+  const h1 = on ? [...main.querySelectorAll('h1')].find(x => x.offsetParent !== null) : null;
+  const text = h1 ? (h1.dataset.bar || h1.textContent).trim() : '';
+  if (t) t.textContent = text;
+  header.classList.toggle('titled', !!text && !landing);
+  if (!text || landing || h1.classList.contains('keep-h1')) return;
+  h1.classList.add('in-bar');
+  const head = h1.closest('.page-head');
+  if (head && ![...head.querySelectorAll('.page-actions, .page-under, .eyebrow, .title-line > :not(h1)')].some(el => el.offsetParent !== null && (el.textContent.trim() || el.querySelector('input, select, button')))) head.classList.add('bar-only');
 }
 
 // Pull down at the top of a page to refresh it (an installed app on iPhone has no browser refresh).
