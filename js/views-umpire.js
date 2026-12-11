@@ -190,9 +190,9 @@ let ctxOrgId = () => '';
 function apptHost() {
   const head = h('h2', { class: 'page-h appt-head' }, 'My Appointments');
   const list = h('ul', { class: 'plain appt-list-all' });
-  const host = { head, list, main: [], extra: [],
+  const host = { head, list, main: [], extra: [], hidden: new Set(),      // hidden: "association|game" of games now in Match Reports
     render() {
-      const all = [...host.main, ...host.extra].sort((a, b) => (a.dataset.sort || '').localeCompare(b.dataset.sort || ''));
+      const all = [...host.main, ...host.extra].filter(el => !host.hidden.has(el.dataset.org + '|' + el.dataset.game)).sort((a, b) => (a.dataset.sort || '').localeCompare(b.dataset.sort || ''));
       setChildren(list, all);
       const orgs = new Set(all.map(el => el.dataset.org));
       const here = ctxOrgId();
@@ -363,7 +363,7 @@ export async function viewMy(ctx, mode = 'availability') {
     host.main = [...byGame.values()].map(days => {
       const { g } = days[0];
       const link = mapsLink(g);
-      return h('li', { class: 'appt-game', 'data-org': (store.org && store.org.id) || '', 'data-sort': `${days[0].d.date} ${days[0].d.time || ''}` },
+      return h('li', { class: 'appt-game', 'data-org': (store.org && store.org.id) || '', 'data-game': g.id, 'data-sort': `${days[0].d.date} ${days[0].d.time || ''}` },
         apptOrgLine(store.org && store.org.name),
         h('div', {}, h('span', { class: 'chip' }, compLabel(compKeyOf(g))), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null, ' ', `${g.home.name} v ${g.away.name}`),
         h('div', { class: 'muted' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
@@ -893,7 +893,7 @@ async function addOrgAppointments({ host, sv, org, groups, umpire, today, season
   for (const list of byGame.values()) {
     list.sort((a, b) => a.d.date.localeCompare(b.d.date));
     const { g } = list[0], link = mapsLink(g), k = keyOf(g);
-    const li = h('li', { class: 'appt-game', 'data-org': org.id, 'data-sort': `${list[0].d.date} ${list[0].d.time || ''}` }, apptOrgLine(org.name),
+    const li = h('li', { class: 'appt-game', 'data-org': org.id, 'data-game': g.id, 'data-sort': `${list[0].d.date} ${list[0].d.time || ''}` }, apptOrgLine(org.name),
       h('div', {}, h('span', { class: 'chip' }, nameOf(k)), ' ', h('span', { class: 'chip grade' }, gradeShort(g.grade)), g.roundName ? h('span', { class: 'chip' }, g.roundName) : null, ' ', `${g.home.name} v ${g.away.name}`),
       h('div', { class: 'muted' }, link ? h('a', { href: link, target: '_blank', rel: 'noopener' }, g.ground || 'Ground TBC') : (g.ground || 'Ground TBC')),
       h('div', { class: 'appt-days' }, list.map(({ d, r }) => {
@@ -948,8 +948,11 @@ async function appointmentsPage(ctx, host) {
   try { await otherOrgCards(ctx, S.user.email, todayLocal(), host); } catch (e) { console.warn('appointments in other associations', e); }   // their games there too; the cards stay on My Availability
   host.render();
   // Games played that want a match report from them (and the ones sent in the last few days), above the games to come. Older ones are on the Matches tab of Statistics.
+  // A game whose report has opened is only there, not also under Coming Up.
   let reports = null;
-  try { reports = await reportsDueSection(ctx); } catch (e) { console.warn('match reports', e); }
+  const started = new Set();
+  try { reports = await reportsDueSection(ctx, started); } catch (e) { console.warn('match reports', e); }
+  host.hidden = started; host.render();
   if (reports) empty.hidden = true;
   return h('div', { class: 'narrow-page appts-page' }, installBanner(), pageHead({ title: 'My Appointments' }), reports, reports && host.list.children.length ? sectionHead('Coming Up') : null, host.list, empty);
 }

@@ -390,7 +390,9 @@ async function gamesOf(sv, pid) {
 
 // My Appointments: the reports that want attention (not sent yet and still open, opened again by an admin, or sent in the last
 // few days) as cards at the top. Every other game is on the Matches tab of Statistics, with its report status.
-export async function reportsDueSection(ctx) {
+// started: an optional Set, filled with "association|game" for every game of theirs whose report has opened (sent or not), so the
+// list of games to come can leave those out: a game is in one place or the other.
+export async function reportsDueSection(ctx, started) {
   const { S } = ctx;
   const cards = [];
   await Promise.all((await readers(ctx)).map(async x => {          // each association at the same time
@@ -400,6 +402,7 @@ export async function reportsDueSection(ctx) {
       if (!form.enabled || !x.sv.listMyReports) return;
       const [{ rounds, by }, mySent] = await Promise.all([gamesOf(x.sv, x.pid), x.sv.listMyReports(S.user.email)]);
       const mine = reportGamesFor(appointedUmpires({ rounds, gamesByRound: by, allocOf: publishedAllocFor }), x.pid, today, { now });
+      if (started) for (const l of mine) started.add(`${x.id}|${l.g.id}`);
       if (!mine.length) return;
       const sent = new Map(mySent.map(r => [r.gameId, r]));
       let reopens = [];

@@ -29,10 +29,16 @@ export function registerServiceWorker() {
   const had = !!navigator.serviceWorker.controller, openedAt = Date.now();
   // Opened before (so it has a saved copy): look for a newer version at once, while the launch screen is still showing, so the
   // switch to it happens behind that screen. A first visit registers after the first screen is up, so it never slows it.
-  if (had) checked = navigator.serviceWorker.register('/sw.js').then(reg => !!(reg.installing || reg.waiting), () => false);
+  // register() alone does not look for a newer copy of an app that is already registered (the browser does that later, on its own),
+  // so ask now and wait for the answer; otherwise a new version turned up a few seconds after the launch screen had gone.
+  if (had) checked = navigator.serviceWorker.register('/sw.js').then(async reg => { try { await reg.update(); } catch { /* offline: no newer copy to find */ } return !!(reg.installing || reg.waiting); }, () => false);
   else addEventListener('load', () => setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), 1500));
-  // A newer version arrives while the app is still starting up: start again on it. Later on it waits for the next launch.
-  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && Date.now() - openedAt < 20000) location.reload(); });
+  // A newer version arrives while the app is still starting up: start again on it. Later on it waits for the next launch. The
+  // installed app only restarts behind its launch screen, never once the person is looking at a page (all its code is loaded by then).
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const inApp = document.documentElement.classList.contains('app');
+    if (had && Date.now() - openedAt < 20000 && (!inApp || document.getElementById('launch'))) location.reload();
+  });
 }
 
 // Signing out removes the data kept for offline use, so the next person on this phone never sees it.
