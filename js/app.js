@@ -151,7 +151,6 @@ function warm(ev) {
   if (hit) for (const p of hit[1](S.store)) Promise.resolve(p).catch(() => {});
 }
 // Staging and dev say so in the header, so test data is never mistaken for the real thing.
-const ENV_LABEL = { staging: 'Staging', dev: 'Dev' }[CONFIG.env] || '';
 setupAppMode(() => render(true), async () => {
   if (!navigator.onLine) return;
   pages.clear(); if (S.store && S.store.refreshData) S.store.refreshData();
@@ -272,8 +271,7 @@ function drawHeader() {
       // In a browser: a hamburger at the top left opens the menu drawer (the installed app has its bottom tabs instead).
       !isInstalled() && S.user && (S.isAdmin || S.org) && navDrawer({ path: routePath(), go, groups: drawerGroups() }),
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),
-      h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, logo('horizontal', { height: 40, eager: true }),
-        ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
+      h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, logo('horizontal-dark', { height: 48, eager: true })),
       // The installed app keeps its own top menu (hidden on a phone, where the bottom tabs take over).
       // Umpires: their appointments and their availability, two pages.
       isInstalled() && !S.isAdmin && S.user && h('nav', { class: 'nav' }, link('/appointments', 'My Appointments'),

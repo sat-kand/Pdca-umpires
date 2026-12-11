@@ -8,26 +8,25 @@ import { ORG_NAME } from '../../support/test-data';
 
 // The test officer on a desktop, in the real Parramatta association.
 test.describe(`Feature: the officer's app in ${ORG_NAME}`, () => {
-  test(`Scenario: the menu shows ${ORG_NAME}, the header says Staging, and Allocate loads`, async ({ officerPage: page }) => {
+  test(`Scenario: the menu shows ${ORG_NAME} and Allocate loads`, async ({ officerPage: page }) => {
     const allocate = new AllocatePage(page);
     await Given('the officer is signed in to the staging site', () => allocate.start());
     await Then(`the menu shows ${ORG_NAME}`, async () => {
       // the drawer shows the name in capitals (CSS), so compare the text itself, case aside
       expect((await allocate.menuText()).toLowerCase()).toContain(ORG_NAME.toLowerCase());
     });
-    await And('the header says Staging', () => expect(allocate.envChip).toHaveText(/^\s*staging\s*$/i));
     await When('the officer opens Allocate', () => allocate.open());
     await Then('it loads without a fixtures error', () => expect(allocate.fixturesError, 'Allocate loads without a fixtures error').toHaveCount(0));
   });
 
-  test('Scenario: the app can be installed as Square Ump (Staging)', async ({ officerPage: page }) => {
+  test('Scenario: the app can be installed as Square Ump, with the blue app icon', async ({ officerPage: page }) => {
     const [manifest, sw] = await Given('the site\'s manifest and service worker are requested', async () =>
       [await page.request.get('/manifest.webmanifest'), await page.request.get('/sw.js')] as const);
-    await Then('the manifest names the app Square Ump (Staging), with the orange staging icon', async () => {
+    await Then('the manifest names the app Square Ump, with the blue app icon', async () => {
       expect(manifest.ok()).toBe(true);
       const m = await manifest.json();
-      expect(m.name).toBe('Square Ump (Staging)');
-      expect(m.icons[0].src, 'the orange staging icon').toContain('staging');
+      expect(m.name).toBe('Square Ump');
+      expect(m.icons[0].src, 'the blue app icon').toBe('/img/brand/icon-192.png');
     });
     await And('the service worker is deployed with this build\'s id', async () => {
       expect(sw.ok()).toBe(true);

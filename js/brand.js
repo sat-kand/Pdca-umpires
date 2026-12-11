@@ -2,9 +2,11 @@
 // The artwork is used as supplied: never redrawn, recoloured or stretched. Each variant is drawn at a given
 // width or height and keeps its own proportions; the browser picks the sharpest copy for the screen.
 //
-//   logo('horizontal', { height: 32 })   the app's navigation bar
-//   logo('stacked', { width: 200 })      the sign-in (and sign-up) screen
-//   logo('icon', { height: 44 })         compact places: the symbol on its own
+//   logo('horizontal-dark', { height: 48 })  on blue: the top bar, the phone sign-in strip
+//   logo('horizontal', { width: 240 })        on white: the desktop sign-in card
+//   logo('stacked', { width: 200 })           on white, where there is room for it
+//   logo('icon', { height: 44 })              compact places: the symbol on its own
+// horizontal-dark is for blue backgrounds only: like the banner it comes from, part of its hat brim is see-through.
 
 import { h } from './ui.js';
 import { CONFIG } from './config.js';
@@ -15,7 +17,8 @@ const BASE = '/img/brand/';
 // Each variant: its file name, the widths made by scripts/make-brand-assets.py, and its true width ÷ height.
 const VARIANTS = {
   horizontal: { file: 'logo-horizontal', widths: [200, 400, 800], ratio: 4096 / 1399 },
-  stacked: { file: 'logo-stacked', widths: [240, 480, 960], ratio: 4096 / 3162 },
+  'horizontal-dark': { file: 'logo-horizontal-dark', widths: [200, 400, 800], ratio: 1974 / 672 },
+  stacked: { file: 'logo-stacked', widths: [240, 480, 960], ratio: 4151 / 3234 },
   icon: { file: 'logo-symbol', widths: [64, 128, 256], ratio: 2048 / 1656 },
 };
 

@@ -2,11 +2,9 @@
 // Safari on iPhone and iPad cannot be asked from a web page, so there the button shows the two taps it takes instead.
 // Nothing shows once the app is installed and opened from the home screen.
 import { h } from './ui.js';
-import { CONFIG } from './config.js';
 
-const ENV = { staging: 'Staging', dev: 'Dev' }[CONFIG.env] || '';
-const ICON = ENV ? `/img/env/${CONFIG.env}/icon-192.png` : '/img/brand/icon-192.png';
-const NAME = ENV ? `Square Ump (${ENV})` : 'Square Ump';
+const ICON = '/img/brand/icon-192.png';
+const NAME = 'Square Ump';
 
 let deferred = null;
 const listeners = new Set();

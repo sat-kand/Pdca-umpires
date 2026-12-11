@@ -3,10 +3,7 @@ import { go } from '../support/app';
 
 /** What every signed-in page has: the header, the menu, and moving between pages. Page objects for each screen extend it. */
 export class AppShell {
-  readonly envChip;
-  constructor(readonly page: Page) {
-    this.envChip = page.locator('header .env-chip');
-  }
+  constructor(readonly page: Page) {}
 
   /** Open the site signed in and wait until the person's first page has drawn. */
   async start(): Promise<void> {

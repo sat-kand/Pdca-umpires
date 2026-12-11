@@ -160,7 +160,7 @@ Changing groups rebuilds the weeks the next time Allocate opens; games keep thei
 
 ## Branding
 
-The approved artwork is in `brand/`, exactly as supplied (see `brand/README.md`); it is kept in the repo but not deployed. Don't redraw, recolour or crop it. `python3 scripts/make-brand-assets.py` copies what the site serves into `img/brand/` (the icons as they are, the logos scaled down at their own proportions) and makes the staging and dev icons in `img/env/`. Pages draw the logo with `logo()` from `js/brand.js`: `'horizontal'` in the top bar, `'stacked'` on the sign-in screen, `'icon'` where space is tight. Brand colours: blue `#1638A8`, mint `#3EE6B0`.
+The approved artwork is in `brand/`, exactly as supplied (see `brand/README.md`); it is kept in the repo but not deployed. Don't redraw or recolour it. `python3 scripts/make-brand-assets.py` makes everything the site serves into `img/brand/`, from the pack's own pixels: the blue app icon (`app-icon-blue.png`) for favicons, iOS and the installed app; the colour logos; the stacked logo with its stray banner strip cleared; and `logo-horizontal-dark`, the dark-background logo lifted off `banner-dark.png`. Pages draw the logo with `logo()` from `js/brand.js`: `'horizontal-dark'` on blue (the top bar, the phone sign-in strip; blue backgrounds only), `'horizontal'` on white (the desktop sign-in card), `'stacked'`, and `'icon'` where space is tight. Brand colours: blue `#1638A8`, mint `#3EE6B0`.
 
 ## Hosting (Cloudflare Pages)
 

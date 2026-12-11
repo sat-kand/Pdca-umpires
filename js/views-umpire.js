@@ -110,11 +110,9 @@ export function viewLogin(ctx) {
       !live && step1);
     back.onclick = () => { const change = step2.isConnected && step2.querySelector('.code-links .link:last-child'); if (change) change.click(); else show(start); };
     // While the code is being typed, Back goes back to the email (the code screen's own "use a different email").
-    const envLabel = { staging: 'Staging', dev: 'Dev' }[CONFIG.env];
     card = h('div', { class: 'tl-landing' },
       h('div', { class: 'tl-top' },
-        h('div', { class: 'tl-brand' }, logo('stacked', { width: 148, eager: true }),
-          envLabel && h('span', { class: `env-chip env-${CONFIG.env}` }, envLabel)),
+        h('div', { class: 'tl-brand' }, logo('horizontal-dark', { width: 172, eager: true })),
         h('h1', {}, 'Your umpiring, in one place'),
         h('p', {}, 'Availability, appointments and match reports for your association.')),
       h('div', { class: 'tl-bottom' }, problem, panel,
@@ -124,7 +122,7 @@ export function viewLogin(ctx) {
     if (!live) panel.prepend(h('p', { class: 'tl-demo' }, 'Demo mode: no email is sent. Use admin@demo.test, or umpire1@demo.test … umpire10@demo.test.'));
   } else {
     card = h('div', { class: 'card narrow signin-card' },
-    h('div', { class: 'signin-brand' }, logo('stacked', { width: 190, eager: true })),
+    h('div', { class: 'signin-brand' }, logo('horizontal', { width: 240, eager: true })),
     h('h1', {}, 'Sign in'),
     problem,
     !live && h('p', { class: 'muted' }, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.'),

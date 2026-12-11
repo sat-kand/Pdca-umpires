@@ -22,8 +22,9 @@ small { display: block; }
 .bar { max-width: 1180px; margin: 0 auto; padding: .6rem 1rem; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
 .brand { color: #fff; font-weight: 700; text-decoration: none; font-size: 1.05rem; display: inline-flex; align-items: center; gap: .5rem; }
 .logo { display: block; flex: none; max-width: 100%; height: auto; }      /* the approved artwork (js/brand.js): proportions kept, never stretched */
-/* The logo keeps its own white background, so on the blue bar it sits on a white plate. */
-#top .brand .logo { width: auto; height: 40px; background: #fff; padding: 1px 6px; border-radius: 8px; box-sizing: content-box; }
+/* On the blue bar: the dark-background logo (js/brand.js). */
+#top .brand .logo { width: auto; height: 48px; }
+@media (max-width: 640px) { #top .brand .logo { height: 42px; } }
 .nav { display: flex; gap: .25rem; flex: 1; flex-wrap: wrap; }
 .nav-link { color: #e6f4ec; text-decoration: none; padding: .3rem .6rem; border-radius: 6px; } .nav-link:hover { background: rgba(255,255,255,.15); color: #fff; }
 .who { display: flex; align-items: center; gap: .6rem; font-size: .9rem; margin-left: auto; } .who .muted, .who-name { color: #cfe8d9; } .who-name { text-decoration: none; } .who-name:hover { color: #fff; text-decoration: underline; }
@@ -527,7 +528,7 @@ main.enter > * { animation: page-in .18s ease-out; }
 /* Google's "neutral" button (developers.google.com/identity/branding-guidelines): fill #F2F2F2, no border, text #1F1F1F 14/20 medium,
    40px high, padding 12 | G (20px) | 10 | text | 12. Only the width is stretched. Hover and focus add Google's 8% / 12% state layer. */
 /* Sign-in (and sign-up): the stacked logo above the form. */
-.signin-brand { display: flex; justify-content: center; margin: .5rem 0 1.1rem; } .signin-brand .logo { width: 190px; }
+.signin-brand { display: flex; justify-content: center; margin: .5rem 0 1.1rem; } .signin-brand .logo { width: 240px; }
 .signin-card .google-btn { display: flex; align-items: center; justify-content: center; gap: 10px; box-sizing: border-box; width: 100%; height: 40px; padding: 0 12px;
   background: #f2f2f2; color: #1f1f1f; border: 0; border-radius: 8px; font: 500 14px/20px "Google Sans", Roboto, system-ui, -apple-system, "Segoe UI", sans-serif; letter-spacing: .1px; }
 .signin-card .google-btn:hover { background: linear-gradient(rgba(31, 31, 31, .08), rgba(31, 31, 31, .08)), #f2f2f2; color: #1f1f1f; }
@@ -748,14 +749,12 @@ table.members tr.m-row:hover .m-go { color: var(--green); }
 /* In the installed app on a phone the header is always on screen, so keep it to two short rows. */
 @media (display-mode: standalone) and (max-width: 640px) {
   #top .bar { padding: .35rem .75rem; row-gap: .15rem; column-gap: .5rem; }
-  #top .brand { font-size: 1rem; } #top .brand .logo { height: 36px; }
+  #top .brand { font-size: 1rem; }
   #top .nav { gap: 0; } #top .nav > .nav-link, #top .nav > .menu > summary { padding: .3rem .5rem; font-size: .95rem; }
   #top .who .avatar, #top .who-name .avatar { width: 2rem; height: 2rem; font-size: .8rem; }
 }
 
 /* Staging and dev: a label beside the app name in the header. */
-.env-chip { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: .15rem .45rem; border-radius: 6px; background: #fff; line-height: 1.2; }
-.env-chip.env-staging { color: #b4500f; } .env-chip.env-dev { color: #5b2a9e; }
 
 /* ======================================================================================================
    App mode: the installed app on a phone (html.app, set by app-shell.js). Feels like a native app;
@@ -770,7 +769,7 @@ html.app.has-tabs body { padding-bottom: calc(var(--tab-h) + env(safe-area-inset
 html.app #top { position: sticky; top: 0; z-index: 45; padding-top: env(safe-area-inset-top); box-shadow: 0 1px 0 rgba(0,0,0,.08); }
 html.app #top .bar { flex-wrap: nowrap; min-height: 3.1rem; padding: .25rem .5rem .25rem .85rem; gap: .4rem; }
 html.app #top .nav { display: none; }
-html.app #top .brand { font-size: 1.02rem; gap: .45rem; } html.app #top .brand .logo { height: 34px; }
+html.app #top .brand { font-size: 1.02rem; gap: .45rem; } html.app #top .brand .logo { height: 40px; }
 html.app #top.inner .brand { display: none; }
 html.app #top .app-back { display: inline-flex; align-items: center; justify-content: center; width: 2.75rem; height: 2.75rem; margin-left: -.5rem; border: 0; background: none; color: #fff; border-radius: 50%; flex: none; }
 html.app #top .app-back:active { background: rgba(255,255,255,.18); }
@@ -1657,13 +1656,14 @@ html.app .stats-filter-btn, .stats-filter-btn.btn { border-radius: 999px; min-he
 
 /* ---- Sign-in on a phone (installed app and mobile browser): one screen over the ground photo ---- */
 .tl-landing { position: fixed; inset: 0; z-index: 48; overflow-y: auto; color: #fff; display: flex; flex-direction: column; justify-content: space-between;
-  min-height: 100%; box-sizing: border-box; padding: calc(env(safe-area-inset-top) + 2.4rem) 1rem calc(env(safe-area-inset-bottom) + 1.2rem);
+  min-height: 100%; box-sizing: border-box; padding: 0 1rem calc(env(safe-area-inset-bottom) + 1.2rem);
   background: linear-gradient(180deg, rgba(8,30,80,.62) 0, rgba(8,30,80,.2) 38%, rgba(8,30,80,0) 50%, rgba(5,20,55,.45) 72%, rgba(5,20,55,.82) 100%), url('/img/landing-umpire.jpg') 78% 50% / cover no-repeat, #2E6E3E; }
-.tl-top { padding: 0 .5rem; display: flex; flex-direction: column; gap: .85rem; }
-.tl-brand { display: flex; align-items: center; gap: .75rem; font-size: 1.2rem; }
-.tl-brand .logo { width: 148px; background: #fff; padding: 10px 12px; border-radius: 16px; box-shadow: 0 4px 18px rgba(0,0,0,.3); box-sizing: content-box; }
+.tl-top { display: flex; flex-direction: column; gap: .85rem; } .tl-top h1, .tl-top p { padding: 0 .5rem; }
+/* The logo on a strip of the app's blue across the top of the photo, as in the app's own top bar. */
+.tl-brand { display: flex; align-items: center; margin: 0 -1rem; padding: calc(env(safe-area-inset-top) + .6rem) 1rem .6rem; background: var(--royal); }
+.tl-brand .logo { width: 172px; }
 .tl-top h1, .tl-top p { text-shadow: 0 1px 12px rgba(0,0,0,.4); }
-.tl-top h1 { margin: 0; font-size: 2.1rem; line-height: 1.12; letter-spacing: -0.01em; max-width: 13ch; color: #fff; }
+.tl-top h1 { margin: .55rem 0 0; font-size: 2.1rem; line-height: 1.12; letter-spacing: -0.01em; max-width: 13ch; color: #fff; }
 .tl-top p { margin: 0; font-size: 1rem; line-height: 1.45; color: #EAF0FF; max-width: 19rem; }
 .tl-bottom { margin-top: 2rem; display: flex; flex-direction: column; gap: .6rem; }
 .tl-bottom > .notice { margin: 0; }
@@ -1689,7 +1689,6 @@ html.app .stats-filter-btn, .stats-filter-btn.btn { border-radius: 999px; min-he
 .tl-trust, .tl-landing .legal-agree { margin: 0; text-align: center; font-size: .8rem; color: #DDE6FF; }
 .tl-trust a, .tl-landing .legal-agree a { color: #fff; font-weight: 600; }
 .tl-test { margin-top: 1rem; color: var(--ink); }
-.tl-landing .env-chip { margin-left: .2rem; }
 
 /* The umpire list on a phone: a sheet over the lower part of the screen (closable, searchable) instead of the phone's full-screen list. */
 .assign-board .slot-face.sheet select.slot { pointer-events: none; }
