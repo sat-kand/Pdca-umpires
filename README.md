@@ -158,6 +158,10 @@ The rules are in `supabase/migrations/0002_rls.sql` and tested by `supabase/test
 
 Changing groups rebuilds the weeks the next time Allocate opens; games keep their allocations.
 
+## Branding
+
+The approved artwork is in `brand/`, exactly as supplied (see `brand/README.md`); it is kept in the repo but not deployed. Don't redraw, recolour or crop it. `python3 scripts/make-brand-assets.py` copies what the site serves into `img/brand/` (the icons as they are, the logos scaled down at their own proportions) and makes the staging and dev icons in `img/env/`. Pages draw the logo with `logo()` from `js/brand.js`: `'horizontal'` in the top bar, `'stacked'` on the sign-in screen, `'icon'` where space is tight. Brand colours: blue `#1638A8`, mint `#3EE6B0`.
+
 ## Hosting (Cloudflare Pages)
 
 One Pages project per environment, each watching one branch (`dev`, `staging`, `main`). The build command is `npm run build` and the output folder is `dist`. The build points the site at that environment's Supabase project from two environment variables (both public values): `SUPABASE_URL` and `SUPABASE_ANON_KEY`. Each deployed address must also be added to that Supabase project's Authentication → URL Configuration. Secrets (the PlayHQ key) never go in Pages; they stay in Supabase.

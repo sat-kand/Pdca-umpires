@@ -5,7 +5,7 @@ import { h } from './ui.js';
 import { CONFIG } from './config.js';
 
 const ENV = { staging: 'Staging', dev: 'Dev' }[CONFIG.env] || '';
-const ICON = ENV ? `/img/env/icon-192-${CONFIG.env}.png` : '/img/icon-192.png';
+const ICON = ENV ? `/img/env/${CONFIG.env}/icon-192.png` : '/img/brand/icon-192.png';
 const NAME = ENV ? `Square Ump (${ENV})` : 'Square Ump';
 
 let deferred = null;

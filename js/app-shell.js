@@ -6,6 +6,7 @@
 // App mode is on when the app is opened from the home screen on a phone-sized screen. To preview it in a
 // browser, open any page with ?app=1 (and ?app=0 to switch the preview off again).
 import { h, pageHead, sectionHead } from './ui.js';
+import { logo } from './brand.js';
 
 const PHONE = '(max-width: 640px)';
 const STANDALONE = '(display-mode: standalone)';
@@ -183,7 +184,7 @@ export function viewMore({ S, orgName, others, switchTo, signOut, install, allow
   const name = (S.umpire && S.umpire.name) || S.user.email;
   return h('div', { class: 'more-page' },
     pageHead({ title: 'More' }),
-    h('div', { class: 'more-who' }, h('img', { src: '/img/logo.svg', alt: '', width: 44, height: 44 }),
+    h('div', { class: 'more-who' }, logo('icon', { height: 44, alt: '' }),
       h('div', {}, h('strong', {}, orgName), h('span', { class: 'list-sub' }, `${name} · Officer`))),
     group('Association', [allowed('/past') && row(ICONS.history, 'Past Allocations', { href: '/past' }), allowed('/settings') && row(ICONS.settings, 'Settings', { href: '/settings', tint: 'grey' })]),
     group('You', [row(ICONS.allocate, 'My Appointments', { href: '/appointments', tint: 'blue' }), row(ICONS.availability, 'My Availability', { href: '/my', tint: 'blue' }), row(ICONS.stats, 'My Statistics', { href: '/stats', tint: 'blue' }), row(ICONS.profile, 'My Profile', { href: '/profile', tint: 'blue', sub: S.user.email })]),

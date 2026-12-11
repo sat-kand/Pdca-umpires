@@ -3,6 +3,7 @@
 import { reportsDueSection } from './views-reports.js';
 import { installBanner } from './install.js';
 import { CONFIG } from './config.js';
+import { logo } from './brand.js';
 import { agreeLine } from './legal.js';
 import { h, NAME_RULE, providerInput, toast, busy, todayLocal, mapsLink, setChildren, ask , pageHead, sectionHead } from './ui.js';
 import { recordWithdrawal } from './withdrawals.js';
@@ -112,7 +113,7 @@ export function viewLogin(ctx) {
     const envLabel = { staging: 'Staging', dev: 'Dev' }[CONFIG.env];
     card = h('div', { class: 'tl-landing' },
       h('div', { class: 'tl-top' },
-        h('div', { class: 'tl-brand' }, h('img', { src: '/img/logo-badge.png', alt: '', width: 60, height: 60 }), h('strong', {}, CONFIG.appName),
+        h('div', { class: 'tl-brand' }, logo('stacked', { width: 148, eager: true }),
           envLabel && h('span', { class: `env-chip env-${CONFIG.env}` }, envLabel)),
         h('h1', {}, 'Your umpiring, in one place'),
         h('p', {}, 'Availability, appointments and match reports for your association.')),
@@ -123,6 +124,7 @@ export function viewLogin(ctx) {
     if (!live) panel.prepend(h('p', { class: 'tl-demo' }, 'Demo mode: no email is sent. Use admin@demo.test, or umpire1@demo.test … umpire10@demo.test.'));
   } else {
     card = h('div', { class: 'card narrow signin-card' },
+    h('div', { class: 'signin-brand' }, logo('stacked', { width: 190, eager: true })),
     h('h1', {}, 'Sign in'),
     problem,
     !live && h('p', { class: 'muted' }, 'Demo mode: no email is sent. Type any address to continue. Use admin@demo.test for the appointments officer view, or umpire1@demo.test … umpire10@demo.test for sample umpires.'),

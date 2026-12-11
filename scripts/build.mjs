@@ -7,6 +7,8 @@ execFileSync('node', ['scripts/write-config.mjs'], { stdio: 'inherit' });
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
 for (const p of ['index.html', '_headers', 'manifest.webmanifest', 'css', 'js', 'img', 'fonts']) cpSync(p, `dist/${p}`, { recursive: true });
+// Browsers also ask for /favicon.ico on their own, so the approved one is at the top of the site too.
+cpSync('img/brand/favicon.ico', 'dist/favicon.ico');
 // Which commit this deployment is, so the post-deploy tests know when the new version is live.
 writeFileSync('dist/version.json', JSON.stringify({ sha: process.env.CF_PAGES_COMMIT_SHA || '', builtAt: new Date().toISOString() }));
 // The service worker carries this build's id, so each deployment replaces the copy saved on phones.
@@ -19,17 +21,15 @@ const env = appEnv(), look = ENV_LOOK[env];
 if (look) {
   const m = JSON.parse(readFileSync('manifest.webmanifest', 'utf8'));
   Object.assign(m, { name: look.name, short_name: look.short });      // the bar colour stays the app's own green: the icon and header label say which copy it is
-  m.icons = [
-    { src: `/img/env/icon-192-${env}.png`, sizes: '192x192', type: 'image/png', purpose: 'any' },
-    { src: `/img/env/app-512-${env}.png`, sizes: '512x512', type: 'image/png', purpose: 'any' },
-    { src: `/img/env/maskable-512-${env}.png`, sizes: '512x512', type: 'image/png', purpose: 'maskable' },
-    { src: `/img/env/favicon-${env}.svg`, sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
-  ];
+  // The icons of this copy: the approved ones with the copy's name on a band (made by scripts/make-brand-assets.py).
+  m.icons = m.icons.map(i => ({ ...i, src: i.src.replace('/img/brand/', `/img/env/${env}/`) }));
   writeFileSync('dist/manifest.webmanifest', JSON.stringify(m, null, 2));
-  writeFileSync('dist/index.html', readFileSync('index.html', 'utf8')
+  const html = readFileSync('index.html', 'utf8');
+  const icons = `<link rel="icon" href="/img/env/${env}/favicon-32.png" type="image/png" sizes="32x32">\n  <link rel="apple-touch-icon" href="/img/env/${env}/apple-touch-icon.png" sizes="180x180">`;
+  writeFileSync('dist/index.html', html
+    .replace(/<!-- icons:[^]*?<!-- \/icons -->/, icons)
+    .replace('https://squareump.com.au/', `${env === 'staging' ? 'https://staging.squareump.com.au' : process.env.CF_PAGES_URL || ''}/`)
     .replace('<title>Square Ump</title>', `<title>${look.name}</title>`)
-    .replace('href="/img/favicon.svg"', `href="/img/env/favicon-${env}.svg"`)
-    .replace('href="/img/icon-180.png"', `href="/img/env/icon-180-${env}.png"`)
-    .replace('content="Square Ump">', `content="${look.short}">`));
+    .replace('name="apple-mobile-web-app-title" content="Square Ump">', `name="apple-mobile-web-app-title" content="${look.short}">`));
 }
 console.log(`build: site copied to dist/ (environment: ${env || 'not set'})`);

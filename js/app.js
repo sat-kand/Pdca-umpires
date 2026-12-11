@@ -6,6 +6,7 @@ import { applyOrg } from './org-setup.js';
 import { setupAppMode, isAppMode, tabBar, backButton, afterRender, isTopPage, rememberTab, viewMore, accountList, navDrawer, ICONS, isInstalled } from './app-shell.js';
 import { viewMember, viewMyProfile, viewPersonProfile } from './views-member.js';
 import { CONFIG, DEMO_ORG } from './config.js';
+import { logo } from './brand.js';
 import { h, setChildren, spinner, toast, navigate, routePath, ask, isNetworkError, OFFICER_PATH, todayLocal } from './ui.js';
 import { createDemoStore } from './store-demo.js';
 import { seedDemo } from './demo-seed.js';
@@ -271,7 +272,7 @@ function drawHeader() {
       // In a browser: a hamburger at the top left opens the menu drawer (the installed app has its bottom tabs instead).
       !isInstalled() && S.user && (S.isAdmin || S.org) && navDrawer({ path: routePath(), go, groups: drawerGroups() }),
       h('span', { class: 'app-title', 'aria-hidden': 'true' }),
-      h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, h('img', { class: 'brand-logo', src: '/img/logo.svg', alt: '', width: 30, height: 30 }), CONFIG.appName,
+      h(isAppMode() ? 'span' : 'a', isAppMode() ? { class: 'brand' } : { class: 'brand', href: '/' }, logo('horizontal', { height: 40, eager: true }),
         ENV_LABEL && h('span', { class: `env-chip env-${CONFIG.env}`, title: `This is the ${ENV_LABEL.toLowerCase()} copy of the app, not the real one` }, ENV_LABEL)),
       // The installed app keeps its own top menu (hidden on a phone, where the bottom tabs take over).
       // Umpires: their appointments and their availability, two pages.
@@ -550,13 +551,13 @@ function askConflict({ lines }) {
 // Saved, and someone else's other changes came in with it: the page is drawn again to show both.
 function showMerged() { if (S.user && !typed) { pages.clear(); render(true); } }
 
-// The launch screen of the installed app: the sign-in photo with the badge logo, its outer ring spinning, until its pages are ready.
+// The launch screen of the installed app: the sign-in photo with the app icon (in a circle, as a phone masks it), a ring spinning round it, until its pages are ready.
 let launching = false, launchCap = 0;
 function startLaunch() {
   if (launching || document.getElementById('launch')) return;
   launching = true;
   document.body.append(h('div', { id: 'launch', 'aria-hidden': 'true' },
-    h('span', { class: 'launch-logo' }, h('img', { src: '/img/logo-badge.png', alt: '', width: 96, height: 96 }), h('span', { class: 'launch-ring' }))));
+    h('span', { class: 'launch-logo' }, h('img', { src: '/img/brand/maskable-192.png', alt: '', width: 96, height: 96 }), h('span', { class: 'launch-ring' }))));
   launchCap = setTimeout(endLaunch, 8000);           // whatever happens, the app appears
 }
 function endLaunch() {
