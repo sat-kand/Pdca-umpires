@@ -555,7 +555,7 @@ function startLaunch() {
   if (launching || document.getElementById('launch')) return;
   launching = true;
   document.body.append(h('div', { id: 'launch', 'aria-hidden': 'true' },
-    h('span', { class: 'launch-logo' }, h('img', { src: '/img/brand/maskable-192.png', alt: '', width: 96, height: 96 }), h('span', { class: 'launch-ring' }))));
+    h('span', { class: 'launch-logo' }, h('img', { src: '/img/brand/app-icon-maskable-192.png', alt: '', width: 96, height: 96 }), h('span', { class: 'launch-ring' }))));
   launchCap = setTimeout(endLaunch, 8000);           // whatever happens, the app appears
 }
 function endLaunch() {

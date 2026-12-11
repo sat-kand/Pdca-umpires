@@ -18,7 +18,7 @@ const BASE = '/img/brand/';
 const VARIANTS = {
   horizontal: { file: 'logo-horizontal', widths: [200, 400, 800], ratio: 4096 / 1399 },
   'horizontal-dark': { file: 'logo-horizontal-dark', widths: [200, 400, 800], ratio: 1974 / 672 },
-  stacked: { file: 'logo-stacked', widths: [240, 480, 960], ratio: 4151 / 3234 },
+  stacked: { file: 'logo-stacked-v2', widths: [240, 480, 960], ratio: 4151 / 3234 },
   icon: { file: 'logo-symbol', widths: [64, 128, 256], ratio: 2048 / 1656 },
 };
 

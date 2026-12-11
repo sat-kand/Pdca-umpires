@@ -26,7 +26,7 @@ test.describe(`Feature: the officer's app in ${ORG_NAME}`, () => {
       expect(manifest.ok()).toBe(true);
       const m = await manifest.json();
       expect(m.name).toBe('Square Ump');
-      expect(m.icons[0].src, 'the blue app icon').toBe('/img/brand/icon-192.png');
+      expect(m.icons[0].src, 'the blue app icon').toBe('/img/brand/app-icon-192.png');
     });
     await And('the service worker is deployed with this build\'s id', async () => {
       expect(sw.ok()).toBe(true);

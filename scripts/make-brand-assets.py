@@ -7,7 +7,7 @@ background:
   - logo-horizontal      the colour logo, for white backgrounds
   - logo-horizontal-dark the dark-background logo from banner-dark.png (white "Square", mint "Ump", white stumps),
                          lifted off the banner's navy and laid out like logo-horizontal; for blue backgrounds only
-  - logo-stacked         logo-stacked.png with its stray banner strip cleared and its margins evened
+  - logo-stacked-v2      logo-stacked.png with its stray banner strip cleared and its margins evened
   - logo-symbol          the symbol on its own
   - the app icon         app-icon-blue.png: the rounded tile for favicons and install icons; a full-bleed square for
                          iOS (which rounds it); the artwork at 86% on the tile's blue for Android's maskable icon
@@ -61,12 +61,13 @@ rounded = Image.fromarray(sq, 'RGBA')                                     # the 
 full = Image.fromarray(extend(sq))                                       # full bleed, for iOS
 big = round(s / 0.86); pad = np.zeros((big, big, 4), np.uint8); o = (big - s) // 2; pad[o:o + s, o:o + s] = sq
 maskable = Image.fromarray(extend(pad))                                  # the artwork inside Android's safe circle
-for n in (16, 32, 48, 96): rounded.resize((n, n), Image.LANCZOS).save(OUT / f'favicon-{n}.png', optimize=True)
+# New names, never reused: images are kept on phones by name (sw.js), so changed artwork needs a new one.
+for n in (16, 32, 48, 96): rounded.resize((n, n), Image.LANCZOS).save(OUT / f'app-icon-{n}.png', optimize=True)
 rounded.resize((256, 256), Image.LANCZOS).save(OUT / 'favicon.ico', sizes=[(16, 16), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
-full.resize((180, 180), Image.LANCZOS).save(OUT / 'apple-touch-icon.png', optimize=True)
+full.resize((180, 180), Image.LANCZOS).save(OUT / 'app-icon-ios-180.png', optimize=True)
 for n in (192, 512):
-    rounded.resize((n, n), Image.LANCZOS).save(OUT / f'icon-{n}.png', optimize=True)
-    maskable.resize((n, n), Image.LANCZOS).save(OUT / f'maskable-{n}.png', optimize=True)
+    rounded.resize((n, n), Image.LANCZOS).save(OUT / f'app-icon-{n}.png', optimize=True)
+    maskable.resize((n, n), Image.LANCZOS).save(OUT / f'app-icon-maskable-{n}.png', optimize=True)
 
 # ---- the colour logos -------------------------------------------------------------------------------------------
 save_widths(Image.open(SRC / 'logo-horizontal.png').convert('RGB'), 'logo-horizontal', [200, 400, 800])
@@ -75,7 +76,7 @@ st = load('logo-stacked.png').copy(); H, W, _ = st.shape; paper = np.array([254,
 st[:2327, 3800:] = paper                         # the strip: x 3849-4095, y 62-1623, on background only
 left, right, top, bottom = 107, W - 1 - 4043, 132, H - 1 - 3101
 fixed = np.empty((H + top - bottom, W + left - right, 3), np.uint8); fixed[:] = paper; fixed[:H, :W] = st
-save_widths(Image.fromarray(fixed), 'logo-stacked', [240, 480, 960])
+save_widths(Image.fromarray(fixed), 'logo-stacked-v2', [240, 480, 960])
 
 # ---- the dark-background logo, from banner-dark.png ---------------------------------------------------------------
 banner = np.array(Image.open(SRC / 'banner-dark.png').convert('RGB'))

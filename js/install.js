@@ -3,7 +3,7 @@
 // Nothing shows once the app is installed and opened from the home screen.
 import { h } from './ui.js';
 
-const ICON = '/img/brand/icon-192.png';
+const ICON = '/img/brand/app-icon-192.png';
 const NAME = 'Square Ump';
 
 let deferred = null;
