@@ -265,6 +265,11 @@ test.describe('Feature: match reports', () => {
         await form.send.filter({ hasText: 'Save changes' }).click();
         await umpire.locator('.appts-page').waitFor();
       });
+      await Then('Back from there does not open the saved report again', async () => {
+        await umpire.goBack();
+        await umpire.locator('.stats-page').waitFor();
+        await expect(umpire.locator('.rep-fill')).toHaveCount(0);
+      });
 
       await Then('the officer sees no progress bar and no CSV button on Match Reports', async () => {
         await reports.open();
