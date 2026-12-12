@@ -330,6 +330,8 @@ function offerRefresh(path, view) {
   document.body.append(refreshBar);
 }
 
+// The installed app's top bar (back arrow, logo or title) and the page change in the same moment, never the bar first.
+const paintBar = () => { if (isAppMode()) drawHeader(); afterRender(main, header, isLanding(routePath())); };
 let typed = false;                                   // see busyHere in boot
 // Pages kept for coming back to: every page of the installed app except forms being filled in.
 // When the person last touched the screen or a key: a page they may be reading is not swapped under them.
@@ -401,7 +403,7 @@ async function renderPage(quiet) {
   if (!bg) typed = false;
   const id = bg ? renderId : ++renderId;
   if (!bg) removeRefreshBar();
-  if (!bg) drawHeader();
+  if (!bg && (!isAppMode() || !header.firstChild)) drawHeader();       // the installed app's bar changes together with the page (paintBar), not before it
   const path = routePath();
   const join = /^\/join\/([^/]+)$/.exec(path);          // the link an association sends its umpires
   const joinId = join && decodeURIComponent(join[1]);
@@ -425,25 +427,24 @@ async function renderPage(quiet) {
   const keepKey = isAppMode() && S.user && S.org && typeof S.store.dataVersion === 'number' && PAGE_KEEP.test(path) ? `${S.user.email}|${S.org.id}|${path}` : null;
   const startVer = S.store.dataVersion;
   const kept = keepKey && !(S.openNew && path === '/my') && pages.get(keepKey);     // Answer now: drawn fresh, with those groups open
-  let background = bg, ownChange = false;
-  if (kept && !bg && quiet !== true) {
-    // Shown at once, however old. Then: something saved since (here) → rebuilt and swapped in quietly;
-    // only time gone by → checked behind the scenes, and a Refresh offered if another person changed it.
-    ownChange = kept.ver !== startVer;
+  let background = bg;
+  // Shown at once, however old, unless something was saved since it was kept (then it is out of date and would show a sent
+  // report's card, say, for a moment): that one is built again, with the page on screen dimmed until it is ready.
+  // Only time gone by → checked behind the scenes, and a Refresh offered if another person changed it.
+  if (kept && !bg && quiet !== true && kept.ver === startVer) {
     const wasFresh = main.dataset.path !== path;
     setChildren(main, kept.view); main.classList.remove('busy'); main.dataset.path = path; shownNow();
     if (wasFresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
     if (isAppMode()) rememberTab(routePath(), S.isAdmin);
-    afterRender(main, header, isLanding(routePath())); restoreScroll(path);
+    paintBar(); restoreScroll(path);
     checkNewDates();
-    if (!ownChange) return;                           // shown as it was; it is checked against the database only when something is saved
-    background = true;
+    return;                                           // shown as it was; it is checked against the database only when something is saved
   }
   // The page on screen stays until the next one is ready (dimmed if that takes a moment); only an empty screen gets the ring.
   if (quiet !== true && !background) { if (main.querySelector('.loading') || !main.firstElementChild) setChildren(main, spinner()); else main.classList.add('busy'); }
   let view;
   // A check for changes (behind the scenes, or a live page redrawn) must see the database, not the copy in memory.
-  const viaNet = (bg || quiet === true) && !ownChange && S.store.fromNetwork ? S.store.fromNetwork : f => f();
+  const viaNet = (bg || quiet === true) && S.store.fromNetwork ? S.store.fromNetwork : f => f();
   try { await viaNet(async () => {
     if (LEGAL_PATH.test(path)) view = viewLegal(path);                    // Terms of Use and Privacy Policy: open to everyone
     else if (!S.user) view = viewLogin(ctx);
@@ -487,10 +488,10 @@ async function renderPage(quiet) {
     // Refresh to tap when they are ready.
     const cur = main.firstElementChild;
     if (view instanceof Node && !(view.matches && view.matches('.notice')) && main.dataset.path === path && cur && cur.outerHTML !== view.outerHTML) {
-      // Their own save, or the app just opened and they have not touched it yet: brought up to date quietly in place.
+      // The app just opened and they have not touched it yet: brought up to date quietly in place.
       // Otherwise someone else changed it while they were looking: offered, never forced.
       const a = document.activeElement;
-      const quietly = (ownChange || quiet === 'auto' || (quiet === 'launch' && !touchedSince(launchAt))) && !typed && !document.querySelector('dialog[open], .ask-back')
+      const quietly = (quiet === 'auto' || (quiet === 'launch' && !touchedSince(launchAt))) && !typed && !document.querySelector('dialog[open], .ask-back')
         && !(a && main.contains(a) && a.matches('input, textarea, select'));
       if (quietly) { const y = scrollY; setChildren(main, view); afterRender(main, header, isLanding(routePath())); scrollTo(0, y); }
       // Busy on it (typing, a choice in focus): left alone; the fresh copy is kept for the next visit.
@@ -502,7 +503,7 @@ async function renderPage(quiet) {
   shownNow();
   if (fresh) { main.classList.remove('enter'); main.classList.toggle('deeper', !isTopPage(path, S.isAdmin)); void main.offsetWidth; main.classList.add('enter'); }
   if (isAppMode() && S.user && !(view instanceof Node && view.matches && view.matches('.notice.warn'))) rememberTab(routePath(), S.isAdmin);
-  afterRender(main, header, isLanding(routePath()));
+  paintBar();
   restoreScroll(path);
   checkNewDates();
   if (isAppMode() && !launching) setTimeout(prewarmTabs, 400);       // the other tabs, made ready while the person looks at this one

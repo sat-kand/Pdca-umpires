@@ -130,7 +130,16 @@ export function backButton(path, go, isAdmin) {
 let barTitle = '';
 // The top bar is drawn again now and then (a name or a count changed) without the page being drawn again: it keeps its title.
 export const restoreTitle = header => { const t = header.querySelector('.app-title'); if (t) t.textContent = barTitle; };
+let watching = null, lastLanding = false;
 export function afterRender(main, header, landing) {
+  lastLanding = landing;
+  // A page that draws itself again in place (Statistics once its numbers are in) brings a new big title: it goes to the bar too, before it is painted.
+  if (!watching) watching = new MutationObserver(list => {
+    if (list.some(m => [...m.addedNodes].some(n => n.nodeType === 1 && (n.matches('h1') || n.querySelector('h1'))))) place(main, header, lastLanding);
+  }).observe(main, { childList: true, subtree: true }) || true;
+  place(main, header, landing);
+}
+function place(main, header, landing) {
   const t = header.querySelector('.app-title');
   main.querySelectorAll('.in-bar, .bar-only').forEach(e => e.classList.remove('in-bar', 'bar-only'));     // pages are kept and shown again: work it out afresh
   const on = document.documentElement.classList.contains('app');
