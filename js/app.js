@@ -557,15 +557,16 @@ function showMerged() { if (S.user && !typed) { pages.clear(); render(true); } }
 // The launch screen of the installed app: the sign-in photo with the app icon (in a circle, as a phone masks it), a ring spinning round it, until its pages are ready.
 let launching = false, launchCap = 0;
 function startLaunch() {
-  if (launching || document.getElementById('launch')) return;
+  if (launching) return;
   launching = true;
-  document.body.append(h('div', { id: 'launch', 'aria-hidden': 'true' },
+  // boot.js has normally put it up already, from the very start; otherwise it is drawn here.
+  if (!document.getElementById('launch')) document.body.append(h('div', { id: 'launch', 'aria-hidden': 'true' },
     h('span', { class: 'launch-logo' }, h('img', { src: '/img/brand/app-icon-maskable-192.png', alt: '', width: 96, height: 96 }), h('span', { class: 'launch-ring' }))));
   launchCap = setTimeout(endLaunch, 8000);           // whatever happens, the app appears
 }
 function endLaunch() {
   clearTimeout(launchCap);
-  if (!launching) return;
+  if (!launching) { const early = document.getElementById('launch'); if (early) early.remove(); return; }       // the one boot.js drew, if the start failed before this
   launching = false;
   const el = document.getElementById('launch');
   if (el) { el.classList.add('gone'); setTimeout(() => el.remove(), 250); }
@@ -580,7 +581,7 @@ async function boot() {
     } else S.store = createDemoStore();
     if (!S.store.playhq && typeof window.__tuTestPlayhq === 'function') S.store.playhq = window.__tuTestPlayhq;   // the browser tests' stand-in fixture service
     // Installed app: the logo stays up until everything is ready (see onAuth below).
-    if (isAppMode()) startLaunch();
+    if (isAppMode()) startLaunch(); else document.getElementById('launch')?.remove();       // (boot.js draws it only where this says yes)
     S.store.onConflict = askConflict;
     S.store.onMerged = showMerged;
     await S.store.init();

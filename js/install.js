@@ -32,7 +32,11 @@ export function registerServiceWorker() {
   // register() alone does not look for a newer copy of an app that is already registered (the browser does that later, on its own),
   // so ask now and wait for the answer; otherwise a new version turned up a few seconds after the launch screen had gone.
   if (had) checked = navigator.serviceWorker.register('/sw.js').then(async reg => { try { await reg.update(); } catch { /* offline: no newer copy to find */ } return !!(reg.installing || reg.waiting); }, () => false);
-  else addEventListener('load', () => setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), 1500));
+  else {
+    // After the page has loaded (boot.js loads the app, so the load event may well have gone by already).
+    const reg = () => setTimeout(() => navigator.serviceWorker.register('/sw.js').catch(() => {}), 1500);
+    if (document.readyState === 'complete') reg(); else addEventListener('load', reg);
+  }
   // A newer version arrives while the app is still starting up: start again on it. Later on it waits for the next launch. The
   // installed app only restarts behind its launch screen, never once the person is looking at a page (all its code is loaded by then).
   navigator.serviceWorker.addEventListener('controllerchange', () => {
