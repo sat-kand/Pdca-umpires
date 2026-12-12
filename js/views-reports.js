@@ -602,7 +602,10 @@ function renderReport(ctx, { x, orgId, form, round, g, line, had, today, preview
     }); } catch (e) { throw /row-level security|violates/i.test(String(e.message)) ? new Error('This report has closed. Ask your admin to open it again.') : e; }
     try { localStorage.removeItem(DRAFT); } catch { /* fine */ }
     toast(had ? 'Report updated' : 'Report sent. Thank you!', 'ok');
-    ctx.go('/appointments');
+    // The button shows it is done (it stays off) until the page changes, so it never looks as if the tap did nothing.
+    send.dataset.done = '1'; send.textContent = had ? '\u2713 Changes saved' : '\u2713 Report sent'; clear.disabled = true;
+    // Back to where they came from; the form is not left in the history, so Back never opens a sent report again.
+    if (history.state && history.state.inApp) history.back(); else ctx.go('/appointments', { replace: true });
   });
   return h('div', { class: 'narrow-page rep-fill' }, head, list, err,
     h('div', { class: 'savebar rep-send' }, send, clear, preview ? h('p', { class: 'muted small' }, 'Preview: nothing is saved or sent.') : null));

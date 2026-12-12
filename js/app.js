@@ -30,7 +30,7 @@ const main = document.getElementById('app');
 const header = document.getElementById('top');
 let renderId = 0;
 
-const go = path => navigate(path);
+const go = (path, opts) => navigate(path, opts);
 
 async function loadUser(user) {
   S.user = user; S.landing = undefined; S.isAdmin = false; S.umpire = null; S.org = null; S.myOrgs = []; S.officerIn = []; S.pending = 0;

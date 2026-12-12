@@ -66,7 +66,7 @@ export function busy(btn, fn) {
     btn.disabled = true;
     btn.classList.add('is-busy');                          // a spinner on the button straight away, so the tap shows
     btn.setAttribute('aria-busy', 'true');
-    try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } finally { btn.disabled = false; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); }
+    try { await fn(...a); } catch (e) { console.error(e); toast(e.message || String(e), 'err'); } finally { if (btn.dataset.done !== '1') btn.disabled = false; btn.classList.remove('is-busy'); btn.removeAttribute('aria-busy'); }       // data-done: it did its job (a report sent), so it stays off
   };
 }
 
